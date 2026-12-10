@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "ws": "^8.18.0",
+    "ws": "^8.23.2",
     "@s3r3/core": "*",
     "@daedalus/core": "file:../core"
   },
