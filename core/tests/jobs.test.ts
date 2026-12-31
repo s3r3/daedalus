@@ -188,7 +188,7 @@ describe('background job lifecycle (manager + tools)', () => {
     const manager = new BackgroundJobManager();
     cleanups.push(() => manager.killAll('t1'));
     const script = 'for (let i = 0; i < 300; i++) console.log(`line-${i}`);';
-    manager.start({ taskId: 't1', command: 'node', args: ['-e', script], cwd: root });
+    await manager.start({ taskId: 't1', command: 'node', args: ['-e', script], cwd: root });
     await waitFor(() => manager.status('t1', 'job-1')?.job.state === 'exited');
     const small = manager.status('t1', 'job-1', 100)!;
     expect(small.tail.length).toBeLessThanOrEqual(100);
@@ -204,7 +204,7 @@ describe('background job lifecycle (manager + tools)', () => {
     const root = temp('daedalus-jobs-drain-exit-');
     const finished: string[] = [];
     const manager = new BackgroundJobManager({ onFinish: (job) => finished.push(`${job.id}:${job.state}`) });
-    const started = manager.start({ taskId: 't1', command: 'sleep', args: ['0.05'], cwd: root });
+    const started = await manager.start({ taskId: 't1', command: 'sleep', args: ['0.05'], cwd: root });
     expect(started.ok).toBe(true);
     expect(manager.status('t1', 'job-1')?.job.state).toBe('running');
 
@@ -221,7 +221,7 @@ describe('background job lifecycle (manager + tools)', () => {
     const finished: string[] = [];
     const manager = new BackgroundJobManager({ onFinish: (job) => finished.push(`${job.id}:${job.state}`) });
     cleanups.push(() => manager.killAll('t1'));
-    const started = manager.start({ taskId: 't1', command: 'sleep', args: ['30'], cwd: root });
+    const started = await manager.start({ taskId: 't1', command: 'sleep', args: ['30'], cwd: root });
     expect(started.ok).toBe(true);
 
     const killed = await manager.settleAndKillAll('t1', 10);
@@ -282,7 +282,7 @@ describe('background job mode policy', () => {
     cleanups.push(() => manager.killAll('t1'));
     // A live job for this task (started host-side): command_status can
     // report it even in read-only Ask mode.
-    manager.start({ taskId: 't1', command: 'sleep', args: ['5'], cwd: root });
+    await manager.start({ taskId: 't1', command: 'sleep', args: ['5'], cwd: root });
     const registry = createDefaultRegistry();
     const bus = new EventBus();
     const finishedTools: Array<{ tool: string; status: string; reason?: string }> = [];

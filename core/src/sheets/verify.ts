@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process';
-import { childEnv } from '../secrets.ts';
+import { runSandboxedCapture } from '../sandboxed-exec.ts';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -199,13 +198,15 @@ export function verifyWorkbookCore(workbook: WorkbookSpec): { errors: VerifyCell
 
 /* ---------------------------------------------- LibreOffice recalc */
 
-function execFileP(cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolvePromise, reject) => {
-    execFile(cmd, args, { timeout: timeoutMs, env: childEnv() }, (error, stdout, stderr) => {
-      if (error) reject(Object.assign(error, { stdout, stderr }));
-      else resolvePromise({ stdout, stderr });
-    });
-  });
+async function execFileP(cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
+  // Fase 1.5: LibreOffice recalc runs sandboxed (tmp writable,
+  // credentials masked, network off); unavailable sandbox rejects,
+  // which callers already report as an honest not-ran reason.
+  const result = await runSandboxedCapture(cmd, args, { timeoutMs });
+  if (result.code !== 0) {
+    throw Object.assign(new Error(`${cmd} exited with code ${result.code ?? 'unknown'}`), { stdout: result.stdout, stderr: result.stderr });
+  }
+  return { stdout: result.stdout, stderr: result.stderr };
 }
 
 export async function detectSoffice(): Promise<string | null> {

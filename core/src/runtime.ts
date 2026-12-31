@@ -642,7 +642,7 @@ export class TaskRunner {
     const tools: ToolDefinition[] = [];
     if (skills.size > 0) tools.push(domain !== undefined ? createReadSkillTool(skills, { domain }) : createReadSkillTool(skills));
 
-    const mcp = new McpManager(mcpServers);
+    const mcp = new McpManager(mcpServers, { workspaceRoot: this.#workspaceRoot });
     if (mcpServers.length > 0) {
       await mcp.connectAll();
       tools.push(...mcp.tools());

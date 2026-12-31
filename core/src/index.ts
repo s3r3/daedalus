@@ -90,6 +90,34 @@ export {
   registerSecretsFromEnv,
 } from "./secrets.ts";
 export {
+  BubblewrapBackend,
+  SeatbeltBackend,
+  WslBackend,
+  parseWslDistros,
+  windowsPathToWslPath,
+  wslBwrapArgs,
+  wslInteropDisabled,
+  SandboxUnavailableError,
+  defaultSandboxBackend,
+  domainAllowed,
+  parseSandboxAllowedDomains,
+  prepareSandboxedSpawn,
+  sandboxMaskPaths,
+  sandboxOptedOut,
+  seatbeltProfile,
+  SANDBOX_ALLOWED_DOMAINS_VAR,
+  SANDBOX_OPT_OUT_VAR,
+  type PreparedSpawn,
+  type SandboxBackend,
+  type SandboxPrepareInput,
+} from "./sandbox.ts";
+export {
+  runSandboxedCapture,
+  spawnSandboxedChild,
+  type SandboxedCaptureOptions,
+  type SandboxedCaptureResult,
+} from "./sandboxed-exec.ts";
+export {
   appendConfinedFile,
   canonicalWorkspaceRootSync,
   canonicalizePathSync,

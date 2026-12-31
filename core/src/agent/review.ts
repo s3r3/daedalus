@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process';
-import { childEnv } from '../secrets.ts';
+import { runSandboxedCapture } from '../sandboxed-exec.ts';
 import type { Message } from '../providers/llm/types.ts';
 import type { LLMProvider } from '../providers/index.ts';
 
@@ -34,11 +33,14 @@ export const REVIEW_READ_ONLY_TOOLS = ['read_file', 'read_skill', 'lsp_diagnosti
 
 /** `git diff` of the unstaged changes in a workspace ('' when clean or not a repo). */
 export async function unstagedDiff(workspaceRoot: string): Promise<string> {
-  return new Promise((resolvePromise) => {
-    execFile('git', ['diff', '--no-color'], { cwd: workspaceRoot, env: childEnv(), maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
-      resolvePromise(error ? '' : String(stdout));
+  try {
+    const result = await runSandboxedCapture('git', ['diff', '--no-color'], {
+      workspaceRoot, cwd: workspaceRoot, timeoutMs: 30_000,
     });
-  });
+    return result.code === 0 ? result.stdout : '';
+  } catch {
+    return '';
+  }
 }
 
 export function buildReviewMessages(options: {

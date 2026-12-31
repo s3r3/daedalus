@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process';
-import { childEnv } from '../secrets.ts';
+import { runSandboxedCapture } from '../sandboxed-exec.ts';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -115,13 +114,11 @@ export async function exportDocumentDocx(root: string, doc: DocumentState): Prom
   return result;
 }
 
-function run(cmd: string, args: string[]): Promise<void> {
-  return new Promise((resolvePromise, reject) => {
-    execFile(cmd, args, { timeout: 120_000, env: childEnv() }, (error) => {
-      if (error) reject(error);
-      else resolvePromise();
-    });
-  });
+async function run(cmd: string, args: string[], workspaceRoot: string): Promise<void> {
+  // Fase 1.5: LibreOffice conversion runs sandboxed; the exports dir
+  // is the writable root (it holds the input docx and output pdf).
+  const result = await runSandboxedCapture(cmd, args, { workspaceRoot, cwd: workspaceRoot, timeoutMs: 120_000 });
+  if (result.code !== 0) throw new Error(`${cmd} exited with code ${result.code ?? 'unknown'}: ${result.stderr.slice(-300)}`);
 }
 
 export async function exportDocumentPdf(root: string, doc: DocumentState): Promise<DocumentExportResult> {
@@ -130,7 +127,7 @@ export async function exportDocumentPdf(root: string, doc: DocumentState): Promi
   await ensureConfinedDir(root, join('.daedalus', 'documents', doc.id, 'exports'));
   const absDocx = await resolveConfinedPath(root, docx.path);
   try {
-    await run('soffice', ['--headless', '--convert-to', 'pdf', '--outdir', paths.exportsDir, absDocx]);
+    await run('soffice', ['--headless', '--convert-to', 'pdf', '--outdir', paths.exportsDir, absDocx], paths.exportsDir);
   } catch {
     throw new Error('PDF render needs LibreOffice (soffice) on this machine — DOCX exported fine; install LibreOffice for PDF');
   }

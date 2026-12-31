@@ -13,7 +13,7 @@ export const gitStatusTool: ToolDefinition = {
     const a = args as { path?: unknown };
     let cwd: string;
     try { cwd = await confinedCwd(a, context); } catch (error) { return { call_id: '', status: 'error', output: String(error), truncated: false, meta: {} }; }
-    const exec = await run('git', ['status', '--porcelain'], cwd, { timeoutMs: 10_000, signal: context.signal, sandbox: context.sandbox, onOutput: context.onOutput });
+    const exec = await run('git', ['status', '--porcelain'], cwd, { timeoutMs: 10_000, signal: context.signal, sandbox: context.sandbox, onOutput: context.onOutput, workspaceRoot: context.workspaceRoot, mode: context.mode, sandboxBackend: context.sandboxBackend, sandboxAllowedDomains: context.sandboxAllowedDomains });
     return { call_id: '', ...exec };
   },
 };
@@ -26,7 +26,7 @@ export const gitDiffTool: ToolDefinition = {
     let cwd: string;
     try { cwd = await confinedCwd(a, context); } catch (error) { return { call_id: '', status: 'error', output: String(error), truncated: false, meta: {} }; }
     const gitArgs = a.stat_only === true ? ['diff', '--stat'] : ['diff', '--no-color'];
-    const exec = await run('git', gitArgs, cwd, { timeoutMs: 10_000, signal: context.signal, sandbox: context.sandbox, onOutput: context.onOutput });
+    const exec = await run('git', gitArgs, cwd, { timeoutMs: 10_000, signal: context.signal, sandbox: context.sandbox, onOutput: context.onOutput, workspaceRoot: context.workspaceRoot, mode: context.mode, sandboxBackend: context.sandboxBackend, sandboxAllowedDomains: context.sandboxAllowedDomains });
     return { call_id: '', ...exec };
   },
 };

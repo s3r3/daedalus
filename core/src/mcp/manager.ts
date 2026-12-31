@@ -1,6 +1,6 @@
 import type { ToolDefinition } from '../tools/registry.ts';
 import type { ToolResult } from '../contracts.ts';
-import { McpClient, isPlainObject, sanitizeToolSegment, type McpRemoteTool, type McpServerConfig } from './client.ts';
+import { McpClient, isPlainObject, sanitizeToolSegment, type McpClientOptions, type McpRemoteTool, type McpServerConfig } from './client.ts';
 import { readConfinedFile, resolveConfinedPathSync } from '../path-confinement.ts';
 
 export type { McpServerConfig } from './client.ts';
@@ -69,9 +69,11 @@ const MCP_PATH_KEYS = new Set([
 
 /**
  * Validate path-shaped MCP tool arguments against the workspace before the
- * call leaves Daedalus. MCP servers are separate processes and are not
- * filesystem-sandboxed by Daedalus yet (Fase 1.5), so the harness must not
- * hand them a path that resolves outside the workspace through `../`, an
+ * call leaves Daedalus. Since Fase 1.5 MCP server processes are also
+ * OS-sandboxed (writes only workspace + tmp, credentials masked,
+ * network off by default), but defense in depth still applies: the
+ * harness must not hand them a path that resolves outside the
+ * workspace through `../`, an
  * absolute spelling, a UNC/drive spelling, `~` expansion, or a symlink.
  * Only well-known path argument names are inspected; other strings are
  * opaque tool data. Returns an error message, or undefined when clean.
@@ -127,11 +129,13 @@ const MAX_TOOL_OUTPUT = 16_000;
  */
 export class McpManager {
   readonly #configs: McpServerConfig[];
+  readonly #clientOptions: McpClientOptions;
   readonly #entries = new Map<string, { client: McpClient; tools: McpRemoteTool[] }>();
   readonly #statuses = new Map<string, McpServerStatus>();
 
-  constructor(servers: McpServerConfig[] = []) {
+  constructor(servers: McpServerConfig[] = [], clientOptions: McpClientOptions = {}) {
     this.#configs = servers;
+    this.#clientOptions = clientOptions;
     for (const server of servers) {
       this.#statuses.set(server.name, { name: server.name, connected: false, toolCount: 0 });
     }
@@ -147,7 +151,7 @@ export class McpManager {
 
   async connectAll(): Promise<McpServerStatus[]> {
     await Promise.all(this.#configs.map(async (config) => {
-      const client = new McpClient(config);
+      const client = new McpClient(config, this.#clientOptions);
       try {
         await client.connect();
         const tools = await client.listTools();

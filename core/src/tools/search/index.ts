@@ -1,5 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
-import { childEnv } from '../../secrets.ts';
+import { runSandboxedCapture } from '../../sandboxed-exec.ts';
 import { readdir, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { ToolDefinition } from '../registry.ts';
@@ -141,32 +140,23 @@ export function parseRipgrepJson(stdout: string, workspaceRootInput: string, roo
 
 async function grepWithRipgrep(workspaceRoot: string, root: string, query: GrepQuery, globPattern: string | undefined): Promise<GrepLine[]> {
   const args = ripgrepArgs({ pattern: query.pattern, ignoreCase: query.ignoreCase, context: query.context, ...(globPattern ? { glob: globPattern } : {}) });
-  const stdout = await new Promise<string>((resolvePromise, reject) => {
-    const child = spawn('rg', args, { cwd: root, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    let killed = false;
-    const timer = setTimeout(() => { killed = true; child.kill('SIGKILL'); }, 30_000);
-    child.stdout.on('data', (chunk: Buffer) => {
-      bytes += chunk.length;
-      if (bytes > RG_OUTPUT_CAP_BYTES) { killed = true; child.kill('SIGKILL'); return; }
-      chunks.push(chunk);
-    });
-    child.on('error', (error) => { clearTimeout(timer); reject(error); });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (code === 0 || code === 1 || killed) resolvePromise(Buffer.concat(chunks).toString('utf8'));
-      else reject(new Error(`ripgrep exited with code ${code ?? 'unknown'}`));
-    });
+  // Fase 1.5: rg runs inside the OS sandbox so a pattern cannot read
+  // masked credential files (.env etc.); sandbox unavailable throws
+  // and the caller falls back to the confined JS grep.
+  const result = await runSandboxedCapture('rg', args, {
+    workspaceRoot, cwd: root, timeoutMs: 30_000, maxBuffer: RG_OUTPUT_CAP_BYTES,
   });
-  return parseRipgrepJson(stdout, workspaceRoot, root);
+  if (result.code !== 0 && result.code !== 1 && !result.timedOut) {
+    throw new Error(`ripgrep exited with code ${result.code ?? 'unknown'}`);
+  }
+  return parseRipgrepJson(result.stdout, workspaceRoot, root);
 }
 
 let ripgrepAvailableCache: Promise<boolean> | undefined;
 function ripgrepAvailable(): Promise<boolean> {
-  ripgrepAvailableCache ??= new Promise<boolean>((resolvePromise) => {
-    execFile('rg', ['--version'], { timeout: 5_000, env: childEnv() }, (error) => resolvePromise(!error));
-  });
+  ripgrepAvailableCache ??= runSandboxedCapture('rg', ['--version'], { timeoutMs: 5_000 })
+    .then((result) => result.code === 0)
+    .catch(() => false);
   return ripgrepAvailableCache;
 }
 

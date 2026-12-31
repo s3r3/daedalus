@@ -3,6 +3,8 @@ import type { ToolResult } from '../../contracts.ts';
 import type { ToolDefinition } from '../registry.ts';
 import { killGroup } from './index.ts';
 import { childEnv } from '../../secrets.ts';
+import { prepareSandboxedSpawn, SandboxUnavailableError, type SandboxBackend } from '../../sandbox.ts';
+import type { AgentMode } from '../../contracts.ts';
 
 /**
  * Background jobs: the agent-side answer to long installs and dev
@@ -58,6 +60,7 @@ export type BackgroundJobHooks = {
 type JobRecord = {
   job: BackgroundJob;
   child: ChildProcess;
+  cleanup?: () => Promise<void>;
   output: string;
   settled: boolean;
   settledPromise: Promise<void>;
@@ -82,17 +85,42 @@ export class BackgroundJobManager {
 
   /**
    * Start a detached process owned by `taskId`. The caller (the tool
-   * layer) has already applied the sandbox allowlist and cwd confinement;
-   * this manager only enforces the per-task concurrency cap.
+   * layer) has already applied the command allowlist and cwd confinement;
+   * this manager enforces the per-task concurrency cap and spawns
+   * through the OS sandbox (Fase 1.5), throwing SandboxUnavailableError
+   * instead of ever running unsandboxed.
    */
-  start(input: { taskId: string; command: string; args: string[]; cwd: string; sandbox?: boolean; envNames?: string[] }): StartJobResult {
+  async start(input: {
+    taskId: string; command: string; args: string[]; cwd: string;
+    sandbox?: boolean; envNames?: string[];
+    workspaceRoot?: string; mode?: AgentMode;
+    sandboxBackend?: SandboxBackend; sandboxAllowedDomains?: string[];
+  }): Promise<StartJobResult> {
     const running = this.runningCount(input.taskId);
     if (running >= this.#maxPerTask) {
       return { ok: false, reason: 'job_limit', running, max: this.#maxPerTask };
     }
-    const id = `job-${++this.#counter}`;
+    // Fase 1.5: background jobs go through the same OS-sandbox gate as
+    // foreground commands; unavailable sandbox throws (fail closed).
     const env = childEnv({ requestedNames: input.envNames });
-    const child = spawn(input.command, input.args, { cwd: input.cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    let prepared;
+    if (input.sandbox === false) {
+      if (input.mode !== 'manual') {
+        throw new SandboxUnavailableError('sandbox disabled by host config; the opt-out never applies outside Manual mode');
+      }
+      prepared = { command: input.command, args: input.args, cwd: input.cwd, env, sandboxed: false, backend: 'none (host config)', cleanup: async () => undefined };
+    } else {
+      prepared = await prepareSandboxedSpawn(
+        {
+          command: input.command, args: input.args, cwd: input.cwd,
+          workspaceRoot: input.workspaceRoot ?? input.cwd,
+          env, mode: input.mode, allowedDomains: input.sandboxAllowedDomains,
+        },
+        input.sandboxBackend,
+      );
+    }
+    const id = `job-${++this.#counter}`;
+    const child = spawn(prepared.command, prepared.args, { cwd: prepared.cwd, env: prepared.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const job: BackgroundJob = {
       id,
       taskId: input.taskId,
@@ -107,7 +135,7 @@ export class BackgroundJobManager {
     };
     let resolveSettled!: () => void;
     const settledPromise = new Promise<void>((resolve) => { resolveSettled = resolve; });
-    const record: JobRecord = { job, child, output: '', settled: false, settledPromise, resolveSettled };
+    const record: JobRecord = { job, child, cleanup: prepared.cleanup, output: '', settled: false, settledPromise, resolveSettled };
     this.#jobs.set(id, record);
     const consume = (chunk: Buffer): void => {
       const text = chunk.toString();
@@ -224,6 +252,7 @@ export class BackgroundJobManager {
     record.job.exitCode = exitCode;
     record.job.signal = signal;
     record.job.finishedAt = new Date().toISOString();
+    void record.cleanup?.().catch(() => undefined);
     try {
       this.#hooks.onFinish?.({ ...record.job });
     } finally {

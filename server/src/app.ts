@@ -1726,7 +1726,7 @@ async function extensionStatus(ctx: AppContext, rootValue: unknown): Promise<Ext
   let mcp: ExtensionStatus["mcp"] = mcpConfig.servers.map((server) => ({ name: server.name, connected: false, toolCount: 0 }));
   if (mcpConfig.servers.length > 0) {
     const capped = mcpConfig.servers.map((server) => ({ ...server, timeoutMs: Math.min(server.timeoutMs ?? MCP_STATUS_TIMEOUT_MS, MCP_STATUS_TIMEOUT_MS) }));
-    const manager = new McpManager(capped);
+    const manager = new McpManager(capped, { workspaceRoot: root });
     try {
       const statuses = await withTimeout(manager.connectAll(), MCP_STATUS_TIMEOUT_MS + 500, "MCP status check");
       // McpManager.closeAll() flips its live status objects to disconnected;

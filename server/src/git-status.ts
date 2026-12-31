@@ -1,5 +1,4 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runSandboxedCapture } from "@s3r3/core";
 
 /**
  * The Web's git surface: worktree status for the panel, plus a narrow
@@ -8,7 +7,6 @@ import { promisify } from "node:util";
  * remotes, the index beyond the one requested file, or branches.
  */
 
-const run = promisify(execFile);
 
 export type GitFileStatusKind = "untracked" | "added" | "modified" | "deleted" | "renamed" | "changed";
 
@@ -19,8 +17,13 @@ export type WorkspaceGitStatus = { isRepo: boolean; branch: string | null; files
 async function git(root: string, args: string[]): Promise<string> {
   // quotepath=false: nama non-ASCII tidak di-escape (`"caf\303\251"`) sehingga cocok dengan nama file asli;
   // buffer 8 MB agar repo besar (banyak untracked) tidak melempar maxBuffer.
-  const { stdout } = await run("git", ["-C", root, "-c", "core.quotepath=false", ...args], { timeout: 10_000, maxBuffer: 8 * 1024 * 1024 });
-  return stdout;
+  // Fase 1.5: even the Web git surface spawns sandboxed (workspace
+  // writable for the per-file revert, credentials masked, no network).
+  const result = await runSandboxedCapture("git", ["-C", root, "-c", "core.quotepath=false", ...args], {
+    workspaceRoot: root, cwd: root, timeoutMs: 10_000, maxBuffer: 8 * 1024 * 1024,
+  });
+  if (result.code !== 0) throw new Error(result.stderr.trim() || `git exited ${result.code ?? "unknown"}`);
+  return result.stdout;
 }
 
 /** `git status --porcelain=v1` lines: two status letters, a space, path. */

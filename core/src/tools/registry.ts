@@ -1,5 +1,6 @@
-import type { ToolCall, ToolResult } from '../contracts.ts';
+import type { AgentMode, ToolCall, ToolResult } from '../contracts.ts';
 import { redactText, redactValue } from '../secrets.ts';
+import type { SandboxBackend } from '../sandbox.ts';
 import type { BackgroundJobManager } from './terminal/jobs.ts';
 
 export type JsonSchema = Record<string, unknown>;
@@ -10,7 +11,14 @@ export type ToolExecutionContext = {
   taskId?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Legacy host flag; the OS sandbox is on unless explicitly false. */
   sandbox?: boolean;
+  /** Live agent mode, stamped by the harness; drives sandbox fail-closed rules. */
+  mode?: AgentMode;
+  /** Sandbox backend override (tests inject an unavailable backend). */
+  sandboxBackend?: SandboxBackend;
+  /** Sandbox domain allowlist override; defaults to the daemon env var. */
+  sandboxAllowedDomains?: string[];
   onOutput?: (chunk: string) => void;
   /**
    * Background job manager of the hosting run, when the host provides

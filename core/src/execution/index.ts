@@ -246,7 +246,7 @@ async function readWorkspaceFile(root: string, target: string): Promise<string |
     return undefined;
   }
 }
-export const DEFAULT_HARNESS_CONFIG: Omit<HarnessConfig, 'policyFor'> = { defaultTimeoutMs: 30_000, defaultOutputLimit: 64_000, maxConcurrentProcesses: 10, maxDiskWrites: 10_000, defaultApprovalPolicy: 'ask', sandboxEnabled: false };
+export const DEFAULT_HARNESS_CONFIG: Omit<HarnessConfig, 'policyFor'> = { defaultTimeoutMs: 30_000, defaultOutputLimit: 64_000, maxConcurrentProcesses: 10, maxDiskWrites: 10_000, defaultApprovalPolicy: 'ask', sandboxEnabled: true };
 
 type PendingApproval = {
   info: ApprovalRequestInfo;
@@ -456,7 +456,7 @@ export class ExecutionHarness {
     const timeoutMs = context.timeoutMs ?? clampCallTimeoutMs((call.args as { timeout_ms?: unknown } | null | undefined)?.timeout_ms) ?? tool.timeoutMs ?? this.#config.defaultTimeoutMs;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const result = await tool.execute(effectiveCall.args, { ...context, signal: controller.signal, sandbox: this.#config.sandboxEnabled });
+      const result = await tool.execute(effectiveCall.args, { ...context, signal: controller.signal, sandbox: this.#config.sandboxEnabled, mode: this.#config.modeFor?.(key) ?? context.mode });
       const final = capResult({ ...result, call_id: result.call_id || call.id }, context.outputLimit ?? this.#config.defaultOutputLimit);
       this.#usage.outputBytes += final.output.length;
       if (tool.mutating && final.status === 'ok') this.#usage.diskWrites++;

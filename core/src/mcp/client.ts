@@ -1,5 +1,17 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { childEnv } from '../secrets.ts';
+import { prepareSandboxedSpawn, type SandboxBackend } from '../sandbox.ts';
+import type { AgentMode } from '../contracts.ts';
+
+export type McpClientOptions = {
+  /** Workspace the server is confined to (writes only there + tmp). */
+  workspaceRoot?: string;
+  mode?: AgentMode;
+  sandboxBackend?: SandboxBackend;
+  sandboxAllowedDomains?: string[];
+  homeDir?: string;
+  tmpDir?: string;
+};
 
 export type McpServerConfig = {
   name: string;
@@ -49,6 +61,8 @@ const MCP_PROTOCOL_VERSION = '2024-11-05';
 export class McpClient {
   readonly name: string;
   readonly #config: McpServerConfig;
+  readonly #options: McpClientOptions;
+  #cleanup?: () => Promise<void>;
   #process?: ChildProcessWithoutNullStreams;
   #buffer = '';
   #stderrTail = '';
@@ -56,9 +70,10 @@ export class McpClient {
   readonly #pending = new Map<number, PendingRequest>();
   #started = false;
 
-  constructor(config: McpServerConfig) {
+  constructor(config: McpServerConfig, options: McpClientOptions = {}) {
     this.name = config.name;
     this.#config = config;
+    this.#options = options;
   }
 
   get running(): boolean {
@@ -67,8 +82,30 @@ export class McpClient {
 
   async connect(): Promise<void> {
     if (this.#started) return;
-    const child = spawn(this.#config.command, this.#config.args ?? [], {
-      env: childEnv({ explicit: this.#config.env ?? {} }),
+    // Fase 1.5: local MCP servers spawn through the OS sandbox — writes
+    // only in the workspace + tmp, credentials masked, network off
+    // unless the user allowlisted domains. Unavailable sandbox throws
+    // here and the manager records it as the server's error status;
+    // the server is never started unsandboxed.
+    const workspaceRoot = this.#options.workspaceRoot ?? process.cwd();
+    const prepared = await prepareSandboxedSpawn(
+      {
+        command: this.#config.command,
+        args: this.#config.args ?? [],
+        cwd: workspaceRoot,
+        workspaceRoot,
+        env: childEnv({ explicit: this.#config.env ?? {} }),
+        mode: this.#options.mode,
+        allowedDomains: this.#options.sandboxAllowedDomains,
+        homeDir: this.#options.homeDir,
+        tmpDir: this.#options.tmpDir,
+      },
+      this.#options.sandboxBackend,
+    );
+    this.#cleanup = prepared.cleanup;
+    const child = spawn(prepared.command, prepared.args, {
+      cwd: prepared.cwd,
+      env: prepared.env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.#process = child;
@@ -80,6 +117,8 @@ export class McpClient {
     });
     child.on('error', (error) => this.#failAll(new Error(`MCP server "${this.name}" failed to start: ${error.message}`)));
     child.on('exit', (code, signal) => {
+      void this.#cleanup?.().catch(() => undefined);
+      this.#cleanup = undefined;
       if (this.#pending.size > 0) {
         this.#failAll(new Error(`MCP server "${this.name}" exited (code ${code ?? 'null'}, signal ${signal ?? 'none'})`));
       }
@@ -131,7 +170,11 @@ export class McpClient {
     this.#process = undefined;
     this.#started = false;
     this.#failAll(new Error(`MCP server "${this.name}" closed`));
-    if (!child || child.killed) return;
+    if (!child || child.killed) {
+      await this.#cleanup?.().catch(() => undefined);
+      this.#cleanup = undefined;
+      return;
+    }
     try {
       child.stdin.end();
     } catch { /* already closed */ }
