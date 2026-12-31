@@ -27,5 +27,6 @@ done
 echo "=== Evaluation suites (held-out validators must discriminate) ==="
 node --experimental-strip-types evaluation/runners/run-evaluation.ts --validate-suite
 node --experimental-strip-types evaluation/runners/mutation-check.ts
+node --experimental-strip-types evaluation/runners/protocol-check.ts
 
 echo "✓ check passed: all 4 packages build, share one core, and pass tests"

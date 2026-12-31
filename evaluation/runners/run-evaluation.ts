@@ -3,8 +3,8 @@ import { aggregateEvaluation, loadEvaluationTasks, readRecords, runEvaluation, s
 
 function usage(): string {
   return `Usage:
-  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic [--suite core|hard|terminal|all] [--task <id> ...] [--category bug_fix|feature_addition|refactor|multi_file_bug|terminal] [--limit <n>] [--output <dir>] [--validate-suite]
-  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live [--suite core|hard|terminal|all] [--provider-id <id>] [--model <model>] [--models <a,b,c>] [--model-strategy failover|round-robin] [--task <id> ...] [--output <dir>]
+  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic [--suite core|hard|terminal|all] [--task <id> ...] [--category bug_fix|feature_addition|refactor|multi_file_bug|terminal] [--limit <n>] [--repetitions <n>] [--output <dir>] [--validate-suite]
+  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live [--suite core|hard|terminal|all] [--provider-id <id>] [--model <model>] [--models <a,b,c>] [--model-strategy failover|round-robin] [--task <id> ...] [--repetitions <n>] [--output <dir>]
 
 Modes:
   deterministic  Scripted-provider harness validation. Never label this as live.
@@ -89,6 +89,7 @@ async function main(): Promise<void> {
     models: parseModels(typeof args.models === 'string' ? args.models : undefined),
     modelStrategy: parseModelStrategy(typeof args['model-strategy'] === 'string' ? args['model-strategy'] : undefined),
     seed: typeof args.seed === 'string' ? Number(args.seed) : undefined,
+    repetitions: typeof args.repetitions === 'string' ? Number(args.repetitions) : undefined,
     tasksFile: typeof args.tasks === 'string' ? args.tasks : undefined,
   });
   console.log(JSON.stringify({ mode, output: outputRoot, total: records.length, success: records.filter((record) => record.outcome === 'success').length, outcomes: Object.fromEntries(Object.entries(Object.groupBy(records, (record) => record.outcome)).map(([key, value]) => [key, value?.length ?? 0])) }, null, 2));

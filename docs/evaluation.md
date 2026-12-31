@@ -232,3 +232,41 @@ unmeasured and must not be inferred from the numbers above. Fixture
 workspaces and the per-run Daedalus home were pruned from the recorded
 datasets (nested git fixtures, regenerable from the task definitions);
 manifest, results, aggregate, report, and per-run records are kept.
+
+## Fase 2.2 measurement protocol (2027-01-01)
+
+Repetitions, baselines, and failure taxonomy are implemented:
+`--repetitions N` on the Daedalus runner and both baseline runners;
+aggregation (`by_group` in aggregate.json, protocol table in
+report.md) reports per system×model×suite cell the success rate as
+mean±sd across repetitions and turns/wall-clock/total-tokens as
+mean±sd [min..max] (tokens only over runs reporting usage, with n).
+Systems: `daedalus`, `single-shot` (one call, no tools; TS runner and
+the Python script emit identical protocol records), `minimal-loop`
+(plain ReAct over the same core ToolRegistry and provider/model, no
+planning/memory/guards/approval/recovery/validation feedback).
+Failure taxonomy: `provider_error`, `validation_failed`,
+`budget_exceeded`, `loop_guard`, `tool_error`, `timeout`,
+`approval_blocked`, `other` (`none` = success), mapped from outcomes,
+last_error, and event logs with terminal stop reasons outranking
+downstream symptoms — a provider HTTP 503 that leaves validation
+failing counts as `provider_error`, not `validation_failed`.
+
+Deterministic proof: `evaluation/runners/protocol-check.ts` (in
+`scripts/check.sh`) — scripted repetitions/aggregation/taxonomy plus
+an end-to-end deterministic 3 systems × 2 tasks × 3 repetitions run.
+Harness validation only.
+
+**Live protocol run: BELUM BISA on 2027-01-01.** The laptop was
+unreachable (SSH `Connection closed by UNKNOWN port 65535`, twice),
+the 9Router tunnel `llm.ayid.cc.cd` returned HTTP 530, and the VM has
+no provider config (`~/.daedalus/providers.json` absent, no `LLM_*`
+env). The deepseek single-shot rerun (`cbai/deepseek-v4.1-flash`,
+core 12; previous 0/12 was provider HTTP 503) and the full live
+protocol (models `cbai/deepseek-v4.1-flash`,
+`oc/muse-ember-1.1-free`, `kr/claude-sonnet-4.5`; daedalus vs
+single-shot vs minimal-loop; core ×3 repetitions, hard+terminal ×1)
+therefore have no new live numbers yet. Commands are in
+`evaluation/runners/README.md`; quota rule: skip/stop a model on
+provider errors and record taxonomy counts; 30-minute timebox per
+hanging model.

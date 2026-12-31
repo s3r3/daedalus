@@ -20,6 +20,18 @@ import {
 } from '../../core/src/index.ts';
 
 export type EvaluationMode = 'deterministic' | 'live';
+/** System under measurement (Fase 2.2 protocol): full Daedalus vs the two baselines. */
+export type EvaluationSystem = 'daedalus' | 'single-shot' | 'minimal-loop';
+/**
+ * Failure taxonomy (Fase 2.2). Every non-success run maps to exactly one
+ * class; `none` is reserved for success. Precedence in classifyFailure:
+ * timeout > approval_blocked > budget_exceeded > loop_guard >
+ * provider_error > tool_error > validation_failed > other. Terminal
+ * stop reasons outrank downstream symptoms (a provider 503 that leaves
+ * validation failing is provider_error, not validation_failed).
+ */
+export const FAILURE_TAXONOMY = ['provider_error', 'validation_failed', 'budget_exceeded', 'loop_guard', 'tool_error', 'timeout', 'approval_blocked', 'other'] as const;
+export type FailureTaxonomy = (typeof FAILURE_TAXONOMY)[number] | 'none';
 export type { ModelStrategy };
 export type TaskCategory = 'bug_fix' | 'feature_addition' | 'refactor' | 'multi_file_bug' | 'terminal';
 /** core = original 12-task suite; hard = multi-file synthesized bugs; terminal = shell/file/git final-state tasks. */
@@ -66,6 +78,8 @@ export function suiteOf(task: EvaluationTask): TaskSuite {
 
 export interface EvaluationConfig {
   mode: EvaluationMode;
+  system?: EvaluationSystem;
+  repetitions?: number;
   providerName: string;
   providerId?: string;
   model?: string;
@@ -92,6 +106,12 @@ export interface EvaluationRunRecord {
   suite: TaskSuite;
   category: TaskCategory;
   mode: EvaluationMode;
+  /** System under measurement; absent in pre-2.2 records (= daedalus, or single-shot when mode says so). */
+  system?: EvaluationSystem;
+  /** 1-based repetition index within its task×model cell; absent = 1. */
+  repetition?: number;
+  /** Provider-reported token usage summed over the run, when present. */
+  tokens?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
   outcome: string;
   state_status: string;
   last_error?: string;
@@ -133,6 +153,8 @@ export interface RunEvaluationOptions {
   modelStrategy?: ModelStrategy;
   seed?: number;
   tasksFile?: string;
+  /** Run each task N times (default 1); aggregation reports mean±sd per cell. */
+  repetitions?: number;
   /** Per-task watchdog: cancel a run that exceeds this budget instead of hanging the dataset (e.g. on an approval card nobody will answer in headless mode). */
   taskTimeoutMs?: number;
 }
@@ -381,18 +403,61 @@ function toolCounts(events: Event[]): Record<string, number> {
   return counts;
 }
 
-export function classifyFailure(record: Pick<EvaluationRunRecord, 'outcome' | 'state_status' | 'last_error' | 'validation'> & { events?: Event[] }): string {
+export function systemOf(record: Pick<EvaluationRunRecord, 'system'> & { mode?: string }): EvaluationSystem {
+  if (record.system) return record.system;
+  // Pre-2.2 single-shot baseline records carry the system in `mode`.
+  return record.mode === 'single-shot-baseline' ? 'single-shot' : 'daedalus';
+}
+
+/** Map a pre-2.2 taxonomy label onto the Fase 2.2 taxonomy. */
+export function normalizeTaxonomy(label: string | undefined, outcome: string): FailureTaxonomy {
+  if (outcome === 'success') return 'none';
+  switch (label) {
+    case 'provider_error': case 'validation_failed': case 'budget_exceeded':
+    case 'loop_guard': case 'tool_error': case 'timeout': case 'approval_blocked':
+      return label;
+    case 'error_budget_exceeded': return 'budget_exceeded';
+    case 'no_progress': case 'invalid_action': return 'loop_guard';
+    default: return 'other';
+  }
+}
+
+export function classifyFailure(record: Pick<EvaluationRunRecord, 'outcome' | 'state_status' | 'last_error' | 'validation'> & { events?: Event[] }): FailureTaxonomy {
   if (record.outcome === 'success') return 'none';
-  const lastError = record.last_error ?? '';
-  if (lastError.includes('validation') || record.validation.some((check) => check.status !== 'pass')) return 'validation_failed';
-  if (lastError.includes('max_iterations')) return 'budget_exceeded';
-  if (lastError.includes('max_errors')) return 'error_budget_exceeded';
-  if (lastError.includes('no_progress')) return 'no_progress';
-  if (lastError.includes('invalid_action')) return 'invalid_action';
-  if (lastError.includes('aborted')) return 'cancelled';
-  if (record.events?.some((event) => event.type === 'MODEL_REQUEST_FAILED')) return 'provider_error';
-  if (record.state_status === 'runner_error') return 'runner_error';
-  return 'agent_failed';
+  const lastError = (record.last_error ?? '').toLowerCase();
+  const events = record.events ?? [];
+  if (/watchdog|timed?_?out|timeout/.test(lastError) && !lastError.includes('provider_timeout')) return 'timeout';
+  if (lastError.includes('provider_timeout')) return 'timeout';
+  const approvalsRequested = events.filter((event) => event.type === 'APPROVAL_REQUESTED').length;
+  const approvalsDecided = events.filter((event) => event.type === 'APPROVAL_DECIDED').length;
+  if (/approval/.test(lastError) || approvalsRequested > approvalsDecided) return 'approval_blocked';
+  if (/max_iterations|max_errors|budget/.test(lastError) || record.outcome === 'budget_exceeded') return 'budget_exceeded';
+  if (/no_progress|loop|invalid_action|repeated/.test(lastError)
+    || events.some((event) => event.type === 'LOOP_WARNING' && (event.payload as { kind?: string })?.kind === 'hard_pause')) return 'loop_guard';
+  if (events.some((event) => event.type === 'MODEL_REQUEST_FAILED')
+    || /provider|http 4\d\d|http 5\d\d|\b429\b|\b503\b|rate.?limit|econn|fetch failed|network/.test(lastError)) return 'provider_error';
+  const toolFailed = events.some((event) => event.type === 'TOOL_CALL_FINISHED'
+    && ['error', 'timeout'].includes(String((event.payload as { result?: { status?: string } })?.result?.status ?? '')));
+  if (toolFailed && record.validation.length === 0) return 'tool_error';
+  if (lastError.includes('validation') || record.validation.some((check) => check.status !== 'pass')
+    || events.some((event) => event.type === 'VALIDATION_FAILED')) return 'validation_failed';
+  if (toolFailed) return 'tool_error';
+  return 'other';
+}
+
+/** Sum provider-reported usage from MODEL_REQUEST_FINISHED events; undefined when none reported. */
+export function tokensFromEvents(events: Event[]): EvaluationRunRecord['tokens'] {
+  let prompt = 0; let completion = 0; let total = 0; let seen = false;
+  for (const event of events) {
+    if (event.type !== 'MODEL_REQUEST_FINISHED') continue;
+    const usage = (event.payload as { usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } })?.usage;
+    if (!usage) continue;
+    seen = true;
+    prompt += usage.prompt_tokens ?? 0;
+    completion += usage.completion_tokens ?? 0;
+    total += usage.total_tokens ?? ((usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0));
+  }
+  return seen ? { prompt_tokens: prompt, completion_tokens: completion, total_tokens: total } : undefined;
 }
 
 function settingsForRun(base: Settings, home: string): Settings {
@@ -490,8 +555,12 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
   await mkdir(workspacesDir, { recursive: true });
   await mkdir(home, { recursive: true });
 
+  const repetitions = options.repetitions ?? 1;
+  if (!Number.isInteger(repetitions) || repetitions < 1) throw new Error(`repetitions must be a positive integer, got ${options.repetitions}`);
   const config: EvaluationConfig = {
     mode: options.mode,
+    system: 'daedalus',
+    repetitions,
     providerName: options.mode === 'deterministic' ? 'deterministic-scripted' : 'configured-live-provider',
     providerId: options.providerId,
     model: options.model,
@@ -521,9 +590,12 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
 
   const records: EvaluationRunRecord[] = [];
   for (const task of tasks) {
-    const workspace = join(workspacesDir, task.id);
+   for (let repetition = 1; repetition <= repetitions; repetition++) {
+    // Repetition 1 of 1 keeps the pre-2.2 paths; repeated cells get -r<N>.
+    const suffix = repetitions > 1 ? `-r${repetition}` : '';
+    const workspace = join(workspacesDir, `${task.id}${suffix}`);
     await createFixtureWithSetup(task, workspace);
-    const runId = `eval-${options.mode}-${task.id}`;
+    const runId = `eval-${options.mode}-${task.id}${suffix}`;
     const startedAt = new Date();
     const start = performance.now();
     let record: EvaluationRunRecord;
@@ -559,7 +631,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         exit_code: check.exit_code,
         summary: check.summary,
       }));
-      const eventsFile = join(runsDir, `${task.id}.events.jsonl`);
+      const eventsFile = join(runsDir, `${task.id}${suffix}.events.jsonl`);
       await writeFile(eventsFile, result.events.map((event) => JSON.stringify(event)).join('\n') + (result.events.length ? '\n' : ''), 'utf8');
       const partial: Omit<EvaluationRunRecord, 'failure_taxonomy'> & { eventsForTaxonomy?: Event[] } = {
         run_id: runId,
@@ -568,6 +640,9 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         suite: suiteOf(task),
         category: task.category,
         mode: options.mode,
+        system: 'daedalus',
+        repetition,
+        tokens: tokensFromEvents(result.events),
         outcome: result.outcome,
         state_status: result.state.status,
         last_error: result.state.last_error,
@@ -599,7 +674,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
       delete (record as unknown as Record<string, unknown>).eventsForTaxonomy;
     } catch (error) {
       const wall = Math.round(performance.now() - start);
-      const eventsFile = join(runsDir, `${task.id}.events.jsonl`);
+      const eventsFile = join(runsDir, `${task.id}${suffix}.events.jsonl`);
       await writeFile(eventsFile, '', 'utf8');
       record = {
         run_id: runId,
@@ -608,10 +683,12 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         suite: suiteOf(task),
         category: task.category,
         mode: options.mode,
+        system: 'daedalus',
+        repetition,
         outcome: 'failed',
         state_status: 'runner_error',
         last_error: error instanceof Error ? error.message : String(error),
-        failure_taxonomy: 'runner_error',
+        failure_taxonomy: classifyFailure({ outcome: 'failed', state_status: 'runner_error', last_error: error instanceof Error ? error.message : String(error), validation: [] }),
         turns: 0,
         iterations: 0,
         tool_calls: 0,
@@ -638,7 +715,8 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
     }
 
     records.push(record);
-    await writeFile(join(runsDir, `${task.id}.json`), JSON.stringify(record, null, 2) + '\n', 'utf8');
+    await writeFile(join(runsDir, `${task.id}${suffix}.json`), JSON.stringify(record, null, 2) + '\n', 'utf8');
+   }
   }
 
   await writeDataset(outputRoot, manifest, records);
@@ -655,6 +733,53 @@ export async function writeDataset(outputRoot: string, manifest: unknown, record
   await writeFile(join(outputRoot, 'report.md'), renderReport(aggregate, records), 'utf8');
 }
 
+/**
+ * Normalize a record from any protocol participant (including pre-2.2
+ * single-shot baseline output) into the shared record shape, so
+ * aggregate.ts can combine daedalus / single-shot / minimal-loop
+ * datasets. Unknown extra fields are preserved.
+ */
+export function normalizeRecord(raw: Record<string, unknown>): EvaluationRunRecord {
+  const record = raw as unknown as EvaluationRunRecord & { model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }; error?: string };
+  const system = systemOf(record);
+  const usage = record.usage;
+  return {
+    ...record,
+    run_id: record.run_id ?? `eval-${system}-${record.task_id}-r${record.repetition ?? 1}`,
+    title: record.title ?? record.task_id,
+    suite: record.suite ?? 'core',
+    mode: (record.mode as string) === 'single-shot-baseline' ? 'live' : record.mode,
+    system,
+    repetition: record.repetition ?? 1,
+    tokens: record.tokens ?? (usage && (usage.total_tokens || usage.prompt_tokens || usage.completion_tokens)
+      ? { prompt_tokens: usage.prompt_tokens ?? 0, completion_tokens: usage.completion_tokens ?? 0, total_tokens: usage.total_tokens ?? ((usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0)) }
+      : undefined),
+    state_status: record.state_status ?? (record.outcome === 'success' ? 'done' : 'failed'),
+    last_error: record.last_error ?? record.error,
+    failure_taxonomy: normalizeTaxonomy(record.failure_taxonomy, record.outcome),
+    turns: record.turns ?? (system === 'single-shot' ? 1 : 0),
+    iterations: record.iterations ?? record.turns ?? (system === 'single-shot' ? 1 : 0),
+    tool_calls: record.tool_calls ?? 0,
+    tool_calls_by_name: record.tool_calls_by_name ?? {},
+    retries: record.retries ?? 0,
+    recovery_events: record.recovery_events ?? 0,
+    replans: record.replans ?? 0,
+    approvals: record.approvals ?? 0,
+    events: record.events ?? 0,
+    files_changed: record.files_changed ?? 0,
+    commands: record.commands ?? 0,
+    validation: record.validation ?? [],
+    checks_passed: record.checks_passed ?? 0,
+    checks_failed: record.checks_failed ?? 0,
+    final_diff: record.final_diff ?? '',
+    provider: record.provider ?? { name: system, model: record.model },
+    workspace: record.workspace ?? '',
+    event_log: record.event_log ?? '',
+    started_at: record.started_at ?? '',
+    finished_at: record.finished_at ?? '',
+  };
+}
+
 export async function readRecords(input: string): Promise<EvaluationRunRecord[]> {
   const resolved = resolve(input);
   const candidates = [resolved, join(resolved, 'results.json')];
@@ -662,9 +787,9 @@ export async function readRecords(input: string): Promise<EvaluationRunRecord[]>
   for (const candidate of candidates) {
     try {
       const parsed = JSON.parse(await readFile(candidate, 'utf8')) as unknown;
-      if (Array.isArray(parsed)) return parsed as EvaluationRunRecord[];
-      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { records?: unknown }).records)) return (parsed as { records: EvaluationRunRecord[] }).records;
-      if (parsed && typeof parsed === 'object' && 'task_id' in parsed) return [parsed as EvaluationRunRecord];
+      if (Array.isArray(parsed)) return parsed.map((entry) => normalizeRecord(entry as Record<string, unknown>));
+      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { records?: unknown }).records)) return (parsed as { records: Array<Record<string, unknown>> }).records.map(normalizeRecord);
+      if (parsed && typeof parsed === 'object' && 'task_id' in parsed) return [normalizeRecord(parsed as Record<string, unknown>)];
     } catch (error) {
       lastError = error;
     }
@@ -678,7 +803,7 @@ function csvEscape(value: unknown): string {
 }
 
 export function toCsv(records: EvaluationRunRecord[]): string {
-  const headers = ['run_id', 'task_id', 'category', 'mode', 'outcome', 'state_status', 'failure_taxonomy', 'turns', 'iterations', 'tool_calls', 'wall_clock_ms', 'retries', 'recovery_events', 'replans', 'approvals', 'events', 'files_changed', 'commands', 'checks_passed', 'checks_failed', 'provider_name', 'provider_id', 'model', 'validation_summary', 'event_log', 'suite'];
+  const headers = ['run_id', 'task_id', 'category', 'mode', 'outcome', 'state_status', 'failure_taxonomy', 'turns', 'iterations', 'tool_calls', 'wall_clock_ms', 'retries', 'recovery_events', 'replans', 'approvals', 'events', 'files_changed', 'commands', 'checks_passed', 'checks_failed', 'provider_name', 'provider_id', 'model', 'validation_summary', 'event_log', 'suite', 'system', 'repetition', 'total_tokens'];
   const lines = [headers.join(',')];
   for (const record of records) {
     const row: Record<string, unknown> = {
@@ -687,6 +812,9 @@ export function toCsv(records: EvaluationRunRecord[]): string {
       provider_id: record.provider.id,
       model: record.provider.model,
       validation_summary: record.validation.map((check) => `${check.name}:${check.status}`).join(';'),
+      system: systemOf(record),
+      repetition: record.repetition ?? 1,
+      total_tokens: record.tokens?.total_tokens,
     };
     lines.push(headers.map((header) => csvEscape(row[header])).join(','));
   }
@@ -708,6 +836,71 @@ export interface ModeSummary {
   total_recovery_events: number;
 }
 
+export interface MetricStats { n: number; mean: number; sd: number; min: number; max: number }
+
+/** Mean, sample sd (n-1; 0 when n<2), min, max. Empty input -> zeros with n=0. */
+export function metricStats(values: number[]): MetricStats {
+  const round = (value: number) => Math.round(value * 100) / 100;
+  if (values.length === 0) return { n: 0, mean: 0, sd: 0, min: 0, max: 0 };
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.length < 2 ? 0 : values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1);
+  return { n: values.length, mean: round(mean), sd: round(Math.sqrt(variance)), min: round(Math.min(...values)), max: round(Math.max(...values)) };
+}
+
+export interface GroupSummary {
+  system: EvaluationSystem;
+  mode: EvaluationMode;
+  model: string;
+  suite: TaskSuite;
+  runs: number;
+  tasks: number;
+  repetitions: number;
+  success: number;
+  /** Per-repetition success rate (%) stats: mean±sd across repetitions. */
+  success_rate: MetricStats;
+  turns: MetricStats;
+  wall_clock_ms: MetricStats;
+  /** Only over runs that reported usage; n says how many did. */
+  total_tokens: MetricStats;
+  failure_taxonomy: Record<string, number>;
+}
+
+export function summarizeGroups(records: EvaluationRunRecord[]): GroupSummary[] {
+  const groups = new Map<string, EvaluationRunRecord[]>();
+  for (const record of records) {
+    const key = [systemOf(record), record.mode, record.provider?.model ?? 'unknown', record.suite ?? 'core'].join('|');
+    groups.set(key, [...(groups.get(key) ?? []), record]);
+  }
+  return [...groups.values()].map((selected) => {
+    const byRepetition = new Map<number, EvaluationRunRecord[]>();
+    for (const record of selected) {
+      const repetition = record.repetition ?? 1;
+      byRepetition.set(repetition, [...(byRepetition.get(repetition) ?? []), record]);
+    }
+    const taxonomy: Record<string, number> = {};
+    for (const record of selected) {
+      if (record.outcome === 'success') continue;
+      const label = normalizeTaxonomy(record.failure_taxonomy, record.outcome);
+      taxonomy[label] = (taxonomy[label] ?? 0) + 1;
+    }
+    return {
+      system: systemOf(selected[0]!),
+      mode: selected[0]!.mode,
+      model: selected[0]!.provider?.model ?? 'unknown',
+      suite: selected[0]!.suite ?? 'core',
+      runs: selected.length,
+      tasks: new Set(selected.map((record) => record.task_id)).size,
+      repetitions: byRepetition.size,
+      success: selected.filter((record) => record.outcome === 'success').length,
+      success_rate: metricStats([...byRepetition.values()].map((cell) => (cell.filter((record) => record.outcome === 'success').length / cell.length) * 100)),
+      turns: metricStats(selected.map((record) => record.turns)),
+      wall_clock_ms: metricStats(selected.map((record) => record.wall_clock_ms)),
+      total_tokens: metricStats(selected.filter((record) => record.tokens).map((record) => record.tokens!.total_tokens)),
+      failure_taxonomy: taxonomy,
+    };
+  }).sort((a, b) => `${a.system}|${a.model}|${a.suite}`.localeCompare(`${b.system}|${b.model}|${b.suite}`));
+}
+
 export interface EvaluationAggregate {
   generated_at: string;
   total_runs: number;
@@ -716,6 +909,8 @@ export interface EvaluationAggregate {
   by_category: Array<{ category: TaskCategory; total: number; success: number; success_rate: number; avg_tool_calls: number; avg_wall_clock_ms: number }>;
   by_suite: Array<{ suite: TaskSuite; total: number; success: number; success_rate: number }>;
   failure_taxonomy: Record<string, number>;
+  /** Fase 2.2 protocol cells: system × model × suite, mean±sd across repetitions. */
+  by_group: GroupSummary[];
   caveats: string[];
 }
 
@@ -758,7 +953,8 @@ export function aggregateEvaluation(records: EvaluationRunRecord[]): EvaluationA
   const failureTaxonomy: Record<string, number> = {};
   for (const record of records) {
     if (record.outcome === 'success') continue;
-    failureTaxonomy[record.failure_taxonomy] = (failureTaxonomy[record.failure_taxonomy] ?? 0) + 1;
+    const label = normalizeTaxonomy(record.failure_taxonomy, record.outcome);
+    failureTaxonomy[label] = (failureTaxonomy[label] ?? 0) + 1;
   }
   const hasLive = records.some((record) => record.mode === 'live');
   const caveats = [
@@ -780,6 +976,7 @@ export function aggregateEvaluation(records: EvaluationRunRecord[]): EvaluationA
         return { suite, total: selected.length, success, success_rate: selected.length === 0 ? 0 : Math.round((success / selected.length) * 10000) / 100 };
       }),
     failure_taxonomy: failureTaxonomy,
+    by_group: summarizeGroups(records),
     caveats,
   };
 }
@@ -791,7 +988,9 @@ function modeRow(summary: ModeSummary): string {
 
 export function renderReport(aggregate: EvaluationAggregate, records: EvaluationRunRecord[]): string {
   const failureRows = Object.entries(aggregate.failure_taxonomy).sort(([a], [b]) => a.localeCompare(b));
-  const runRows = records.map((record) => `| ${record.task_id} | ${record.category} | ${record.mode} | ${record.outcome} | ${record.turns} | ${record.tool_calls} | ${record.wall_clock_ms} | ${record.checks_passed}/${record.checks_passed + record.checks_failed} | ${record.failure_taxonomy} |`);
+  const runRows = records.map((record) => `| ${record.task_id} | ${record.category} | ${record.mode} | ${record.outcome} | ${record.turns} | ${record.tool_calls} | ${record.wall_clock_ms} | ${record.checks_passed}/${record.checks_passed + record.checks_failed} | ${normalizeTaxonomy(record.failure_taxonomy, record.outcome)} |`);
+  const stat = (stats: MetricStats) => stats.n === 0 ? '-' : `${stats.mean}±${stats.sd} [${stats.min}..${stats.max}]`;
+  const groupRows = aggregate.by_group.map((group) => `| ${group.system} | ${group.mode} | ${group.model} | ${group.suite} | ${group.tasks}×${group.repetitions} | ${group.success}/${group.runs} | ${stat(group.success_rate)} | ${stat(group.turns)} | ${stat(group.wall_clock_ms)} | ${group.total_tokens.n === 0 ? 'not reported' : `${stat(group.total_tokens)} (n=${group.total_tokens.n})`} | ${Object.entries(group.failure_taxonomy).map(([name, count]) => `${name}:${count}`).join(', ') || '-'} |`);
   return `# Daedalus Phase 10 Evaluation Report
 
 Generated: ${aggregate.generated_at}
@@ -822,6 +1021,16 @@ ${aggregate.by_suite.length > 0 ? `## By suite
 |---|---:|---:|---:|
 ${aggregate.by_suite.map((row) => `| ${row.suite} | ${row.total} | ${row.success} | ${row.success_rate}% |`).join('\n')}
 ` : ''}
+## Measurement protocol (system × model × suite)
+
+Success rate is mean±sd across repetitions (per-repetition rate, %); turns,
+wall-clock and tokens are mean±sd [min..max] across runs. Tokens cover only
+runs whose provider reported usage.
+
+| System | Mode | Model | Suite | Tasks×reps | Success | Success rate % | Turns | Wall-clock ms | Total tokens | Failures |
+|---|---|---|---|---:|---:|---|---|---|---|---|
+${groupRows.join('\n')}
+
 ## Failure taxonomy
 
 ${failureRows.length === 0 ? 'No non-success runs were recorded in this aggregate.' : ['| Failure type | Count |', '|---|---:|', ...failureRows.map(([name, count]) => `| ${name} | ${count} |`)].join('\n')}
