@@ -72,6 +72,30 @@ The Phase 10 suite has 12 tiny synthetic Node.js fixture tasks. Even after live 
 
 Uploads are limited to 20 files, 10 MiB per file, 25 MiB total, and ZIP archives are limited to 200 entries/50 MiB uncompressed. Only images that pass provider/model vision resolution and context limits are sent as image bytes; others are represented as metadata with an explicit not-sent note. Large binary analysis, OCR, and document understanding are not built in.
 
+### Context behaviour on long tasks
+
+Tool-result clearing and structured task notes (Fase 2.3, see
+`docs/agent-improvements.md` §6) bound what a long task re-sends each turn:
+past the threshold (default 70% of the context budget) old large tool
+results become placeholders naming the tool, its arguments, the removed
+size, and how to re-read the content; the 6 most recent results, errors,
+and `ask_user` answers are never cleared, and the full output stays in the
+task event log and any spill file. Deterministically extracted task notes
+(decisions, files touched, findings, errors) persist in the task directory
+and ride into every request, so they survive clearing and a same-task-id
+resume. Limits, stated plainly: clearing is lossy from the model's point
+of view — exact earlier content requires a re-read, and a model that
+ignores the placeholder's re-read instruction can still loop (the
+unchanged-read stub and loop guard are the backstops); notes are capped
+(20 entries per section, 1,400 rendered chars, oldest findings evicted
+first) and are only as complete as the recorded tool calls; a follow-up
+task in the same conversation starts with fresh notes (notes are per task
+id, not per conversation); and the token figures are chars/4 estimates,
+not provider tokenizer counts. Measured on the scripted long-task fixture
+(24 large reads + 1 write, 16k budget): total sent chars −20.3% and final
+request −30.4% with clearing+notes on, task succeeding both ways; live
+model behaviour under clearing is BELUM DIUJI beyond that fixture.
+
 ### Orchestrator scope
 
 Orchestrator mode is sequential by default and decomposes by done criteria or plan steps. It has per-child/total budgets and no-progress stopping, but it is not a persistent multi-agent team system, does not guarantee optimal decomposition, and only parallelizes if a future implementation proves child independence.

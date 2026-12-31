@@ -69,6 +69,32 @@ export {
   type ContextManagerOptions,
 } from './context.ts';
 export {
+  CLEAR_KEEP_RECENT_TOOL_MESSAGES,
+  CLEAR_MIN_CHARS,
+  CLEAR_THRESHOLD,
+  CLEARED_TOOL_OUTPUT_PREFIX,
+  clearToolResults,
+  clearedPlaceholder,
+  clearedStatsInMessages,
+  isClearedToolOutput,
+  summarizeToolArgs,
+  type ClearedToolResult,
+  type ClearToolResultsOptions,
+  type ClearToolResultsResult,
+  type ToolCallInfo,
+} from './tool-result-clearing.ts';
+export {
+  EMPTY_TASK_NOTES,
+  MAX_NOTES_RENDER_CHARS,
+  loadTaskNotes,
+  recordToolCallInNotes,
+  renderTaskNotes,
+  saveTaskNotes,
+  taskNotesEmpty,
+  taskNotesPaths,
+  type TaskNotes,
+} from './task-notes.ts';
+export {
   MAX_MENTION_DIR_ENTRIES,
   MAX_MENTION_FILE_CHARS,
   MAX_MENTION_PATHS,

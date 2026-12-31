@@ -638,11 +638,11 @@ describe('feature 6: context meter + condense', () => {
 
     const condensed = condenseToolOutputs(messages, { limitTokens: 300 });
     const toolContents = condensed.filter((message) => message.role === 'tool').map((message) => message.content);
-    expect(toolContents.slice(0, 3)).toEqual([
-      '(earlier tool output condensed to save context)',
-      '(earlier tool output condensed to save context)',
-      '(earlier tool output condensed to save context)',
-    ]);
+    // Fase 2.3: these results are 200 chars — under the 1,000-char
+    // clearing floor — so the default pass leaves them verbatim even
+    // over the threshold (small results are never cleared; the
+    // placeholder shape is covered in context-engineering.test.ts).
+    expect(toolContents.slice(0, 3).every((content) => typeof content === 'string' && content.startsWith('xxx'))).toBe(true);
     expect(toolContents.slice(3).every((content) => typeof content === 'string' && content.startsWith('xxx'))).toBe(true);
     // tool_call_id structure survives so the provider request stays valid.
     expect(condensed.filter((message) => message.role === 'tool').every((message) => typeof message.tool_call_id === 'string')).toBe(true);
@@ -728,12 +728,16 @@ describe('feature 6: context meter + condense', () => {
     }
     expect((started[started.length - 1]?.payload as { context_percent?: number }).context_percent).toBe(100);
 
-    // The final (largest) request: 7 carried tool results, the oldest one
-    // condensed, the 6 most recent intact, structure preserved.
+    // The final (largest) request: 7 carried tool results. The 1k limit
+    // is a hard budget the recent-6 window alone exceeds, so clearing
+    // shrinks the window: oldest results are placeholders, the last 2
+    // stay verbatim, structure preserved (Fase 2.3).
     const finalTools = requests[requests.length - 1]?.filter((message) => message.role === 'tool') ?? [];
     expect(finalTools).toHaveLength(7);
-    expect(finalTools[0]?.content).toBe('(earlier tool output condensed to save context)');
-    expect(finalTools.slice(1).every((message) => typeof message.content === 'string' && message.content.length > 1_000 && message.content.includes('yyy'))).toBe(true);
+    expect(finalTools[0]?.content).toContain('[tool result cleared to save context: read_file(path="file-1.txt")');
+    expect(finalTools[0]?.content).toContain('chars removed');
+    expect(finalTools[0]?.content).toContain('re-read it with read_file');
+    expect(finalTools.slice(-2).every((message) => typeof message.content === 'string' && message.content.length > 1_000 && message.content.includes('yyy'))).toBe(true);
     expect(finalTools.every((message) => typeof message.tool_call_id === 'string')).toBe(true);
   });
 });

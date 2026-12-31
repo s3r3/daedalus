@@ -33,8 +33,16 @@ export type Settings = {
   editGuard: boolean;
   /** Run project hooks from .daedalus/hooks.json around tool calls (DAEDALUS_HOOKS). */
   hooks?: boolean;
-  /** Context-window budgeting: token limit estimate + automatic condensing (DAEDALUS_CONTEXT_LIMIT / DAEDALUS_CONDENSE). */
-  context: { limitTokens: number; condense: boolean; inputTokenBudget: number };
+  /**
+   * Context-window budgeting: token limit estimate + tool-result
+   * clearing (DAEDALUS_CONTEXT_LIMIT / DAEDALUS_CONDENSE /
+   * DAEDALUS_CONDENSE_THRESHOLD, the fraction of the budget past which
+   * old large tool results become placeholders) + structured task
+   * notes (DAEDALUS_TASK_NOTES). The two Fase 2.3 fields are optional
+   * in the type so older settings literals keep loading; loadSettings
+   * always sets them.
+   */
+  context: { limitTokens: number; condense: boolean; condenseThreshold?: number; taskNotes?: boolean; inputTokenBudget: number };
   /**
    * Hard tool-output caps + spill files: over-cap results enter the model
    * context head+tail with the full text saved under the task store
@@ -198,6 +206,8 @@ export function loadSettings(env: Env = process.env): Settings {
     context: {
       limitTokens: positiveTokenLimit(env.DAEDALUS_CONTEXT_LIMIT),
       condense: parseBoolean(env.DAEDALUS_CONDENSE, true, "DAEDALUS_CONDENSE"),
+      condenseThreshold: parseFraction(env.DAEDALUS_CONDENSE_THRESHOLD, 0.7, "DAEDALUS_CONDENSE_THRESHOLD"),
+      taskNotes: parseBoolean(env.DAEDALUS_TASK_NOTES, true, "DAEDALUS_TASK_NOTES"),
       inputTokenBudget: positiveIntOrDefault(env.DAEDALUS_INPUT_TOKEN_BUDGET, 100_000, "DAEDALUS_INPUT_TOKEN_BUDGET"),
     },
     toolOutput: {
@@ -361,6 +371,16 @@ function positiveTokenLimit(value: string | undefined): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
     throw new Error(`Invalid DAEDALUS_CONTEXT_LIMIT: ${value} (expected a positive integer number of tokens)`);
+  }
+  return parsed;
+}
+
+/** Fraction setting in (0, 1] with a default; invalid values fail fast like the other numeric settings. */
+function parseFraction(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1) {
+    throw new Error(`Invalid ${name}: ${value} (expected a fraction in (0, 1], e.g. 0.7)`);
   }
   return parsed;
 }

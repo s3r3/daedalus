@@ -187,8 +187,12 @@ export type TaskRunnerOptions = {
   editGuard?: boolean;
   /** Context-window token budget for the meter/condense. Defaults to settings.context.limitTokens (128k). */
   contextLimitTokens?: number;
-  /** Condense older tool outputs past 70% of the context limit. Defaults to settings.context.condense (on). */
+  /** Tool-result clearing past the threshold of the context limit. Defaults to settings.context.condense (on). */
   condense?: boolean;
+  /** Fraction of the context limit that triggers clearing. Defaults to settings.context.condenseThreshold (0.7). */
+  condenseThreshold?: number;
+  /** Structured task notes persisted per task + injected each request. Defaults to settings.context.taskNotes (on). */
+  taskNotes?: boolean;
   /** Tool-output caps + spill (head+tail in model context, full text in the task store). Defaults to settings.toolOutput. */
   toolOutput?: ToolOutputLimits;
   /** RTK-style compression of run_command output for the model context. Defaults to settings.outputCompression (on). */
@@ -1225,6 +1229,8 @@ export class TaskRunner {
       bus: this.bus,
       store: this.store,
       context: new DefaultContextManager({
+        clearToolResults: this.#options.condense ?? (this.#settings.context?.condense !== false),
+        clearThreshold: this.#options.condenseThreshold ?? this.#settings.context?.condenseThreshold ?? 0.7,
         ...(this.#options.cacheFriendlyPrompt ? { cacheFriendlyLayout: true } : {}),
         workspaceRoot: this.#workspaceRoot,
         visionEnabled,
@@ -1254,6 +1260,8 @@ export class TaskRunner {
       streamText: this.#options.streamText === true,
       contextLimitTokens: this.#options.contextLimitTokens ?? this.#settings.context?.limitTokens,
       condense: this.#options.condense ?? (this.#settings.context?.condense !== false),
+      condenseThreshold: this.#options.condenseThreshold ?? this.#settings.context?.condenseThreshold ?? 0.7,
+      taskNotes: this.#options.taskNotes ?? (this.#settings.context?.taskNotes !== false),
       toolOutput: this.#options.toolOutput ?? this.#settings.toolOutput,
       outputCompression: this.#options.outputCompression ?? this.#settings.outputCompression,
       modelTiers: tiers,
@@ -1532,6 +1540,21 @@ export class TaskRunner {
         const value = (e.payload as Record<string, unknown>)[key];
         return sum + (typeof value === 'number' && Number.isFinite(value) ? value : 0);
       }, 0);
+    // Tool-result clearing accounting: MODEL_REQUEST_STARTED carries the
+    // cleared placeholder count + removed chars for that request. The
+    // same cleared set rides every later request, so the report states
+    // the MAXIMUM single-request figure, never a sum.
+    const clearedMax = collected
+      .filter((e) => e.type === 'MODEL_REQUEST_STARTED')
+      .reduce(
+        (best, e) => {
+          const payload = e.payload as { cleared_tool_results?: unknown; cleared_tool_chars?: unknown };
+          const count = typeof payload.cleared_tool_results === 'number' ? payload.cleared_tool_results : 0;
+          const chars = typeof payload.cleared_tool_chars === 'number' ? payload.cleared_tool_chars : 0;
+          return count > best.count ? { count, chars } : best;
+        },
+        { count: 0, chars: 0 },
+      );
     const report: FinalReport = {
       task_id: spec.id,
       // A provider-reported token-budget stop keeps its own outcome
@@ -1606,6 +1629,12 @@ export class TaskRunner {
               compressed_outputs: compressedOutputs.length,
               output_chars_before_compression: sumEventChars('output_raw_chars'),
               output_chars_after_compression: sumEventChars('output_compressed_chars'),
+            }
+          : {}),
+        ...(clearedMax.count > 0
+          ? {
+              context_cleared_tool_results: clearedMax.count,
+              context_cleared_chars: clearedMax.chars,
             }
           : {}),
         duration_ms: Date.now() - startedAt,
@@ -2219,6 +2248,8 @@ export class TaskRunner {
       editGuard: this.#options.editGuard,
       contextLimitTokens: this.#options.contextLimitTokens,
       condense: this.#options.condense,
+      condenseThreshold: this.#options.condenseThreshold,
+      taskNotes: this.#options.taskNotes,
       toolOutput: this.#options.toolOutput,
       outputCompression: this.#options.outputCompression,
       questionGate: this.#options.questionGate,
