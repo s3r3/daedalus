@@ -9,6 +9,16 @@ import { promptFamilyFragment } from './prompt-dialects.ts';
 import { resolveMentionSection } from './mentions.ts';
 import { trimChars } from '../text-safety.ts';
 import type { ContextManager, Observation } from './types.ts';
+import {
+  CLEAR_KEEP_RECENT_TOOL_MESSAGES,
+  CLEAR_THRESHOLD,
+  CONDENSED_TOOL_OUTPUT,
+  clearToolResults,
+  estimateMessageTokens,
+  type ToolCallInfo,
+} from './tool-result-clearing.ts';
+
+export { CONDENSED_TOOL_OUTPUT, estimateMessageTokens };
 
 export type ContextManagerOptions = {
   budget?: number;
@@ -55,6 +65,20 @@ export type ContextManagerOptions = {
    * Absent → no section, prompt unchanged.
    */
   scaffoldPlaybook?: string;
+  /**
+   * Tool-result clearing (agent/tool-result-clearing.ts): past
+   * `clearThreshold` of the token budget, old large tool results are
+   * replaced by compact placeholders BEFORE the compact pass, so the
+   * history keeps its structure (and the placeholders say how to get
+   * the content back) instead of the oldest units being dropped whole.
+   * Recent results, errors, and ask_user answers are never cleared.
+   * Default on; DAEDALUS_CONDENSE=off disables it via the runtime.
+   */
+  clearToolResults?: boolean;
+  /** Fraction of the budget that triggers clearing. Default 0.7. */
+  clearThreshold?: number;
+  /** Most recent tool results always kept verbatim. Default 6. */
+  keepRecentToolMessages?: number;
 };
 
 /**
@@ -185,6 +209,9 @@ export class DefaultContextManager implements ContextManager {
   readonly #pins: string[];
   readonly #scaffoldPlaybook?: string;
   readonly #cacheFriendlyLayout: boolean;
+  readonly #clearToolResults: boolean;
+  readonly #clearThreshold: number;
+  readonly #keepRecentToolMessages: number;
 
   constructor(options: number | ContextManagerOptions = 16_000) {
     const resolved = typeof options === 'number' ? { budget: options } : options;
@@ -208,6 +235,9 @@ export class DefaultContextManager implements ContextManager {
     this.#promptFamily = resolved.promptFamily ?? 'generic';
     this.#pins = resolved.pins ?? [];
     this.#scaffoldPlaybook = resolved.scaffoldPlaybook;
+    this.#clearToolResults = resolved.clearToolResults !== false;
+    this.#clearThreshold = resolved.clearThreshold ?? CLEAR_THRESHOLD;
+    this.#keepRecentToolMessages = resolved.keepRecentToolMessages ?? CLEAR_KEEP_RECENT_TOOL_MESSAGES;
   }
 
   async buildMessages(state: TaskState, observations: Observation[], tools?: ToolDefinition[]): Promise<Message[]> {
@@ -306,7 +336,55 @@ export class DefaultContextManager implements ContextManager {
     if (tools?.length) {
       messages.push(userMessage(`Available tools: ${tools.map((t) => t.function.name).join(', ')}`));
     }
-    return this.compact(messages, this.#budget);
+    // Tool-result clearing runs BEFORE compact: placeholders are small,
+    // so far more history units survive the budget than when compact
+    // drops the oldest units whole. The observation ledger supplies
+    // what the message list alone cannot say — result status (errors
+    // are protected), spill paths, and true output sizes.
+    let assembled = messages;
+    // Protected from both clearing and compact-drop: error results
+    // (recovery context) and ask_user answers (user decisions).
+    const toolNameByCall = new Map<string, string>();
+    for (const observation of observations) {
+      if (observation.kind !== 'assistant') continue;
+      for (const call of observation.message.tool_calls ?? []) toolNameByCall.set(call.id, call.function.name);
+    }
+    const protectedCallIds = new Set<string>();
+    for (const observation of observations) {
+      if (observation.kind !== 'tool_result') continue;
+      const { result } = observation;
+      const tool = typeof result.meta?.tool === 'string' ? result.meta.tool : toolNameByCall.get(result.call_id);
+      if (result.status !== 'ok' || tool === 'ask_user') protectedCallIds.add(result.call_id);
+    }
+    if (this.#clearToolResults) {
+      const callInfo = new Map<string, ToolCallInfo>();
+      for (const observation of observations) {
+        if (observation.kind !== 'tool_result') continue;
+        const { result } = observation;
+        const spillPath = typeof result.meta?.spill_path === 'string'
+          ? result.meta.spill_path
+          : typeof result.meta?.output_compression_spill_path === 'string'
+            ? result.meta.output_compression_spill_path
+            : undefined;
+        const originalChars = typeof result.meta?.output_original_chars === 'number'
+          ? Math.max(result.meta.output_original_chars, result.output.length)
+          : result.output.length;
+        callInfo.set(result.call_id, {
+          ...(typeof result.meta?.tool === 'string' ? { tool: result.meta.tool } : {}),
+          status: result.status,
+          ...(spillPath ? { spillPath } : {}),
+          originalChars,
+        });
+      }
+      assembled = clearToolResults(messages, {
+        limitTokens: this.#budget,
+        threshold: this.#clearThreshold,
+        keepRecentToolMessages: this.#keepRecentToolMessages,
+        callInfo,
+        protectedCallIds,
+      }).messages;
+    }
+    return this.compact(assembled, this.#budget, { protectedCallIds });
   }
 
   /**
@@ -455,7 +533,11 @@ export class DefaultContextManager implements ContextManager {
     }
   }
 
-  async compact(messages: Message[], budget: number): Promise<Message[]> {
+  async compact(
+    messages: Message[],
+    budget: number,
+    options?: { protectedCallIds?: ReadonlySet<string> },
+  ): Promise<Message[]> {
     const system = messages[0];
     // BUG-6 fix: always preserve the goal message (messages[1], the user
     // message with the task goal) — otherwise the model loses the goal
@@ -507,26 +589,50 @@ export class DefaultContextManager implements ContextManager {
     for (let i = units.length - 1; i >= 0; i--) {
       if (units[i]![0]!.role === 'assistant' && units[i]![0]!.tool_calls?.length) { anchor = i; break; }
     }
+    // Unit terproteksi (hasil error / jawaban ask_user, Fase 2.3): clearing
+    // tidak pernah menyentuhnya, dan compact pun tidak boleh membuangnya
+    // utuh hanya karena ia yang tertua — unit seperti itu diselamatkan
+    // (dipotong head+tail bila sisa anggaran sempit), sementara unit
+    // normal tetap sufiks berkesinambungan seperti sebelumnya.
+    const protectedIds = options?.protectedCallIds;
+    const isProtectedUnit = (unit: Message[]): boolean => protectedIds !== undefined
+      && unit.some((m) => m.role === 'tool' && m.tool_call_id !== undefined && protectedIds.has(m.tool_call_id));
     let used = this.estimate(head);
     const kept: Message[][] = [];
-    let droppedUnits = 0;
+    const keptProtected = new Set<Message[]>();
+    let omittedMessages = 0;
+    let suffixBroken = false;
     for (let i = units.length - 1; i >= 0; i--) {
       let unit = units[i]!;
       const cost = this.estimate(unit);
-      if (used + cost > budget) {
-        if (i !== anchor) { droppedUnits = i + 1; break; } // sufiks yang berkesinambungan: tidak ada lubang di tengah riwayat
-        unit = this.#truncateUnit(unit, Math.max(budget - used, 1_500));
+      const fits = used + cost <= budget;
+      if (fits && !suffixBroken) {
+        // ikut apa adanya
+      } else if (i === anchor) {
+        if (!fits) unit = this.#truncateUnit(unit, Math.max(budget - used, 1_500));
+      } else if (isProtectedUnit(unit)) {
+        if (!fits) {
+          const remaining = budget - used;
+          if (remaining < 800) { omittedMessages += unit.length; continue; }
+          unit = this.#truncateUnit(unit, remaining);
+        }
+        keptProtected.add(unit);
+      } else {
+        suffixBroken = true; // sufiks yang berkesinambungan untuk unit normal
+        omittedMessages += unit.length;
+        continue;
       }
       used += this.estimate(unit);
       kept.unshift(unit);
     }
     // Beri tahu model bahwa riwayat dipangkas (kalau tidak, ia mengira sedang melihat seluruh riwayat).
     let marker: Message | undefined;
-    if (droppedUnits > 0) {
-      const omitted = units.slice(0, droppedUnits).reduce((n, unit) => n + unit.length, 0);
-      marker = userMessage(`[context trimmed: ${omitted} earlier message(s) were omitted to fit the context window. The task goal and plan above still apply; re-read files with read_file if you need their earlier contents.]`);
+    if (omittedMessages > 0) {
+      marker = userMessage(`[context trimmed: ${omittedMessages} earlier message(s) were omitted to fit the context window. The task goal and plan above still apply; re-read files with read_file if you need their earlier contents.]`);
       while (kept.length > 1 && used + this.estimate([marker]) > budget) {
-        const index = kept.findIndex((_unit, idx) => idx !== kept.length - 1 && !(anchor >= 0 && kept[idx] === units[anchor]));
+        const index = kept.findIndex((unit, idx) => idx !== kept.length - 1
+          && !(anchor >= 0 && unit === units[anchor])
+          && !keptProtected.has(unit));
         if (index < 0) break;
         used -= this.estimate(kept[index]!);
         kept.splice(index, 1);
@@ -576,42 +682,31 @@ export function truncate(text: string, limit: number): string {
   return `${kept}\n…[truncated ${text.length - limit} chars of ${text.length}]`;
 }
 
-export const CONDENSED_TOOL_OUTPUT = '(earlier tool output condensed to save context)';
-export const CONDENSE_THRESHOLD = 0.7;
-export const CONDENSE_KEEP_RECENT_TOOL_MESSAGES = 6;
-
-/** Token estimate for a message list (chars/4 heuristic, same as the context budget). */
-export function estimateMessageTokens(messages: Message[]): number {
-  let total = 0;
-  for (const message of messages) {
-    const text = typeof message.content === 'string' ? message.content : JSON.stringify(message.content);
-    total += estimateTokens(text);
-    if (message.tool_calls?.length) total += estimateTokens(JSON.stringify(message.tool_calls));
-  }
-  return total;
-}
+export const CONDENSE_THRESHOLD = CLEAR_THRESHOLD;
+export const CONDENSE_KEEP_RECENT_TOOL_MESSAGES = CLEAR_KEEP_RECENT_TOOL_MESSAGES;
 
 /**
- * Context condensing: when the outgoing list exceeds `threshold` of the
- * context limit, replace the *contents* of older tool results (all but the
- * most recent `keepRecentToolMessages`) with a one-line placeholder. Message
- * roles and `tool_call_id` links are preserved, so the list stays structurally
- * valid for the provider — only the bulky payloads shrink.
+ * Context condensing, now tool-result clearing (agent/tool-result-
+ * clearing.ts): when the outgoing list exceeds `threshold` of the
+ * context limit, old large tool results are replaced by placeholders
+ * naming the tool, its arguments, the removed size, and how to get the
+ * content back — stopping as soon as the estimate fits again. Recent
+ * results, ask_user answers, and (when the caller supplies status via
+ * `callInfo`) errors are never cleared. Kept under the historical name
+ * for existing callers; the loop applies it as a second valve over
+ * whatever a context manager built.
  */
 export function condenseToolOutputs(
   messages: Message[],
-  options: { limitTokens: number; threshold?: number; keepRecentToolMessages?: number },
+  options: {
+    limitTokens: number;
+    threshold?: number;
+    keepRecentToolMessages?: number;
+    protectedCallIds?: ReadonlySet<string>;
+    callInfo?: ReadonlyMap<string, ToolCallInfo>;
+  },
 ): Message[] {
-  const limit = options.limitTokens;
-  if (!Number.isFinite(limit) || limit <= 0) return messages;
-  if (estimateMessageTokens(messages) <= limit * (options.threshold ?? CONDENSE_THRESHOLD)) return messages;
-  const keep = options.keepRecentToolMessages ?? CONDENSE_KEEP_RECENT_TOOL_MESSAGES;
-  const toolIndexes = messages
-    .map((message, index) => (message.role === 'tool' ? index : -1))
-    .filter((index) => index >= 0);
-  if (toolIndexes.length <= keep) return messages;
-  const condensed = new Set(toolIndexes.slice(0, toolIndexes.length - keep));
-  return messages.map((message, index) => (condensed.has(index) ? { ...message, content: CONDENSED_TOOL_OUTPUT } : message));
+  return clearToolResults(messages, options).messages;
 }
 
 /** Context-meter snapshot attached to MODEL_REQUEST_* event payloads. */

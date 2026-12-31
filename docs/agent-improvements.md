@@ -100,30 +100,64 @@ Safety: every restore target is resolved against the workspace root and the
 whole restore is refused if any recorded path escapes it; only recorded
 files are ever touched.
 
-## 6. Context meter + condense
+## 6. Context meter, tool-result clearing, structured task notes
 
 Every `MODEL_REQUEST_STARTED` / `MODEL_REQUEST_FINISHED` /
-`MODEL_REQUEST_FAILED` event now carries:
+`MODEL_REQUEST_FAILED` event carries:
 
 - `context_estimate_tokens` — chars/4 estimate of the outgoing message list
 - `context_limit_tokens` — from `DAEDALUS_CONTEXT_LIMIT` (default `128000`;
   an invalid value is a settings error)
 - `context_percent` — estimate as a percentage of the limit (capped at 100)
+- `cleared_tool_results` / `cleared_tool_chars` — clearing present in that
+  request (placeholder count + chars removed from the model-visible
+  history); the final report surfaces the maximum single-request figures
+  as `context_cleared_tool_results` / `context_cleared_chars`
 
 The CLI status line and sidebar show `ctx NN%`; the Web top bar shows a
 `ctx NN%` chip (warning tone ≥70%, error ≥90%) and the timeline's "Thinking"
 entries append the same reading.
 
-When the estimate exceeds 70% of the limit, tool-result contents older than
-the 6 most recent are replaced with `(earlier tool output condensed to save
-context)` before the request goes out; `tool_call_id` structure is preserved
-so providers still accept the request. Disable with `DAEDALUS_CONDENSE=off`.
+**Tool-result clearing** (Fase 2.3, `core/src/agent/tool-result-clearing.ts`)
+replaces the old generic condense placeholder. When the estimate exceeds
+the threshold (default 70% of the budget, `DAEDALUS_CONDENSE_THRESHOLD`),
+old large tool results (>1,000 chars) are replaced in the model-visible
+history by a compact placeholder naming the tool, a summary of its
+arguments (payload fields like `content` are never echoed), how many chars
+were removed, and how to get the content back (re-read path, spill file, or
+re-run). Clearing stops as soon as the estimate fits again. Never cleared:
+the 6 most recent results, error/denied/timeout results (recovery
+context), `ask_user` answers (user decisions), and small results. If the
+recent-6 window alone still exceeds the hard budget, the window shrinks to
+the last 2 — a placeholder beats dropping whole units. `tool_call_id`
+structure is preserved so providers still accept the request, and the full
+output always remains in the task event log (`events.jsonl`) and any spill
+file; clearing changes only what the model sees. It runs inside
+`DefaultContextManager` against its token budget (before the compact pass,
+which would otherwise drop the oldest units whole — compact also rescues
+error/ask_user units instead of dropping them) and again in the agent loop
+against `DAEDALUS_CONTEXT_LIMIT` as a second valve for history-carrying
+custom context managers. Disable with `DAEDALUS_CONDENSE=off` (restores
+the pre-clearing behaviour exactly).
 
-Note: the shipped `DefaultContextManager` collapses each turn's history into
-`state.last_observation` (already capped), so on a default run the meter
-reads modest percentages and condensing mainly engages with history-carrying
-context managers or a small `DAEDALUS_CONTEXT_LIMIT` (e.g. local
-small-context models). The meter is always reported either way.
+**Structured task notes** (Fase 2.3, `core/src/agent/task-notes.ts`) are a
+compact record of decisions (answered `ask_user` questions), files touched,
+findings (reads/searches/commands), and errors, extracted deterministically
+from recorded tool calls — no model-invoked notes tool, so weak routed
+models cannot forget to maintain them and no turns are spent on bookkeeping.
+Notes persist per task in `<daedalusHome>/tasks/<taskId>/notes.json` +
+`notes.md`, are injected into every model request (capped at 1,400 chars,
+with unfinished plan steps as TODO), and therefore survive clearing. A
+re-run of the same task id reloads and merges them; a follow-up task in the
+same conversation starts with fresh notes. Disable with
+`DAEDALUS_TASK_NOTES=off`.
+
+Measured (scripted long-task fixture, `core/tests/context-engineering.test.ts`:
+24 large `read_file` results + 1 write, production 16k context budget,
+clearing+notes on vs off, task succeeds both ways): 26 requests sent
+1,229,258 chars off vs 979,907 on (−20.3%; estimated input tokens
+307,395 → 245,207), and the final request shrank 58,829 → 40,955 chars
+(−30.4%). The notes injection cost is included in the "on" figures.
 
 ## 7. Helper model for titles
 
@@ -236,7 +270,9 @@ silence.
 |---|---|---|
 | `DAEDALUS_EDIT_GUARD` | on | `off` disables post-edit syntax/LSP checks |
 | `DAEDALUS_CONTEXT_LIMIT` | `128000` | Token budget for the context meter + condense threshold |
-| `DAEDALUS_CONDENSE` | on | `off` disables condensing old tool outputs |
+| `DAEDALUS_CONDENSE` | on | `off` disables tool-result clearing (old large results become placeholders) |
+| `DAEDALUS_CONDENSE_THRESHOLD` | `0.7` | Fraction of the context budget past which clearing triggers |
+| `DAEDALUS_TASK_NOTES` | on | `off` disables structured task notes (persisted + injected each request) |
 | `DAEDALUS_HELPER_MODEL` | unset | Cheap model used only to title tasks |
 | `DAEDALUS_OUTPUT_COMPRESSION` | on | `off` disables semantic filtering of `run_command` output (caps+spill still apply) |
 | `DAEDALUS_TAILOR_EARLY_ESCALATION` | on | `off` disables pinning a looping task to the strongest pool model (directive + fail-fast remain) |

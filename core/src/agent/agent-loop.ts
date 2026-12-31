@@ -14,7 +14,9 @@ import type { Validator } from '../validation/index.ts';
 import { completionGate, normalizeError, validationFailed, validationFailureSignature } from '../validation/index.ts';
 import { interpretTask } from './interpreter.ts';
 import { createPlan, replan } from './planner.ts';
-import { DefaultContextManager, CONDENSED_TOOL_OUTPUT, condenseToolOutputs, contextMeter, presentationCreationGoal } from './context.ts';
+import { DefaultContextManager, condenseToolOutputs, contextMeter, presentationCreationGoal } from './context.ts';
+import { clearedStatsInMessages, type ToolCallInfo } from './tool-result-clearing.ts';
+import { loadTaskNotes, recordToolCallInNotes, renderTaskNotes, saveTaskNotes, taskNotesEmpty, type TaskNotes } from './task-notes.ts';
 import { LoopGuard, REPEAT_SUPPRESSED_OUTPUT, loopDirectiveNote, loopGuidanceNote, toolCallSignature } from './loop-guard.ts';
 import { toolCallParseErrorOutput, validateToolCallArguments } from './tool-call-validation.ts';
 import { handleObservation } from './observation.ts';
@@ -120,8 +122,23 @@ export type AgentLoopOptions = {
   streamText?: boolean;
   /** Context-window token budget for the meter + condensing. Default 128000. */
   contextLimitTokens?: number;
-  /** Condense older tool outputs when over 70% of the context limit. Default: on. */
+  /**
+   * Tool-result clearing: past `condenseThreshold` of the context
+   * limit, old large tool results become compact placeholders in the
+   * model-visible history (recent results, errors, and ask_user
+   * answers never cleared; full output stays in the event log).
+   * Default: on. DAEDALUS_CONDENSE=off disables via settings.
+   */
   condense?: boolean;
+  /** Fraction of the context limit that triggers clearing. Default 0.7 (DAEDALUS_CONDENSE_THRESHOLD). */
+  condenseThreshold?: number;
+  /**
+   * Structured task notes (agent/task-notes.ts): deterministic
+   * decisions/files/findings/errors extracted from recorded tool
+   * calls, persisted in the task dir, injected into every request so
+   * they survive clearing. Default: on (DAEDALUS_TASK_NOTES=off).
+   */
+  taskNotes?: boolean;
   /**
    * Hard caps + spill files for tool outputs before they enter the model
    * context (head+tail kept, full text under the task store). Defaults:
@@ -250,6 +267,8 @@ export class AgentLoop {
   readonly #streamText: boolean;
   readonly #contextLimitTokens: number;
   readonly #condense: boolean;
+  readonly #condenseThreshold: number;
+  readonly #taskNotes: boolean;
   readonly #toolOutputLimits: ToolOutputLimits;
   readonly #outputCompression: boolean;
   readonly #modelTiers: Record<string, ModelTier>;
@@ -342,6 +361,10 @@ export class AgentLoop {
   readonly #servedReads = new Map<string, Map<string, { lines: Map<number, string>; totalLines: number; condensedAtServe: number; listingText?: string }>>();
   /** Condensed-tool-message count in each task's latest built request. */
   readonly #condensedCounts = new Map<string, number>();
+  /** Per-task tool-call ledger for clearing placeholders + error protection. */
+  readonly #callInfo = new Map<string, Map<string, ToolCallInfo>>();
+  /** Per-task structured notes (agent/task-notes.ts), loaded on run start for resume. */
+  readonly #notes = new Map<string, TaskNotes>();
   /**
    * Tool-turn history per task (assistant tool-call messages + their
    * results, in order), handed to the context manager on every step so a
@@ -424,6 +447,10 @@ export class AgentLoop {
     this.#streamText = options.streamText === true;
     this.#contextLimitTokens = options.contextLimitTokens && options.contextLimitTokens > 0 ? options.contextLimitTokens : 128_000;
     this.#condense = options.condense !== false;
+    this.#condenseThreshold = options.condenseThreshold !== undefined && options.condenseThreshold > 0 && options.condenseThreshold <= 1
+      ? options.condenseThreshold
+      : 0.7;
+    this.#taskNotes = options.taskNotes !== false;
     this.#toolOutputLimits = resolveToolOutputLimits(options.toolOutput);
     this.#outputCompression = options.outputCompression !== false;
     this.#modelTiers = options.modelTiers ?? {};
@@ -501,6 +528,8 @@ export class AgentLoop {
       this.#servedReads.delete(spec.id);
       this.#history.delete(spec.id);
       this.#condensedCounts.delete(spec.id);
+      this.#callInfo.delete(spec.id);
+      this.#notes.delete(spec.id);
       this.#callCounts.delete(spec.id);
       this.#suppressCounts.delete(spec.id);
       this.#stalls.delete(spec.id);
@@ -520,6 +549,15 @@ export class AgentLoop {
     // loop-top checkpoint below.
     this.#taskAbort.set(spec.id, new AbortController());
     let state: TaskState = { ...spec, mode: spec.mode ?? this.#modeController.mode, turns: 0, plan: { id: `${spec.id}-plan`, task_id: spec.id, steps: [], version: 0, status: 'draft' }, steps: [], status: 'active' };
+    // Structured notes resume: a re-run of the same task id reloads the
+    // persisted notes so decisions/files/findings survive the restart.
+    if (this.#taskNotes) {
+      try {
+        this.#notes.set(spec.id, loadTaskNotes(this.#store.taskDir(spec.id)));
+      } catch {
+        this.#notes.set(spec.id, { decisions: [], filesTouched: [], findings: [], errors: [] });
+      }
+    }
     await this.#emit(state.id, undefined, 'TASK_STARTED', { spec });
     this.#store.saveState(state.id, state);
     const plan = await this.#planner.createPlan(spec);
@@ -835,11 +873,32 @@ export class AgentLoop {
     const turnMode = state.mode ?? this.#modeController.mode;
     const visibleTools = this.#tools?.filter((tool) => isToolVisible(turnMode, tool.function.name));
     const built = await this.#context.buildMessages({ ...state, mode: turnMode }, this.#history.get(state.id) ?? [], visibleTools);
-    let messages = this.#condense ? condenseToolOutputs(built, { limitTokens: this.#contextLimitTokens }) : built;
-    // Track how many tool results condensing has dropped from context:
+    // Second clearing valve over whatever the context manager built
+    // (the default manager already cleared against its own budget;
+    // history-carrying custom managers rely on this pass). The ledger
+    // supplies status/spill so errors stay verbatim and placeholders
+    // can name the spill file.
+    let messages = this.#condense
+      ? condenseToolOutputs(built, {
+          limitTokens: this.#contextLimitTokens,
+          threshold: this.#condenseThreshold,
+          callInfo: this.#callInfo.get(state.id),
+        })
+      : built;
+    // Track how many tool results clearing has dropped from context:
     // the unchanged-read stub may only claim "already in your context"
-    // for serves no new condensing has since overtaken.
-    this.#condensedCounts.set(state.id, messages.filter((message) => message.content === CONDENSED_TOOL_OUTPUT).length);
+    // for serves no new clearing has since overtaken.
+    const clearedStats = clearedStatsInMessages(messages);
+    this.#condensedCounts.set(state.id, clearedStats.count);
+    // Structured notes ride into every request (they are not tool
+    // results, so clearing can never remove them): decisions, files
+    // touched, findings, errors, and unfinished plan steps.
+    if (this.#taskNotes) {
+      const notes = this.#notes.get(state.id);
+      const todos = state.steps.filter((step) => step.status === 'pending' || step.status === 'active').map((step) => step.intent);
+      const rendered = notes && !taskNotesEmpty(notes) ? renderTaskNotes(notes, todos) : undefined;
+      if (rendered) messages = [...messages, { role: 'user' as const, content: rendered }];
+    }
     // The request just built carried each history entry in full, so a
     // long skill body in history has been served: shrink it to a stub
     // now, or every later request re-sends the whole body (up to 16K)
@@ -879,11 +938,11 @@ export class AgentLoop {
     // repair turns and fast/balanced ones on exploration. Stamped onto the
     // request events too, so the Web can show which tier served a turn.
     const phase = this.#phaseFor(state);
-    await this.#emit(state.id, turnId, 'MODEL_REQUEST_STARTED', { provider: this.#provider.name, messages: messages.length, tools: visibleTools?.length ?? 0, mode: turnMode, phase, ...meter });
+    await this.#emit(state.id, turnId, 'MODEL_REQUEST_STARTED', { provider: this.#provider.name, messages: messages.length, tools: visibleTools?.length ?? 0, mode: turnMode, phase, ...meter, cleared_tool_results: clearedStats.count, cleared_tool_chars: clearedStats.removedChars });
     let response;
     try {
       response = await this.#chatWithEmptyRetry(state.id, turnId, messages, visibleTools, phase);
-      await this.#emit(state.id, turnId, 'MODEL_REQUEST_FINISHED', { message: response.message, usage: response.usage, finish_reason: response.finish_reason, phase, ...this.#servedModelFields(state), ...meter });
+      await this.#emit(state.id, turnId, 'MODEL_REQUEST_FINISHED', { message: response.message, usage: response.usage, finish_reason: response.finish_reason, phase, ...this.#servedModelFields(state), ...meter, cleared_tool_results: clearedStats.count, cleared_tool_chars: clearedStats.removedChars });
       await this.#emitThought(state.id, turnId, response.message);
       this.#modelFailures.delete(state.id);
       this.#consecutiveTimeouts.delete(state.id);
@@ -1663,6 +1722,36 @@ export class AgentLoop {
           detail: `Macet: ${stalls} panggilan alat berturut-turut tanpa kemajuan (tidak ada perubahan file, perintah yang berhasil, unduhan, atau informasi baru); yang terakhir ${call.tool} — dihentikan agar tidak membuang giliran`,
         });
       }
+    }
+    // Clearing ledger + structured notes: record what this call was
+    // (tool/args/status/spill) so a later placeholder can name it and
+    // errors stay protected, and fold the outcome into the persisted
+    // task notes. Both fail-open — context engineering must never
+    // break the task it is saving tokens for.
+    try {
+      let ledger = this.#callInfo.get(state.id);
+      if (!ledger) {
+        ledger = new Map();
+        this.#callInfo.set(state.id, ledger);
+      }
+      const spillPath = shaped.spillPath ?? compression?.spillPath;
+      ledger.set(call.id, {
+        tool: call.tool,
+        args: call.args,
+        status: finalResult.status,
+        ...(spillPath ? { spillPath } : {}),
+        originalChars: safeResult.output.length,
+      });
+      if (this.#taskNotes) {
+        const before = this.#notes.get(state.id) ?? { decisions: [], filesTouched: [], findings: [], errors: [] };
+        const after = recordToolCallInNotes(before, call, finalResult);
+        if (after !== before) {
+          this.#notes.set(state.id, after);
+          saveTaskNotes(this.#store.taskDir(state.id), state.id, after);
+        }
+      }
+    } catch {
+      // Ledger/notes are optimisations; the result itself already landed.
     }
     const observed = { ...this.#observeAndRecord(state, current, finalResult), mode: turnMode, last_tool_call_id: call.id, tool_result: finalResult };
     let recorded = observed;
