@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createProviderForConfig, runSandboxedCapture } from "@daedalus/core";
+import { createProviderForConfig, htmlToPlainText, runSandboxedCapture } from "@daedalus/core";
 import type { EventBus, LLMProvider, TaskStore } from "@daedalus/core";
 // Contract types from the parallel core worker (core/src/research/*).
 // Type-only imports: erased at runtime, so the missing modules break
@@ -66,16 +66,13 @@ const FETCH_TIMEOUT_MS = 20_000;
 function stripToText(html: string): { title: string; text: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]{0,300})<\/title>/i);
   const title = titleMatch ? titleMatch[1]!.replace(/\s+/g, " ").trim() : "";
-  const text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
-    .replace(/&mdash;/g, "—").replace(/&ndash;/g, "–").replace(/&larr;/g, "←").replace(/&rarr;/g, "→")
-    .replace(/&hellip;/g, "…").replace(/&rsquo;/g, "'").replace(/&lsquo;/g, "'")
-    .replace(/&rdquo;/g, '"').replace(/&ldquo;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+  const text = htmlToPlainText(html, {
+    removeBlocks: new Set(["script", "style", "noscript"]),
+    extraEntities: {
+      mdash: "—", ndash: "–", larr: "←", rarr: "→", hellip: "…",
+      rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"',
+    },
+  })
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

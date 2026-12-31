@@ -213,7 +213,7 @@ func addChart(f *excelize.File, spec chartSpec) error {
 		Series: series,
 	}
 	if spec.Title != "" {
-		chart.Title = []excelize.RichTextRun{{Text: spec.Title}}
+		chart.Title = excelize.ChartTitle{Paragraph: []excelize.RichTextRun{{Text: spec.Title}}}
 	}
 	if spec.Width > 0 {
 		chart.Dimension.Width = uint(spec.Width)

@@ -60,6 +60,15 @@ export type Settings = {
    */
   questionGate: boolean;
   /**
+   * Include search_images results whose licence could not be read
+   * (DAEDALUS_ALLOW_UNLICENSED_IMAGES). Default ON (Farid's decision:
+   * most use is personal; results stay flagged UNKNOWN with license
+   * labels visible and reuse responsibility is the user's). Persisted
+   * via settings.json in the Daedalus home when toggled in Settings;
+   * an explicit env var wins over the persisted value.
+   */
+  allowUnlicensedImages: boolean;
+  /**
    * Global default max loop iterations (DAEDALUS_MAX_ITERATIONS). Unset =
    * 25. Precedence per run: per-task > domain override > this global >
    * 25. Domain tabs show "ikut global" for empty overrides, which is
@@ -123,6 +132,27 @@ export function saveSettingsFile(home: string, settings: Record<string, unknown>
   }
 }
 
+/**
+ * Merge persisted user settings (settings.json in the Daedalus home)
+ * into a loaded Settings object, in place. Only keys the Settings UI
+ * owns are read back; an explicit env var always wins over the
+ * persisted value. Currently: allowUnlicensedImages.
+ */
+export function applyPersistedSettings(settings: Settings, home: string, env: Env = process.env): Settings {
+  const persisted = loadSettingsFile(home);
+  if (typeof persisted.allowUnlicensedImages === "boolean" && env.DAEDALUS_ALLOW_UNLICENSED_IMAGES === undefined) {
+    settings.allowUnlicensedImages = persisted.allowUnlicensedImages;
+  }
+  return settings;
+}
+
+/** Persist one user-setting key into settings.json, merging with what is already there. */
+export function persistSettingsValue(home: string, key: string, value: unknown): void {
+  const current = loadSettingsFile(home);
+  current[key] = value;
+  saveSettingsFile(home, current);
+}
+
 export function loadSettings(env: Env = process.env): Settings {
   const port = Number(env.DAEDALUS_PORT ?? "3080");
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -177,6 +207,7 @@ export function loadSettings(env: Env = process.env): Settings {
     },
     outputCompression: parseBoolean(env.DAEDALUS_OUTPUT_COMPRESSION, true, "DAEDALUS_OUTPUT_COMPRESSION"),
     questionGate: parseBoolean(env.DAEDALUS_QUESTION_GATE, false, "DAEDALUS_QUESTION_GATE"),
+    allowUnlicensedImages: parseBoolean(env.DAEDALUS_ALLOW_UNLICENSED_IMAGES, true, "DAEDALUS_ALLOW_UNLICENSED_IMAGES"),
     maxIterations: parseOptionalPositiveInt(env.DAEDALUS_MAX_ITERATIONS, "DAEDALUS_MAX_ITERATIONS"),
     maxConcurrentTasks: parseOptionalNonNegativeInt(env.DAEDALUS_MAX_CONCURRENT_TASKS, "DAEDALUS_MAX_CONCURRENT_TASKS"),
     taskStallMs: parseOptionalNonNegativeInt(env.DAEDALUS_TASK_STALL_MS, "DAEDALUS_TASK_STALL_MS"),

@@ -1,4 +1,5 @@
 import type { CredibilityTier, SourceCredibility } from './types.ts';
+import { collapseWhitespace, htmlToPlainText } from '../text-safety.ts';
 
 /**
  * Deteksi kredibilitas sumber — mekanisme JUJUR (Desain-Agentic-Research-v1).
@@ -55,13 +56,7 @@ export async function defaultCredibilityFetch(url: string): Promise<{ status: nu
 }
 
 function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ');
+  return collapseWhitespace(htmlToPlainText(html));
 }
 
 interface CrossrefJournal { title: string; issn: string[]; publisher?: string }

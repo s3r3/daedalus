@@ -1,4 +1,5 @@
 import type { DokumenSchema, ExtractRecord, FieldValue, RecordCheck } from './document.ts';
+import { isPlausibleEmail } from '../text-safety.ts';
 
 /**
  * Deterministic validation — the model never validates (design
@@ -93,7 +94,7 @@ export function normalizeValue(field: { type: string }, fv: FieldValue): FieldVa
       return { ...fv, value: parsed, raw };
     }
     case 'email': {
-      const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim());
+      const ok = isPlausibleEmail(raw);
       return ok ? { ...fv, value: raw.trim().toLowerCase(), raw } : { ...fv, value: null, raw, status: fv.status === 'corrected' ? 'corrected' : 'escalated', note: `"${raw}" bukan alamat email yang sah` };
     }
     case 'boolean': {

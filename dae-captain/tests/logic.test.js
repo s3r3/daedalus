@@ -587,9 +587,8 @@ describe("renderMarkdown", () => {
   it("renders code blocks with copy button", async () => {
     const { renderMarkdown } = await import("../ui/logic.js");
     const html = renderMarkdown("```js\nconst x = 1;\n```");
-    const plain = html.replace(/<[^>]+>/g, "");
     assert.ok(html.includes('class="code-block"'));
-    assert.ok(plain.includes("const x = 1;"));
+    assert.ok(html.includes("const x = 1;"));
     assert.ok(html.includes("Salin"));
   });
 

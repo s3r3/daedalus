@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { EventStreamClient } from './api/eventStream'
+import { EventStreamClient, type StreamStatus } from './api/eventStream'
 import type { Event } from '@s3r3/core'
 
 const OPEN = 1
@@ -59,9 +59,9 @@ describe('EventStreamClient', () => {
   let sockets: FakeSocket[]
   let timers: Timer[]
   let cleared: unknown[]
-  let onEvent: ReturnType<typeof vi.fn>
-  let onStatus: ReturnType<typeof vi.fn>
-  let onProtocol: ReturnType<typeof vi.fn>
+  let onEvent: ReturnType<typeof vi.fn<(event: Event) => void>>
+  let onStatus: ReturnType<typeof vi.fn<(status: StreamStatus, detail?: { attempt: number; nextRetryMs?: number }) => void>>
+  let onProtocol: ReturnType<typeof vi.fn<(message: { kind: string; [key: string]: unknown }) => void>>
   /** A factory may throw to simulate an unreachable gateway. */
 type SocketFactory = (url: string) => WebSocket
 
@@ -87,9 +87,9 @@ type SocketFactory = (url: string) => WebSocket
     sockets = []
     timers = []
     cleared = []
-    onEvent = vi.fn()
-    onStatus = vi.fn()
-    onProtocol = vi.fn()
+    onEvent = vi.fn<(event: Event) => void>()
+    onStatus = vi.fn<(status: StreamStatus, detail?: { attempt: number; nextRetryMs?: number }) => void>()
+    onProtocol = vi.fn<(message: { kind: string; [key: string]: unknown }) => void>()
 
     make = (factory) =>
       new EventStreamClient({

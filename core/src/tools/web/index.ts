@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { ToolDefinition } from '../registry.ts';
 import type { ToolResult } from '../../contracts.ts';
+import { collapseWhitespace, decodeHtmlEntitiesOnce, extractAnchorsByClass, htmlToPlainText } from '../../text-safety.ts';
 
 /**
  * fetch_url: read a public web page (install docs, API references) and
@@ -42,10 +43,11 @@ export type FetchUrlResponse = {
   status: number;
   headers: { get(name: string): string | null };
   text(): Promise<string>;
+  arrayBuffer?: () => Promise<ArrayBuffer>;
 };
 
 /** Injectable fetch seam (tests drive redirects, timeouts, bodies — never the network). */
-export type FetchUrlImpl = (url: string, init: { redirect: 'manual'; signal: AbortSignal }) => Promise<FetchUrlResponse>;
+export type FetchUrlImpl = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers?: Record<string, string> }) => Promise<FetchUrlResponse>;
 
 /** IPv4 ranges blocked by the SSRF guard (ported from server ssrf.ts). */
 function isBlockedIPv4(o: number[]): boolean {
@@ -179,19 +181,8 @@ export function validateFetchTarget(raw: string): { url: URL } | { reason: strin
   return { url };
 }
 
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-};
-
 export function decodeHtmlEntities(text: string): string {
-  return text.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, body: string) => {
-    if (body.startsWith('#')) {
-      const numeric = body.slice(1);
-      const code = numeric.toLowerCase().startsWith('x') ? parseInt(numeric.slice(1), 16) : Number(numeric);
-      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
-  });
+  return decodeHtmlEntitiesOnce(text);
 }
 
 /**
@@ -201,14 +192,10 @@ export function decodeHtmlEntities(text: string): string {
  * (passed through verbatim by the caller).
  */
 export function htmlToText(html: string): string {
-  const withoutBlocks = html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
-  const withBreaks = withoutBlocks
-    .replace(/<\s*br\s*\/?>/gi, '\n')
-    .replace(/<\/\s*(p|div|section|article|header|footer|main|li|tr|h[1-6]|pre|blockquote|table)\s*>/gi, '\n')
-    .replace(/<\s*li\b[^>]*>/gi, '\n- ');
-  const text = decodeHtmlEntities(withBreaks.replace(/<[^>]+>/g, ' '));
+  const text = htmlToPlainText(html, {
+    removeBlocks: new Set(['script', 'style', 'noscript', 'template', 'svg']),
+    newlineOnClose: new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'table']),
+  });
   return text
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').replace(/\s+([.,;:!?%)\]])/g, '$1').replace(/([(\[])\s+/g, '$1').trim())
@@ -237,7 +224,7 @@ export function capFetchedText(text: string, cap = FETCH_URL_MAX_CHARS): { text:
   };
 }
 
-function envAllowHosts(): string[] {
+export function envAllowHosts(): string[] {
   return (process.env.DAEDALUS_SSRF_ALLOW_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 }
 
@@ -245,7 +232,7 @@ function hostAllowed(host: string, list: string[]): boolean {
   return list.some((entry) => (entry.startsWith('*.') ? host.endsWith(entry.slice(1)) : host === entry));
 }
 
-class DnsAbortError extends Error {
+export class DnsAbortError extends Error {
   constructor() { super('dns aborted'); this.name = 'DnsAbortError'; }
 }
 
@@ -276,7 +263,7 @@ async function withTimeoutAndAbort<T>(p: Promise<T>, ms: number, signal: AbortSi
  * hosts skip it too — the allow-list never excuses a literal private
  * address, only a hostname whose resolution the operator trusts.
  */
-async function checkFetchTargetDns(url: URL, lookup: FetchUrlLookup, allowHosts: string[], signal: AbortSignal): Promise<{ ok: true } | { reason: string; detail: string }> {
+export async function checkFetchTargetDns(url: URL, lookup: FetchUrlLookup, allowHosts: string[], signal: AbortSignal): Promise<{ ok: true } | { reason: string; detail: string }> {
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (isIP(host) !== 0) return { ok: true };
   if (hostAllowed(host, allowHosts)) return { ok: true };
@@ -498,26 +485,23 @@ export function webSearchBackend(env: NodeJS.ProcessEnv = process.env): WebSearc
 }
 
 function stripTags(html: string): string {
-  return decodeHtmlEntities(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return collapseWhitespace(htmlToPlainText(html));
 }
 
 /** Parse DuckDuckGo's keyless HTML results page into title/url/snippet rows. Exported for tests. */
 export function parseDuckDuckGoHtml(html: string): WebSearchResult[] {
   const results: WebSearchResult[] = [];
-  const linkPattern = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-  const snippetPattern = /<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
-  const snippets: string[] = [];
-  for (let match = snippetPattern.exec(html); match; match = snippetPattern.exec(html)) snippets.push(stripTags(match[1] ?? ''));
+  const snippets = extractAnchorsByClass(html, 'result__snippet').map((hit) => stripTags(hit.innerHtml));
   let index = 0;
-  for (let match = linkPattern.exec(html); match; match = linkPattern.exec(html)) {
-    let href = decodeHtmlEntities(match[1] ?? '');
+  for (const anchor of extractAnchorsByClass(html, 'result__a')) {
+    let href = decodeHtmlEntities(anchor.href);
     try {
       const parsed = new URL(href.startsWith('//') ? `https:${href}` : href, 'https://duckduckgo.com');
       const uddg = parsed.searchParams.get('uddg');
       if (uddg) href = uddg;
       else href = parsed.href;
     } catch { /* keep the raw href */ }
-    results.push({ title: stripTags(match[2] ?? ''), url: href, snippet: snippets[index] ?? '' });
+    results.push({ title: stripTags(anchor.innerHtml), url: href, snippet: snippets[index] ?? '' });
     index++;
   }
   return results;

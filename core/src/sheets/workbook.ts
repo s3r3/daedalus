@@ -9,6 +9,8 @@
  * missing sidecar degrades the export honestly, never the model.
  */
 
+import { slugifyAscii } from '../text-safety.ts';
+
 export type CellScalar = string | number | boolean;
 
 export type SheetCell = {
@@ -288,15 +290,7 @@ export function workbookRelativePaths(): { dir: string; file: string } {
 }
 
 export function slugifyTitle(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80)
-    .replace(/-+$/g, '');
-  return slug.length > 0 ? slug : 'workbook';
+  return slugifyAscii(title, 'workbook', { maxLength: 80, stripDiacritics: true });
 }
 
 export { colToIndex, indexToCol, parseCellRef, formatCellRef, parseRange, sheetHeaders, type CellRef, type RangeRef } from './refs.ts';

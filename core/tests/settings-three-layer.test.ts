@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -10,8 +10,11 @@ import {
   SlideEngine,
   TaskRunner,
   TaskStore,
+  applyPersistedSettings,
   createTokenBudget,
   loadSettings,
+  loadSettingsFile,
+  persistSettingsValue,
   parseThinkingLevel,
   parseToolRules,
   resolveThinkingLevel,
@@ -803,5 +806,35 @@ describe('tool rules end to end', () => {
     const finished = result.events.filter((e) => e.type === 'TOOL_CALL_FINISHED');
     expect(finished.length).toBeGreaterThan(0);
     expect((finished[0]?.payload as { result?: { status?: string } }).result?.status).toBe('ok');
+  });
+});
+
+describe('allowUnlicensedImages setting', () => {
+  test('defaults on; env var overrides; invalid env throws', () => {
+    expect(loadSettings({}).allowUnlicensedImages).toBe(true);
+    expect(loadSettings({ DAEDALUS_ALLOW_UNLICENSED_IMAGES: 'off' }).allowUnlicensedImages).toBe(false);
+    expect(loadSettings({ DAEDALUS_ALLOW_UNLICENSED_IMAGES: 'on' }).allowUnlicensedImages).toBe(true);
+    expect(() => loadSettings({ DAEDALUS_ALLOW_UNLICENSED_IMAGES: 'maybe' })).toThrow(/Invalid DAEDALUS_ALLOW_UNLICENSED_IMAGES/);
+  });
+
+  test('persisted settings.json round-trips and env wins over persisted', () => {
+    const home = temp('s3l-img-home-');
+    persistSettingsValue(home, 'allowUnlicensedImages', false);
+    expect(JSON.parse(readFileSync(join(home, 'settings.json'), 'utf-8'))).toEqual({ allowUnlicensedImages: false });
+    expect(loadSettingsFile(home)).toEqual({ allowUnlicensedImages: false });
+
+    const fromFile = applyPersistedSettings(loadSettings({}), home, {});
+    expect(fromFile.allowUnlicensedImages).toBe(false);
+
+    const envWins = applyPersistedSettings(
+      loadSettings({ DAEDALUS_ALLOW_UNLICENSED_IMAGES: 'on' }),
+      home,
+      { DAEDALUS_ALLOW_UNLICENSED_IMAGES: 'on' },
+    );
+    expect(envWins.allowUnlicensedImages).toBe(true);
+
+    // Persisting merges instead of clobbering other keys.
+    persistSettingsValue(home, 'allowUnlicensedImages', true);
+    expect(loadSettingsFile(home)).toEqual({ allowUnlicensedImages: true });
   });
 });

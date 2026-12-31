@@ -57,6 +57,18 @@ export {
 } from "./contracts.ts";
 
 export { EventBus, emitEvent, type EventHandler, type EventTarget } from "./events.ts";
+export {
+  collapseWhitespace,
+  decodeHtmlEntitiesOnce,
+  extractAnchorsByClass,
+  hasBracketedPlaceholder,
+  hostnameIs,
+  htmlToPlainText,
+  isPlausibleEmail,
+  slugifyAscii,
+  trimChars,
+  urlHostname,
+} from "./text-safety.ts";
 
 export {
   createLogger,
@@ -65,7 +77,10 @@ export {
 } from "./logger.ts";
 
 export {
+  applyPersistedSettings,
   loadSettings,
+  loadSettingsFile,
+  persistSettingsValue,
   normalizeEditFormat,
   parseEditFormat,
   parseThinkingLevel,
@@ -89,6 +104,18 @@ export {
   registerSecret,
   registerSecretsFromEnv,
 } from "./secrets.ts";
+export {
+  KEYCHAIN_REF_PREFIX,
+  KEYCHAIN_SERVICE,
+  KeyringSecretStore,
+  MemorySecretStore,
+  defaultSecretStore,
+  isKeychainRef,
+  keychainDisabledByEnv,
+  keychainRef,
+  parseKeychainRef,
+  type SecretStore,
+} from "./secret-store.ts";
 export {
   BubblewrapBackend,
   SeatbeltBackend,
@@ -357,6 +384,11 @@ export {
   createFetchUrlTool,
   createWebSearchTool,
   webSearchTool,
+  createWebFetchTool,
+  webFetchTool,
+  htmlToMarkdown,
+  extractHtmlTitle,
+  matchSiteHandler,
   parseDuckDuckGoHtml,
   webSearchBackend,
   createSearchImagesTool,

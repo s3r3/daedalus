@@ -32,6 +32,7 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import type { LLMProvider, Message } from '../providers/llm/types.ts';
+import { trimChars } from '../text-safety.ts';
 
 export type ChatIntent = 'conversational' | 'question' | 'task';
 
@@ -61,14 +62,8 @@ const MAX_CONVERSATIONAL_CHARS = 90;
 const MAX_CONVERSATIONAL_WORDS = 12;
 
 function normalize(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/[’‘]/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^[.!…,\s]+/, '')
-    .replace(/[.!…]+$/, '')
-    .trim();
+  const collapsed = input.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  return trimChars(trimChars(collapsed, '.!…, ', 'start'), '.!…', 'end').trim();
 }
 
 /**
@@ -263,11 +258,17 @@ const QA_LOCATE_TEMPLATES: QATemplate[] = [
 
 /** Strip quotes, a leading folder/file noun, and trailing politeness/question words from a raw target. */
 function cleanWorkspaceTarget(raw: string): string {
-  let t = raw.trim().replace(/^["'`](.*)["'`]$/, '$1').trim();
-  t = t.replace(/^(?:folder|direktori|dir|file|berkas)\s+/i, '');
-  t = t.replace(/\s+(?:dong|ya|kak|bang|tolong|nih|deh|aja|saja)$/i, '');
-  // "isi file README apa": the trailing "apa" is the question word, not the name.
-  t = t.replace(/\s+(?:apa|apaan)$/i, '');
+  let t = raw.trim();
+  if (t.length >= 2 && '"\'`'.includes(t[0]!) && '"\'`'.includes(t[t.length - 1]!)) t = t.slice(1, -1).trim();
+  const words = t.split(' ').filter(Boolean);
+  if (words.length > 1 && ['folder', 'direktori', 'dir', 'file', 'berkas'].includes(words[0]!.toLowerCase())) words.shift();
+  // Trailing politeness/question words are not part of the target name:
+  // "isi file README apa" -> README. Word checks avoid the polynomial
+  // whitespace+alternation regexes CodeQL flagged here.
+  while (words.length > 1 && ['dong', 'ya', 'kak', 'bang', 'tolong', 'nih', 'deh', 'aja', 'saja', 'apa', 'apaan'].includes(words[words.length - 1]!.toLowerCase())) {
+    words.pop();
+  }
+  t = words.join(' ');
   if (/^(ini|itu|tersebut)$/i.test(t)) return '.';
   return t.trim();
 }
@@ -305,7 +306,7 @@ function matchQATemplates(templates: QATemplate[], core: string, kind: Workspace
 export function parseWorkspaceQARequest(input: string): WorkspaceQAOperation | null {
   const text = normalize(input);
   if (!text || MUTATING_VERB_PATTERN.test(text)) return null;
-  const core = stripGreetings(text).replace(/\?+$/, '').trim();
+  const core = trimChars(stripGreetings(text), '?', 'end').trim();
   if (!core) return null;
   return matchQATemplates(QA_READ_TEMPLATES, core, 'read')
     ?? matchQATemplates(QA_LIST_TEMPLATES, core, 'list')

@@ -48,7 +48,9 @@ import {
   loadPins,
   loadProjectRules,
   loadMcpConfig,
+  applyPersistedSettings,
   loadSettings,
+  persistSettingsValue,
   loadSkillConfig,
   loadSkillInventory,
   setSkillDisabled,
@@ -538,6 +540,8 @@ export function createContext(overrides: Partial<AppContext> = {}): AppContext {
   // was invoked in (DAEDALUS_WORKSPACE); the server process cwd is only
   // the fallback. An explicit session override still wins.
   const anchoredWorkspace = process.env.DAEDALUS_WORKSPACE ? resolve(process.env.DAEDALUS_WORKSPACE) : cwd;
+  // Persisted user settings (settings.json): UI toggles survive restarts.
+  applyPersistedSettings(settings, resolveDaedalusHome(settings.daedalusHome, anchoredWorkspace));
   const session: SessionState = overrides.session ?? {
     mode: "auto",
     autoApprove: true,
@@ -599,8 +603,34 @@ const CORS_HEADERS = {
   vary: "Origin",
 };
 
+/** Strip stack frames from client-facing error text (logs keep the detail). */
+function sanitizePublicErrorText(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return value
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("at ") || !trimmed.endsWith(")")) return true;
+      const open = trimmed.lastIndexOf("(");
+      if (open < 0) return true;
+      const location = trimmed.slice(open + 1, -1);
+      const parts = location.split(":");
+      return !(parts.length >= 3 && /^\d{1,9}$/.test(parts[parts.length - 1]!) && /^\d{1,9}$/.test(parts[parts.length - 2]!));
+    })
+    .join("\n")
+    .slice(0, 2_000);
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const data = JSON.stringify(body);
+  const safeBody = body && typeof body === "object" && !Array.isArray(body)
+    ? {
+        ...(body as Record<string, unknown>),
+        ...("error" in body ? { error: sanitizePublicErrorText((body as Record<string, unknown>).error) } : {}),
+        ...("message" in body ? { message: sanitizePublicErrorText((body as Record<string, unknown>).message) } : {}),
+        ...("detail" in body ? { detail: sanitizePublicErrorText((body as Record<string, unknown>).detail) } : {}),
+      }
+    : body;
+  const data = JSON.stringify(safeBody);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(data), ...CORS_HEADERS });
   res.end(data);
 }
@@ -953,6 +983,16 @@ function applySettingsUpdate(ctx: AppContext, parsed: Record<string, unknown>): 
   // like the tailor toggles; DAEDALUS_OUTPUT_COMPRESSION sets the default.
   if (typeof parsed.outputCompression === "boolean") ctx.settings.outputCompression = parsed.outputCompression;
   if (typeof parsed.output_compression === "boolean") ctx.settings.outputCompression = parsed.output_compression;
+  // Allow unlicensed images (search_images unknown-licence results):
+  // default on; persisted to settings.json in the Daedalus home so the
+  // toggle survives daemon restarts (env var still wins at boot).
+  const allowUnlicensed = typeof parsed.allowUnlicensedImages === "boolean"
+    ? parsed.allowUnlicensedImages
+    : typeof parsed.allow_unlicensed_images === "boolean" ? parsed.allow_unlicensed_images : undefined;
+  if (allowUnlicensed !== undefined) {
+    ctx.settings.allowUnlicensedImages = allowUnlicensed;
+    persistSettingsValue(resolveDaedalusHome(ctx.settings.daedalusHome, ctx.session.workspaceRoot), "allowUnlicensedImages", allowUnlicensed);
+  }
   // Global LLM preferences (settings layer 1). Everything below is
   // process-local like the tailor toggles above: env vars
   // (LLM_TEMPERATURE, DAEDALUS_PROMPT_CACHING, LLM_MODELS,
@@ -1199,7 +1239,7 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
       // anchored to the session workspace, so providers added under a
       // different workspace (or ~/.daedalus directly) legitimately show
       // up as an empty list here — never silently merged, never guessed.
-      sendJson(res, 200, { providers: registry.list(), presets: PROVIDER_PRESETS, home: ctx.providerStore.filePath });
+      sendJson(res, 200, { providers: registry.list(), presets: PROVIDER_PRESETS, home: ctx.providerStore.filePath, keyStorage: { backend: ctx.providerStore.secretStoreName, warning: ctx.providerStore.keyStorageWarning } });
       return;
     }
 
@@ -1209,9 +1249,9 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
         sendJson(res, 400, { error: "invalid_json", request_id: requestId });
         return;
       }
-      const provider = registry.upsert(providerInput(mergeProviderInput(registry, parsed)) as never);
+      const created = registry.upsert(providerInput(mergeProviderInput(registry, parsed)) as never);
       await ctx.providerStore.save();
-      sendJson(res, 201, { provider });
+      sendJson(res, 201, { provider: registry.getPublic(created.id) ?? created, keyStorageWarning: ctx.providerStore.keyStorageWarning });
       return;
     }
 
@@ -1293,6 +1333,12 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
       return;
     }
 
+    if (method === "POST" && url.pathname === "/providers/migrate-keys") {
+      const results = await ctx.providerStore.migrateKeysToKeychain();
+      sendJson(res, 200, { results, keyStorageWarning: ctx.providerStore.keyStorageWarning });
+      return;
+    }
+
     const providerMatch = /^\/providers\/([^/]+)$/.exec(url.pathname);
     if (providerMatch?.[1]) {
       const id = decodeURIComponent(providerMatch[1]);
@@ -1308,19 +1354,18 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
           sendJson(res, 400, { error: "invalid_json", request_id: requestId });
           return;
         }
-        const provider = registry.upsert(providerInput(mergeProviderInput(registry, { ...parsed, id })) as never);
+        const updated = registry.upsert(providerInput(mergeProviderInput(registry, { ...parsed, id })) as never);
         await ctx.providerStore.save();
-        sendJson(res, 200, { provider });
+        sendJson(res, 200, { provider: registry.getPublic(updated.id) ?? updated, keyStorageWarning: ctx.providerStore.keyStorageWarning });
         return;
       }
       if (method === "DELETE") {
-        const removed = registry.remove(id);
-        if (!removed) {
+        if (!registry.get(id)) {
           sendJson(res, 404, { error: "provider_not_found", request_id: requestId });
           return;
         }
-        await ctx.providerStore.save();
-        sendJson(res, 200, { removed: true, id });
+        const result = await ctx.providerStore.removeProvider(id);
+        sendJson(res, 200, { removed: result.removed, id, keychainDeleted: result.keychainDeleted });
         return;
       }
     }
@@ -3950,7 +3995,7 @@ export function createApp(ctx: AppContext) {
           await ensureProvidersLoaded(ctx);
           sendJson(res, 200, { settings: redactSettings(ctx.settings), session: publicSession(ctx), providers: ctx.providerStore.registry.list() });
         } catch (error) {
-          sendJson(res, 500, { error: "settings_failed", detail: String(error), request_id: requestId });
+          sendJson(res, 500, { error: "settings_failed", detail: errorMessage(error), request_id: requestId });
         }
       })();
       return;
@@ -4044,7 +4089,7 @@ export function createApp(ctx: AppContext) {
           const models = await ctx.providerStore.registry.listModels(providerId);
           sendJson(res, 200, { models, session: publicSession(ctx), count: models.length });
         } catch (error) {
-          sendJson(res, 500, { error: "models_failed", detail: String(error), request_id: requestId });
+          sendJson(res, 500, { error: "models_failed", detail: errorMessage(error), request_id: requestId });
         }
       })();
       return;
@@ -8313,7 +8358,8 @@ function clampDepth(value: string | null): number {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const raw = error instanceof Error ? error.message : String(error);
+  return String(sanitizePublicErrorText(raw));
 }
 
 export { attachWebSocket } from "./events.ts";

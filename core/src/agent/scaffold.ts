@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
+import { trimChars } from '../text-safety.ts';
 
 /**
  * Scaffold playbook: deterministic recipes for creating NEW framework
@@ -465,11 +466,8 @@ export type ScaffoldMatch = {
 
 /** Flutter project names are snake_case; derive from the target dir name. */
 export function flutterProjectName(targetDir: string): string {
-  const name = basename(targetDir)
-    .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .replace(/^(\d)/, 'app_$1');
+  const underscored = basename(targetDir).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+  const name = trimChars(underscored, '_').replace(/^(\d)/, 'app_$1');
   return name.length > 0 ? name : 'app';
 }
 
@@ -491,15 +489,17 @@ export function extractTargetDir(text: string): string {
  * folder that was named.
  */
 export function explicitTargetFolder(text: string): string | undefined {
+  // Bounded whitespace/path lengths: adjacent unbounded quantifiers here
+  // were polynomial on goal text (CodeQL). Real folder phrases are short.
   const patterns = [
-    /\b(?:di|in|into|ke|at)\s+(?:the\s+)?(?:folder|direktori|directory|dir)\s*[:\-]?\s*([A-Za-z0-9_][A-Za-z0-9_./-]*)/i,
-    /\b(?:in|into|at)\s+(?:the\s+)?([A-Za-z0-9_][A-Za-z0-9_./-]*)\s+(?:folder|directory|dir)\b/i,
-    /\b(?:folder|direktori|directory|dir)\s+(?:bernama\s+|named\s+|called\s+)?([A-Za-z0-9_][A-Za-z0-9_./-]*)/i,
-    /\b(?:named|called|bernama)\s+["'`]?([A-Za-z0-9_][A-Za-z0-9_./-]*)/i,
+    /\b(?:di|in|into|ke|at)[ \t]{1,8}(?:the[ \t]{1,8})?(?:folder|direktori|directory|dir)[ \t]{0,8}[:\-]?[ \t]{0,8}([A-Za-z0-9_][A-Za-z0-9_./-]{0,511})/i,
+    /\b(?:in|into|at)[ \t]{1,8}(?:the[ \t]{1,8})?([A-Za-z0-9_][A-Za-z0-9_./-]{0,511})[ \t]{1,8}(?:folder|directory|dir)\b/i,
+    /\b(?:folder|direktori|directory|dir)[ \t]{1,8}(?:bernama[ \t]{1,8}|named[ \t]{1,8}|called[ \t]{1,8})?([A-Za-z0-9_][A-Za-z0-9_./-]{0,511})/i,
+    /\b(?:named|called|bernama)[ \t]{1,8}["'`]?([A-Za-z0-9_][A-Za-z0-9_./-]{0,511})/i,
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(text);
-    const candidate = match?.[1]?.replace(/[.,;:!?]+$/, '');
+    const candidate = match?.[1] ? trimChars(match[1], '.,;:!?', 'end') : undefined;
     if (!candidate) continue;
     if (TARGET_STOPWORDS.has(candidate.toLowerCase())) continue;
     if (candidate.startsWith('/') || candidate.startsWith('~')) continue;
@@ -1106,10 +1106,14 @@ export function workspaceRelativePath(workspaceRoot: string, file: string): stri
  * token's first segment; `.daedalus` bookkeeping paths never qualify.
  */
 export function planDocumentFolder(text: string): string | undefined {
-  for (const match of text.matchAll(/(?:^|[\s(`"'>|=:-])([A-Za-z0-9_-]+)\/([A-Za-z0-9_./-]+)/g)) {
-    const segment = match[1];
-    const rest = match[2] ?? '';
-    if (!segment || segment === 'daedalus') continue;
+  for (const rawToken of text.split(/[\s(`"'>|=:-]+/)) {
+    const token = trimChars(rawToken, '.,;:!?)]}>', 'end');
+    const slash = token.indexOf('/');
+    if (slash <= 0) continue;
+    const segment = token.slice(0, slash);
+    const rest = token.slice(slash + 1);
+    if (!/^[A-Za-z0-9_-]+$/.test(segment) || segment === 'daedalus') continue;
+    if (!/^[A-Za-z0-9_./-]+$/.test(rest)) continue;
     if (!rest.includes('.') && !rest.includes('/')) continue;
     return segment;
   }
@@ -1146,8 +1150,12 @@ function isDirectoryInside(workspaceRoot: string, rel: string): boolean {
 export function recordedTargetDir(sources: string[]): string | undefined {
   let found: string | undefined;
   for (const source of sources) {
-    for (const match of source.matchAll(/(?:^|\n)\s*target_dir:\s*([A-Za-z0-9_][A-Za-z0-9_.\-/]*)/g)) {
-      const candidate = match[1]?.replace(/[/.]+$/, '');
+    for (const rawLine of source.split('\n')) {
+      const line = rawLine.trimStart();
+      if (!line.startsWith('target_dir:')) continue;
+      const rawCandidate = line.slice('target_dir:'.length).trimStart().split(/\s+/)[0] ?? '';
+      if (!/^[A-Za-z0-9_][A-Za-z0-9_.\/-]{0,511}$/.test(rawCandidate)) continue;
+      const candidate = trimChars(rawCandidate, '/.', 'end');
       if (candidate && !candidate.startsWith('.daedalus')) found = candidate;
     }
   }

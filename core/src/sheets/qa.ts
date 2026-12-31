@@ -493,7 +493,7 @@ function parseQuestion(question: string, table: DatasetTable): FullParsed {
     if (p.re.test(question)) {
       intent = p.intent;
       if (p.intent === 'topn') {
-        const m = /top\s?(\d+)|(\d+)\s*(teratas|terlaris|terbesar)/i.exec(question);
+        const m = /top[ \t]{0,8}(\d{1,9})|(\d{1,9})[ \t]{0,8}(teratas|terlaris|terbesar)/i.exec(question);
         topN = m ? Number(m[1] ?? m[2]) : 5;
         topN = Math.max(1, Math.min(50, topN));
       }

@@ -160,6 +160,8 @@ export type UpdateSettingsInput = {
   session?: { thinkingLevel?: ThinkingLevel }
   tailor?: { modelRouting?: boolean; qualityEscalation?: boolean; reviewGate?: boolean; earlyEscalation?: boolean }
   outputCompression?: boolean
+  /** Include unknown-licence search_images results (flagged UNKNOWN); default on, persisted server-side. */
+  allowUnlicensedImages?: boolean
   /** Global max-iterations default (the runner-level default core falls back to); null clears it back to 25. */
   maxIterations?: number | null
 }

@@ -224,21 +224,33 @@ describe('search_images', () => {
     expect(capped.meta.count).toBe(1);
   });
 
-  test('unknown licenses are excluded by default and flagged when opted in', async () => {
+  test('unknown licenses follow the allowUnlicensedImages setting (default on), per-call value wins', async () => {
     const unknownBody = {
       result_count: 1,
       results: [{ title: 'Mystery', url: 'https://images.example.org/mystery.jpg', foreign_landing_url: 'https://example.org/m' }],
     };
     const { impl } = stubSearch((url) => (url.includes('openverse') ? jsonResponse(200, unknownBody) : jsonResponse(200, { query: { pages: {} } })));
     const tool = createSearchImagesTool({ fetchImpl: impl });
+    const root = '/tmp/daedalus-img-ws';
 
-    const excluded = await tool.execute({ query: 'mystery' }, ctx('/tmp/daedalus-img-ws'));
-    expect(excluded.status).toBe('ok');
-    expect(excluded.meta.count).toBe(0);
+    // Setting on (also the no-context default): included, flagged UNKNOWN.
+    const settingOn = await tool.execute({ query: 'mystery' }, ctx(root, { allowUnlicensedImages: true }));
+    expect(settingOn.meta.count).toBe(1);
+    expect(settingOn.output).toContain('license: UNKNOWN');
+    const noContext = await tool.execute({ query: 'mystery' }, ctx(root));
+    expect(noContext.meta.count).toBe(1);
 
-    const included = await tool.execute({ query: 'mystery', include_unknown_license: true }, ctx('/tmp/daedalus-img-ws'));
-    expect(included.meta.count).toBe(1);
-    expect(included.output).toContain('license: UNKNOWN');
+    // Setting off: excluded unless the call explicitly opts in.
+    const settingOff = await tool.execute({ query: 'mystery' }, ctx(root, { allowUnlicensedImages: false }));
+    expect(settingOff.status).toBe('ok');
+    expect(settingOff.meta.count).toBe(0);
+    const forcedIn = await tool.execute({ query: 'mystery', include_unknown_license: true }, ctx(root, { allowUnlicensedImages: false }));
+    expect(forcedIn.meta.count).toBe(1);
+    expect(forcedIn.output).toContain('license: UNKNOWN');
+
+    // Explicit per-call false excludes even when the setting is on.
+    const forcedOut = await tool.execute({ query: 'mystery', include_unknown_license: false }, ctx(root, { allowUnlicensedImages: true }));
+    expect(forcedOut.meta.count).toBe(0);
   });
 
   test('an empty result is a normal ok outcome, not an error', async () => {
@@ -523,7 +535,7 @@ describe('download_file', () => {
 
   test('redirect chains are reported in the result', async () => {
     const root = temp('daedalus-dl-ws-');
-    const { impl } = stubDownload((url) => (url.includes('cdn.example.org')
+    const { impl } = stubDownload((url) => (new URL(url).hostname === 'cdn.example.org'
       ? bodyResponse(301, null, { location: 'https://images.example.org/final.png' })
       : bodyResponse(200, chunked(PNG_BYTES), { 'content-type': 'image/png' })));
     const tool = createDownloadFileTool({ fetchImpl: impl });

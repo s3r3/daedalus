@@ -66,7 +66,8 @@ Build:
 GOOS=windows ./build.sh    # cross-compile; packaging renames to .exe
 ```
 
-`bin/` is gitignored — binaries are never committed. Requires Go ≥ 1.23
+`bin/` is gitignored — binaries are never committed. Requires Go ≥ 1.26
+(per `go.mod`; excelize v2.11.1)
 and one-time module network access (Excelize); the binary is static.
 
 ## Spike record (2026-10-10, gate before promising natives)

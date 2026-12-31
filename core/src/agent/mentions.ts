@@ -2,6 +2,7 @@ import { open, readdir, stat, type FileHandle } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { IGNORED_DIRECTORY_NAMES } from '../tools/filesystem/index.ts';
 import { resolveConfinedPath } from '../path-confinement.ts';
+import { trimChars } from '../text-safety.ts';
 
 /**
  * @-mentions in task goals (Claude Code / OpenCode pattern): the user types
@@ -29,14 +30,13 @@ const MENTION_READ_BYTES = 64 * 1024;
  * stripped; the path character class already excludes `,` and `)`.
  */
 const MENTION_PATTERN = /(?:^|\s)@([A-Za-z0-9._/-]+)/g;
-const TRAILING_PUNCTUATION = /[.,)]+$/;
 
 /** Extract the deduplicated, order-preserving @-paths mentioned in a goal. */
 export function extractMentionPaths(goal: string): string[] {
   const seen = new Set<string>();
   const paths: string[] = [];
   for (const match of goal.matchAll(MENTION_PATTERN)) {
-    const path = match[1]!.replace(TRAILING_PUNCTUATION, '');
+    const path = trimChars(match[1]!, '.,)]', 'end');
     if (!path || path === '.' || path === '..') continue;
     if (seen.has(path)) continue;
     seen.add(path);
