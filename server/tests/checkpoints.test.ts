@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import type { Server as HttpServer } from 'node:http'
+import { request as httpRequest, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,9 +39,8 @@ async function listen(): Promise<{ base: string; token: string }> {
   server = createApp(ctx)
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
-  // createApp still mints the daemon token (for Tauri/island clients),
-  // but the server no longer enforces it on any route (removed
-  // 2026-11-13); the token is returned only because the helper accepts it.
+  // createApp mints the daemon token; the server enforces it on every
+  // API route (restored 2026-12-31).
   return { base: `http://127.0.0.1:${port}`, token: ctx.daemonToken ?? '' }
 }
 
@@ -123,17 +122,24 @@ describe('task checkpoints', () => {
     expect(noRoot.body.error).toBe('restore_failed')
   })
 
-  test('POST restore works without a token (no token enforcement since 2026-11-13)', async () => {
+  test('POST restore without a token is rejected 401 and touches nothing (token enforcement restored 2026-12-31)', async () => {
     const { base } = await listen()
     seedTask('task-1')
     writeFileSync(join(workspace!, 'src', 'index.ts'), 'agent edit\n')
     writeFileSync(join(workspace!, 'new-file.txt'), 'brand new\n')
 
-    const res = await post(base, '/tasks/task-1/restore', { root: workspace })
-    expect(res.status).toBe(200)
-    expect(res.body.restored).toEqual(['src/index.ts'])
-    expect(res.body.deleted).toEqual(['new-file.txt'])
-    expect(readFileSync(join(workspace!, 'src', 'index.ts'), 'utf8')).toBe('export const a = 1\n')
-    expect(existsSync(join(workspace!, 'new-file.txt'))).toBe(false)
+    // Raw node:http request: bypasses the setup-auth fetch wrapper, which
+    // would otherwise bootstrap a token and retry like the Web UI does.
+    const status = await new Promise<number>((resolvePromise, rejectPromise) => {
+      const req = httpRequest(new URL('/tasks/task-1/restore', base), { method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {
+        res.resume()
+        res.on('end', () => resolvePromise(res.statusCode ?? 0))
+      })
+      req.on('error', rejectPromise)
+      req.end(JSON.stringify({ root: workspace }))
+    })
+    expect(status).toBe(401)
+    expect(readFileSync(join(workspace!, 'src', 'index.ts'), 'utf8')).toBe('agent edit\n')
+    expect(existsSync(join(workspace!, 'new-file.txt'))).toBe(true)
   })
 })

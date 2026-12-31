@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
+      '/auth': { target: gateway, changeOrigin: true },
       '/health': { target: gateway, changeOrigin: true },
       '/settings': { target: gateway, changeOrigin: true },
       '/session': { target: gateway, changeOrigin: true },

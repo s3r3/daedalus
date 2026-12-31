@@ -51,6 +51,7 @@ import {
   getDaemonStatus,
   joinServerUrl,
   openBrowser,
+  readDaemonToken,
   runBareLauncher,
   runLauncherMenu,
   startForegroundServer,
@@ -505,7 +506,7 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
     // restarted or re-anchored — but it keeps serving ITS workspace, so say
     // which one. The CLI below still chats in this directory.
     if (!ensured.started && ensured.status.healthy) {
-      const daemonWorkspace = ensured.status.workspace ?? (await fetchDaemonWorkspace(ensured.status.server_url));
+      const daemonWorkspace = ensured.status.workspace ?? (await fetchDaemonWorkspace(ensured.status.server_url, fetch, ensured.state?.token));
       if (daemonWorkspace && daemonWorkspace !== cwd) {
         print(`A Daedalus server from ${daemonWorkspace} is already running at ${ensured.status.server_url}; it stays anchored there and its Web UI keeps that workspace.\n`);
       }
@@ -625,7 +626,12 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       const settings = loadSettings();
       const base = options.url ?? `http://${settings.server.host}:${settings.server.port}`;
       try {
-        const res = await fetch(new URL("/health", base), { signal: AbortSignal.timeout(3000) });
+        // Daemon auth (Fase 1.1): token dibaca sendiri dari daemon.json, pengguna tidak mengetik apa pun.
+        const token = await readDaemonToken().catch(() => undefined);
+        const res = await fetch(new URL("/health", base), {
+          signal: AbortSignal.timeout(3000),
+          ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+        });
         const body = (await res.json()) as unknown;
         process.stdout.write(JSON.stringify({ core: "ok", server: body }, null, 2) + "\n");
       } catch (error) {

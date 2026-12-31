@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { cp, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
@@ -183,7 +183,16 @@ import {
   type ConversationTurn,
 } from "./conversations.ts";
 import { TerminalError, TerminalManager } from "./terminals.ts";
-import { requestAllowed } from "./security.ts";
+import {
+  DAEMON_TOKEN_COOKIE,
+  bearerToken,
+  cookieToken,
+  corsHeadersFor,
+  isLoopbackRemote,
+  requestAllowed,
+  secFetchSiteAllowed,
+  tokenMatches,
+} from "./security.ts";
 import { UPLOAD_LIMITS, extractZipEntries, guessMimeType, parseMultipart, sanitizeRelativePath, type UploadPart } from "./uploads.ts";
 import { SlidePreviewService, convertPptxToPdf, SofficeMissingError } from "./slide-preview.ts";
 import { SheetPreviewService } from "./sheet-preview.ts";
@@ -471,7 +480,7 @@ export type AppContext = {
   session: SessionState;
   workspaces: Set<string>;
   providersReady?: Promise<void>;
-  /** Local daemon token. Still issued for Tauri/island clients; the server no longer enforces it (removed 2026-11-13). */
+  /** Local daemon token (256-bit, rotated every start, stored 0600 in daemon.json). Enforced on every API endpoint since 2026-12-31. */
   daemonToken?: string;
   webDist?: string;
   extensionStatusCache?: Map<string, { expiresAt: number; value: ExtensionStatus }>;
@@ -569,10 +578,16 @@ export async function ensureProvidersLoaded(ctx: AppContext): Promise<void> {
   await ctx.providersReady;
 }
 
+/**
+ * Header CORS dasar. `access-control-allow-origin` TIDAK di sini: origin hanya
+ * direfleksikan per-request bila terizinkan (corsHeadersFor di security.ts,
+ * dipasang di handleRequest) — tidak ada lagi `*` yang membiarkan situs mana
+ * pun membaca balasan daemon.
+ */
 const CORS_HEADERS = {
-  "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
   "access-control-allow-headers": "content-type, authorization",
+  vary: "Origin",
 };
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -684,8 +699,25 @@ function serveWebAsset(ctx: AppContext, res: ServerResponse, pathname: string, a
   }
 
   try {
-    const data = readFileSync(absolute);
-    res.writeHead(200, { "content-type": webContentType(absolute), "content-length": data.length, "cache-control": "no-store", ...CORS_HEADERS });
+    let data: Buffer = readFileSync(absolute);
+    const headers: Record<string, string | number> = {
+      "content-type": webContentType(absolute),
+      "cache-control": "no-store",
+      ...CORS_HEADERS,
+    };
+    if (absolute.endsWith("index.html") && ctx.daemonToken) {
+      // Daemon auth (Fase 1.1): the shell carries the token so the Web UI
+      // never asks the user for it, and the HttpOnly cookie covers browser-
+      // loaded GET resources (img/iframe/download). Safe because this shell
+      // is only served after the Host/Origin guard, and the token rotates
+      // every restart. Dev mode (Vite) uses GET /auth/bootstrap instead.
+      const html = data.toString("utf-8");
+      const script = `<script>window.__DAEDALUS_TOKEN__=${JSON.stringify(ctx.daemonToken)}</script>`;
+      data = Buffer.from(html.includes("</head>") ? html.replace("</head>", `${script}</head>`) : script + html, "utf-8");
+      headers["set-cookie"] = `${DAEMON_TOKEN_COOKIE}=${ctx.daemonToken}; HttpOnly; SameSite=Strict; Path=/`;
+    }
+    headers["content-length"] = data.length;
+    res.writeHead(200, headers);
     res.end(data);
     return true;
   } catch {
@@ -3696,33 +3728,31 @@ function presentWorkflowRun(
   };
 }
 /**
- * Local daemon token (FASE 4 security). Generated once, stored in
- * ~/.daedalus/daemon.json. The Tauri app reads the same file from disk —
- * no network fetch, no exposure. The server NO LONGER enforces the token
- * on any route (removed 2026-11-13 on Farid's decision: no token
- * enforcement — the web UI must work without token plumbing); the token
- * is still issued so Tauri/island clients that send it keep working, and
- * enforcement can be restored from git history.
+ * Local daemon token (Fase 1.1, 2026-12-31). A fresh 256-bit token is
+ * generated on EVERY server start (rotation) and written to `daemon.json`
+ * in the daemon home with mode 0600, preserving sidecar fields
+ * (pid/host/port/started_at/...) so `daedalus status` keeps working.
+ * CLI/Tauri/island read the token from that file; the Web UI fetches it
+ * from the origin-gated `GET /auth/bootstrap`. The user never types it.
+ * Enforcement was removed 2026-11-13 and restored 2026-12-31 on Farid's
+ * decision (the daemon executes terminal commands and writes files, and
+ * Daedalus is being prepared for other users and a journal paper).
  */
 export function ensureDaemonToken(daedalusHome: string): string {
   const path = join(daedalusHome, "daemon.json");
   let previous: Record<string, unknown> = {};
   try {
-    const raw = readFileSync(path, "utf-8");
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const parsed = JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
     if (parsed && typeof parsed === "object") previous = parsed;
-    if (typeof parsed.token === "string" && parsed.token.length >= 32) {
-      return parsed.token;
-    }
   } catch {
-    /* missing or invalid — generate below */
+    /* missing or invalid — sidecar fields start empty */
   }
   const token = randomBytes(32).toString("hex");
   try {
     mkdirSync(daedalusHome, { recursive: true });
-    // Preserve sidecar fields (pid/host/port/started_at/...) when present:
-    // overwriting daemon.json with only {token} breaks `daedalus status`.
-    writeFileSync(path, JSON.stringify({ ...previous, token }, null, 2) + "\n");
+    writeFileSync(path, JSON.stringify({ ...previous, token }, null, 2) + "\n", { mode: 0o600 });
+    // writeFileSync mode only applies on creation; enforce 0600 on rewrite too.
+    chmodSync(path, 0o600);
   } catch {
     /* best effort — token still returned for this process */
   }
@@ -3785,11 +3815,13 @@ export function createApp(ctx: AppContext) {
     const url = new URL(req.url ?? "/", "http://localhost");
     const method = req.method ?? "GET";
 
+    const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
+
     // Tolak situs lain & DNS-rebinding SEBELUM handler apa pun (lihat security.ts). Sengaja tanpa
     // header CORS: browser lintas-situs tidak boleh bisa membaca balasan ini.
     if (
       !requestAllowed({
-        origin: typeof req.headers.origin === "string" ? req.headers.origin : undefined,
+        origin,
         host: typeof req.headers.host === "string" ? req.headers.host : undefined,
         bindHost: ctx.settings.server.host,
       })
@@ -3799,18 +3831,64 @@ export function createApp(ctx: AppContext) {
       return;
     }
 
+    // CORS: refleksikan origin hanya bila terizinkan (tidak ada lagi `*`).
+    // Dipasang via setHeader supaya semua sendJson/writeHead berikutnya ikut membawanya.
+    for (const [name, value] of Object.entries(corsHeadersFor(origin))) res.setHeader(name, value);
+
     if (method === "OPTIONS") {
       res.writeHead(204, CORS_HEADERS);
       res.end();
       return;
     }
 
-    // NOTE (2026-11-13, Farid's decision: no token enforcement): the S6
-    // daemon-token gate on all mutations — plus the per-route checks on
-    // approve/restore — was removed. The daemon binds localhost only and
-    // the web UI must work without token plumbing; the token is still
-    // issued (daemon.json) for Tauri/island clients. Enforcement can be
-    // restored from git history if ever needed.
+    // Bootstrap token untuk Web UI: satu-satunya endpoint API tanpa token.
+    // Aman karena requestAllowed di atas sudah menolak Origin asing (situs
+    // lain tidak bisa membacanya: ditolak 403 dan tidak ada header CORS),
+    // dan di sini remote address wajib loopback — bila daemon sengaja
+    // di-bind non-loopback, bootstrap tidak membagikan token ke jaringan.
+    // Sekalian memasang cookie HttpOnly untuk resource GET yang dimuat
+    // browser sebagai img/iframe/download (tidak bisa memasang header).
+    if (method === "GET" && url.pathname === "/auth/bootstrap") {
+      if (!isLoopbackRemote(req.socket.remoteAddress) || !ctx.daemonToken) {
+        res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "forbidden_bootstrap", request_id: requestId }));
+        return;
+      }
+      res.setHeader("set-cookie", `${DAEMON_TOKEN_COOKIE}=${ctx.daemonToken}; HttpOnly; SameSite=Strict; Path=/`);
+      res.setHeader("cache-control", "no-store");
+      sendJson(res, 200, { token: ctx.daemonToken, request_id: requestId });
+      return;
+    }
+
+    // Aset statis Web UI (shell SPA + JS/CSS) bebas token: browser memuatnya
+    // sebelum kode UI sempat mengambil token. serveWebAsset sendiri menolak
+    // path API, jadi ini tidak membuka endpoint mana pun.
+    if (method === "GET" && serveWebAsset(ctx, res, url.pathname, req.headers.accept ?? "")) {
+      return;
+    }
+
+    // Sec-Fetch-Site: request state-changing dari situs lain selalu ditolak.
+    if (!secFetchSiteAllowed(method, typeof req.headers["sec-fetch-site"] === "string" ? req.headers["sec-fetch-site"] : undefined)) {
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "forbidden_cross_site", request_id: requestId }));
+      return;
+    }
+
+    // Auth token daemon (Fase 1.1, 2026-12-31 — membalik penghapusan
+    // 2026-11-13 atas keputusan Farid): semua endpoint API wajib membawa
+    // token. Urutan penerimaan: Authorization Bearer (klien API/CLI/Tauri),
+    // cookie HttpOnly (resource browser), atau `?token=` khusus GET
+    // (download/preview yang dibuka sebagai navigasi). Perbandingan
+    // konstan-waktu via tokenMatches.
+    const presentedToken =
+      bearerToken(typeof req.headers.authorization === "string" ? req.headers.authorization : undefined) ??
+      cookieToken(typeof req.headers.cookie === "string" ? req.headers.cookie : undefined) ??
+      (method === "GET" ? url.searchParams.get("token") ?? undefined : undefined);
+    if (!tokenMatches(presentedToken, ctx.daemonToken)) {
+      res.writeHead(401, { "content-type": "application/json; charset=utf-8", "www-authenticate": "Bearer" });
+      res.end(JSON.stringify({ error: "unauthorized", request_id: requestId }));
+      return;
+    }
 
     if (method === "GET" && url.pathname === "/health") {
       sendJson(res, 200, {
@@ -3826,16 +3904,12 @@ export function createApp(ctx: AppContext) {
       return;
     }
 
-    // Readiness (S1): 200 saat siap, 503 + penjelasan per komponen saat belum. Publik (GET), tanpa token.
+    // Readiness (S1): 200 saat siap, 503 + penjelasan per komponen saat belum. Di belakang auth token seperti endpoint lain.
     if (method === "GET" && url.pathname === "/ready") {
       runRoute(ctx, res, requestId, async () => {
         const { ready, components } = await computeReadiness(ctx);
         sendJson(res, ready ? 200 : 503, { status: ready ? "ready" : "not_ready", ready, components, request_id: requestId });
       });
-      return;
-    }
-
-    if (method === "GET" && serveWebAsset(ctx, res, url.pathname, req.headers.accept ?? "")) {
       return;
     }
 

@@ -30,7 +30,7 @@ Also note: `.env.example` is only a template. The current entry points read proc
 
 ### Local trust boundary, not multi-user security
 
-The default server binds to `127.0.0.1`, but there is no user authentication or multi-tenant authorization layer. API CORS allows any origin. Do not expose the server to an untrusted network without adding authentication, origin restrictions, TLS, and a deployment review.
+The default server binds to `127.0.0.1`. Since 2026-12-31 every API endpoint requires the daemon token (256-bit, rotated on every start, stored mode `0600` in `daemon.json`; `Authorization: Bearer` for API clients, an origin-gated `/auth/bootstrap` + HttpOnly cookie for the Web UI, `?token=` for the WebSocket and direct GET downloads), on top of the Host/Origin guard, `Sec-Fetch-Site` cross-site rejection for state-changing requests, and CORS that reflects only allowed origins. This is still a local trust boundary, not multi-user security: there is no per-user authorization, any process running as the same OS user can read `daemon.json`, and there is no TLS. Do not expose the server to an untrusted network without adding real user authentication, TLS, and a deployment review.
 
 ### Workspace confinement is primarily lexical
 

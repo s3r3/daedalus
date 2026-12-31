@@ -33,6 +33,8 @@ export type EventStreamOptions = {
   setTimeoutFn?: (handler: () => void, ms: number) => unknown
   clearTimeoutFn?: (handle: unknown) => void
   maxRetryMs?: number
+  /** Daemon auth token provider (Fase 1.1): appended as `?token=` on (re)connect. */
+  tokenProvider?: () => Promise<string | undefined>
 }
 
 type ResolvedOptions = {
@@ -44,6 +46,7 @@ type ResolvedOptions = {
   setTimeoutFn: (handler: () => void, ms: number) => unknown
   clearTimeoutFn: (handle: unknown) => void
   maxRetryMs: number
+  tokenProvider: (() => Promise<string | undefined>) | undefined
 }
 
 export class EventStreamClient {
@@ -65,6 +68,7 @@ export class EventStreamClient {
       clearTimeoutFn: options.clearTimeoutFn ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)),
       maxRetryMs: options.maxRetryMs ?? 8_000,
       onProtocol: options.onProtocol,
+      tokenProvider: options.tokenProvider,
     }
     this.#taskId = options.taskId
   }
@@ -127,9 +131,28 @@ export class EventStreamClient {
   #open(): void {
     if (this.#stopped) return
     this.#options.handlers.onStatus(this.#attempt === 0 ? 'connecting' : 'reconnecting', { attempt: this.#attempt })
+    if (this.#options.tokenProvider) {
+      // Resolve the (possibly rotated) daemon token before connecting; the
+      // retry loop re-runs this on every reconnect.
+      void this.#options
+        .tokenProvider()
+        .catch(() => undefined)
+        .then((token) => {
+          if (this.#stopped) return
+          const url = token
+            ? `${this.#options.url}${this.#options.url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+            : this.#options.url
+          this.#connect(url)
+        })
+      return
+    }
+    this.#connect(this.#options.url)
+  }
+
+  #connect(url: string): void {
     let socket: WebSocket
     try {
-      socket = this.#options.socketFactory(this.#options.url)
+      socket = this.#options.socketFactory(url)
     } catch {
       this.#reportRetry()
       return

@@ -38,6 +38,7 @@ vi.mock('../../api/client', () => ({
     researchSourceContent: (...args: unknown[]) => researchSourceContentMock(...args),
     researchRunStatus: (...args: unknown[]) => researchRunStatusMock(...args),
   },
+  daemonAuthHeaders: async () => ({}),
 }))
 
 const fixturePlan: ResearchPlanSpec = {

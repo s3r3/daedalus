@@ -2,7 +2,7 @@ import type { Server } from "node:http";
 import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
 import { allTaskIds, findTask, type AppContext } from "./app.ts";
-import { requestAllowed } from "./security.ts";
+import { bearerToken, cookieToken, requestAllowed, tokenMatches } from "./security.ts";
 import type { Event } from "@daedalus/core";
 
 /**
@@ -40,13 +40,27 @@ export function attachWebSocket(ctx: AppContext, server: Server): EventChannel {
     server,
     path: "/tasks/events",
     // CORS tidak berlaku untuk WebSocket: tanpa cek Origin, situs mana pun bisa menyadap seluruh event
-    // (diff, perintah) lewat ws://127.0.0.1. Lihat security.ts.
-    verifyClient: (info: { origin?: string; req: { headers: Record<string, string | string[] | undefined> } }) =>
-      requestAllowed({
-        origin: info.origin ? info.origin : undefined,
-        host: typeof info.req.headers.host === "string" ? info.req.headers.host : undefined,
-        bindHost: ctx.settings.server.host,
-      }),
+    // (diff, perintah) lewat ws://127.0.0.1. Lihat security.ts. Selain Origin/Host, upgrade wajib
+    // membawa token daemon (Fase 1.1): browser tidak bisa memasang header Authorization pada
+    // WebSocket, jadi token diterima dari query `?token=`, cookie HttpOnly bootstrap, atau
+    // header Bearer untuk klien non-browser.
+    verifyClient: (info: { origin?: string; req: { url?: string; headers: Record<string, string | string[] | undefined> } }) => {
+      if (
+        !requestAllowed({
+          origin: info.origin ? info.origin : undefined,
+          host: typeof info.req.headers.host === "string" ? info.req.headers.host : undefined,
+          bindHost: ctx.settings.server.host,
+        })
+      ) {
+        return false;
+      }
+      const queryToken = new URL(info.req.url ?? "/", "http://localhost").searchParams.get("token") ?? undefined;
+      const presented =
+        bearerToken(typeof info.req.headers.authorization === "string" ? info.req.headers.authorization : undefined) ??
+        cookieToken(typeof info.req.headers.cookie === "string" ? info.req.headers.cookie : undefined) ??
+        queryToken;
+      return tokenMatches(presented, ctx.daemonToken);
+    },
   });
 
   wss.on("connection", (socket: WebSocket) => {

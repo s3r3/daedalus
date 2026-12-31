@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { EventStreamClient, defaultEventStreamUrl, type StreamStatus } from './eventStream'
+import { getDaemonToken } from './client'
 import { useDaedalusStore } from '../state/taskStore'
 
 /**
@@ -13,6 +14,7 @@ export function useEventStream(url: string = defaultEventStreamUrl()): void {
   useEffect(() => {
     const client = new EventStreamClient({
       url,
+      tokenProvider: () => getDaemonToken(),
       handlers: {
         onEvent: (event) => useDaedalusStore.getState().appendEvent(event),
         onStatus: (status, detail) => useDaedalusStore.getState().setConnection(status, detail?.attempt ?? 0),

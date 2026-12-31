@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
+import { request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,6 +7,18 @@ import { join } from 'node:path'
 import { EventBus, TaskStore, type ApprovalRequestInfo, type Event } from '@daedalus/core'
 import { WebSocket } from 'ws'
 import { createContext, createApp, attachWebSocket, type EventChannel } from '../src/app.ts'
+
+/** Raw request bypassing the setup-auth fetch wrapper (which bootstraps a token like the Web UI). */
+function rawStatus(base: string, method: string, path: string): Promise<number> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const req = httpRequest(new URL(path, base), { method }, (res) => {
+      res.resume()
+      res.on('end', () => resolvePromise(res.statusCode ?? 0))
+    })
+    req.on('error', rejectPromise)
+    req.end()
+  })
+}
 
 let server: ReturnType<typeof createApp> | undefined
 let channel: EventChannel | undefined
@@ -24,7 +37,7 @@ afterEach(async () => {
 })
 
 // The daemon token is still minted by listen() and sent by these tests,
-// but the server no longer enforces it on any route (removed 2026-11-13).
+// and the server enforces it on every API route (restored 2026-12-31); tests/setup-auth.ts bootstraps it like the Web UI.
 let daemonToken = ''
 
 async function listen(): Promise<{ base: string; wsUrl: string; ctx: ReturnType<typeof createContext> }> {
@@ -39,7 +52,7 @@ async function listen(): Promise<{ base: string; wsUrl: string; ctx: ReturnType<
   channel = attachWebSocket(ctx, server)
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
-  return { base: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/tasks/events`, ctx }
+  return { base: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/tasks/events?token=${daemonToken}`, ctx }
 }
 
 describe('server', () => {
@@ -204,7 +217,7 @@ describe('server', () => {
   test('POST /tasks/{id}/cancel records a cancellation request', async () => {
     const { base, ctx } = await listen()
     ctx.store.saveState('t4', { status: 'active' })
-    // Cancel works without a token (no token enforcement since 2026-11-13).
+    // Cancel requires the daemon token like every API route (2026-12-31).
     await fetch(new URL('/health', base))
     const auth = { authorization: `Bearer ${ctx.daemonToken ?? ''}` }
     const res = await fetch(new URL('/tasks/t4/cancel', base), { method: 'POST', headers: auth })
@@ -213,14 +226,9 @@ describe('server', () => {
     expect(ctx.store.isCancelRequested('t4')).toBe(true)
   })
 
-  test('POST /tasks/{id}/cancel does not require the daemon token (low-risk by design)', async () => {
+  test('POST /tasks/{id}/cancel without a token is rejected 401 (token enforcement restored 2026-12-31)', async () => {
     const { base } = await listen()
-    await fetch(new URL('/health', base))
-    // Cancel is deliberately open: the route comment notes the Tauri
-    // token bridge is unreliable and cancel only stops the user's own
-    // task. Approve/restore keep their token checks.
-    const res = await fetch(new URL('/tasks/t4b/cancel', base), { method: 'POST' })
-    expect(res.status).toBe(200)
+    expect(await rawStatus(base, 'POST', '/tasks/t4b/cancel')).toBe(401)
   })
 
   // Dae Captain pill ⏸ (Fase 6): cooperative pause — the marker is recorded
@@ -243,17 +251,12 @@ describe('server', () => {
     expect(ctx.store.isPauseRequested('t6')).toBe(false)
   })
 
-  test('POST /tasks/{id}/pause works without a token (no token enforcement since 2026-11-13)', async () => {
+  test('POST /tasks/{id}/pause without a token is rejected 401 and sets no marker (2026-12-31)', async () => {
     const { base, ctx } = await listen()
     ctx.store.saveState('t7', { status: 'active' })
-    // No token needed: the pause marker is recorded and resume clears it.
-    await fetch(new URL('/health', base))
-    const pauseRes = await fetch(new URL('/tasks/t7/pause', base), { method: 'POST' })
-    expect(pauseRes.status).toBe(200)
-    expect(ctx.store.isPauseRequested('t7')).toBe(true)
-    const resumeRes = await fetch(new URL('/tasks/t7/resume', base), { method: 'POST' })
-    expect(resumeRes.status).toBe(200)
+    expect(await rawStatus(base, 'POST', '/tasks/t7/pause')).toBe(401)
     expect(ctx.store.isPauseRequested('t7')).toBe(false)
+    expect(await rawStatus(base, 'POST', '/tasks/t7/resume')).toBe(401)
   })
 
   test('POST /tasks/{id}/approve decides a pending approval', async () => {
@@ -266,7 +269,7 @@ describe('server', () => {
     ctx.activeRunners.set('t5', runner)
     const key = { taskId: 't5', tool: 'write_file', action: 'write' as const, path: 'a.ts' }
     const decision = runner.approvals.request(key, 'ask')
-    // Approve works without a token (no token enforcement since 2026-11-13).
+    // Approve requires the daemon token like every API route (2026-12-31).
     await fetch(new URL('/health', base))
     const res = await fetch(new URL('/tasks/t5/approve', base), {
       method: 'POST',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ExternalLink, FileText } from 'lucide-react'
 import { useDaedalusStore } from '../../state/taskStore'
-import { api } from '../../api/client'
+import { api, daemonAuthHeaders } from '../../api/client'
 import { cn } from '../../lib/utils'
 
 /**
@@ -30,7 +30,8 @@ export function ResearchSourcePreview() {
     setDocState('loading')
     setReaderText(null)
     // HEAD request: cek dokumen tersedia tanpa download penuh dulu
-    fetch(docUrl, { method: 'HEAD' })
+    daemonAuthHeaders()
+      .then((headers) => fetch(docUrl, { method: 'HEAD', headers }))
       .then((res) => {
         if (cancelled) return
         if (res.ok && (res.headers.get('content-type') ?? '').includes('application/pdf')) {

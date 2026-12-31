@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadSettings, resolveDaedalusHome } from "@daedalus/core";
 import {
@@ -92,8 +92,9 @@ function syncDaemonToken(): void {
     }
     if (doc.token === token) return;
     const tmp = `${path}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ ...doc, token }, null, 2) + "\n");
+    writeFileSync(tmp, JSON.stringify({ ...doc, token }, null, 2) + "\n", { mode: 0o600 });
     renameSync(tmp, path);
+    chmodSync(path, 0o600);
   } catch (error) {
     ctx.log.warn("daemon token sync failed", { error: String(error) });
   }
