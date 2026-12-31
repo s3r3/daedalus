@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventBus, TaskStore } from '@daedalus/core'
@@ -469,5 +469,26 @@ describe('providers — contextWindows', () => {
       body: JSON.stringify({ contextWindows: { 'm1': 200000 } }),
     })
     expect(ok.status).toBe(200)
+  })
+})
+
+describe('PATCH /settings — allowUnlicensedImages', () => {
+  test('defaults on, toggles, and persists to settings.json in the Daedalus home', async () => {
+    const { base } = await listen()
+    const before = await getSettings(base)
+    expect((before.settings as Record<string, unknown>).allowUnlicensedImages).toBe(true)
+
+    const res = await patchSettings(base, { allowUnlicensedImages: false })
+    expect(res.status).toBe(200)
+    expect((res.body.settings as Record<string, unknown>).allowUnlicensedImages).toBe(false)
+
+    const settingsFile = join(workspace!, '.daedalus', 'settings.json')
+    expect(existsSync(settingsFile)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsFile, 'utf-8'))).toEqual({ allowUnlicensedImages: false })
+
+    const snake = await patchSettings(base, { allow_unlicensed_images: true })
+    expect(snake.status).toBe(200)
+    expect((snake.body.settings as Record<string, unknown>).allowUnlicensedImages).toBe(true)
+    expect(JSON.parse(readFileSync(settingsFile, 'utf-8'))).toEqual({ allowUnlicensedImages: true })
   })
 })

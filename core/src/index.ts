@@ -65,7 +65,10 @@ export {
 } from "./logger.ts";
 
 export {
+  applyPersistedSettings,
   loadSettings,
+  loadSettingsFile,
+  persistSettingsValue,
   normalizeEditFormat,
   parseEditFormat,
   parseThinkingLevel,

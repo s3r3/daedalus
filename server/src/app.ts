@@ -48,7 +48,9 @@ import {
   loadPins,
   loadProjectRules,
   loadMcpConfig,
+  applyPersistedSettings,
   loadSettings,
+  persistSettingsValue,
   loadSkillConfig,
   loadSkillInventory,
   setSkillDisabled,
@@ -538,6 +540,8 @@ export function createContext(overrides: Partial<AppContext> = {}): AppContext {
   // was invoked in (DAEDALUS_WORKSPACE); the server process cwd is only
   // the fallback. An explicit session override still wins.
   const anchoredWorkspace = process.env.DAEDALUS_WORKSPACE ? resolve(process.env.DAEDALUS_WORKSPACE) : cwd;
+  // Persisted user settings (settings.json): UI toggles survive restarts.
+  applyPersistedSettings(settings, resolveDaedalusHome(settings.daedalusHome, anchoredWorkspace));
   const session: SessionState = overrides.session ?? {
     mode: "auto",
     autoApprove: true,
@@ -953,6 +957,16 @@ function applySettingsUpdate(ctx: AppContext, parsed: Record<string, unknown>): 
   // like the tailor toggles; DAEDALUS_OUTPUT_COMPRESSION sets the default.
   if (typeof parsed.outputCompression === "boolean") ctx.settings.outputCompression = parsed.outputCompression;
   if (typeof parsed.output_compression === "boolean") ctx.settings.outputCompression = parsed.output_compression;
+  // Allow unlicensed images (search_images unknown-licence results):
+  // default on; persisted to settings.json in the Daedalus home so the
+  // toggle survives daemon restarts (env var still wins at boot).
+  const allowUnlicensed = typeof parsed.allowUnlicensedImages === "boolean"
+    ? parsed.allowUnlicensedImages
+    : typeof parsed.allow_unlicensed_images === "boolean" ? parsed.allow_unlicensed_images : undefined;
+  if (allowUnlicensed !== undefined) {
+    ctx.settings.allowUnlicensedImages = allowUnlicensed;
+    persistSettingsValue(resolveDaedalusHome(ctx.settings.daedalusHome, ctx.session.workspaceRoot), "allowUnlicensedImages", allowUnlicensed);
+  }
   // Global LLM preferences (settings layer 1). Everything below is
   // process-local like the tailor toggles above: env vars
   // (LLM_TEMPERATURE, DAEDALUS_PROMPT_CACHING, LLM_MODELS,

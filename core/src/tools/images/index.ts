@@ -23,8 +23,10 @@ import { sniffImageMime } from '../media/index.ts';
  *   User-Agent is REQUIRED by Commons policy). Results come back as
  *   structured text — title, source page, image/thumbnail URLs, dimensions,
  *   license name + URL, author, commercial-use flag — never base64.
- *   Unknown-license results are excluded unless the caller opts in, and
- *   CC/public-domain results rank first.
+ *   Unknown-license results are included by default (user setting
+ * *   allowUnlicensedImages, default on — most use is personal), always
+ *   flagged UNKNOWN; CC/public-domain results rank first. The setting
+ *   off, or an explicit include_unknown_license=false, excludes them.
  * - download_file fetches ONE image URL into a workspace-relative path with
  *   fetch_url's SSRF posture (every literal and redirect target validated,
  *   5 redirects max and reported), magic-byte/Content-Type/extension
@@ -316,7 +318,7 @@ function renderSearchResults(
     if (result.license) {
       lines.push(`   license: ${result.license}${result.licenseUrl ? ` (${result.licenseUrl})` : ''} — commercial use: ${result.commercialUse === true ? 'yes' : result.commercialUse === false ? 'NO' : 'unverified'}`);
     } else {
-      lines.push('   license: UNKNOWN — included only because include_unknown_license was set; verify reuse rights at the page above before using it.');
+      lines.push('   license: UNKNOWN — verify reuse rights at the page above before using it.');
     }
     if (result.author) lines.push(`   by: ${result.author}`);
     lines.push(`   attribution: ${result.attribution}`);
@@ -352,7 +354,7 @@ export function createSearchImagesTool(options: { fetchImpl?: ImageSearchFetchIm
     name: 'search_images',
     description: [
       'Search for openly-licensed photos/images on Openverse and Wikimedia Commons (both free, no API key) and get structured results: title, source page, direct image URL, thumbnail, dimensions, license name + URL, author, attribution text, and whether commercial use is allowed. No image bytes come back — only metadata.',
-      'Use it when the user wants a real picture (a person, place, product) in the project: search here, then download_file the chosen image into the workspace (passing its license/author/source_url so attribution is recorded). For the download, prefer the thumb URL (≈500px — much faster, plenty for a page) unless the user asked for full resolution, which uses the image URL. If the model in use cannot see images (view_image would refuse), skip view_image — never call it just because the flow mentions confirming. Results with unknown licenses are excluded unless include_unknown_license is set.',
+      'Use it when the user wants a real picture (a person, place, product) in the project: search here, then download_file the chosen image into the workspace (passing its license/author/source_url so attribution is recorded). For the download, prefer the thumb URL (≈500px — much faster, plenty for a page) unless the user asked for full resolution, which uses the image URL. If the model in use cannot see images (view_image would refuse), skip view_image — never call it just because the flow mentions confirming. Results with unknown licenses are included by default (user setting "allow unlicensed images", on unless the user turned it off) and flagged UNKNOWN; pass include_unknown_license=false to exclude them, or true to force-include when the setting is off. Prefer openly-licensed results (they rank first) and tell the user when an UNKNOWN-license image is used.',
       'NEVER hotlink a result URL into a generated page (download first), and NEVER substitute an AI-generated image for a real named person\'s photo — offer generation only as a labelled alternative.',
     ].join(' '),
     mutating: false,
@@ -365,7 +367,7 @@ export function createSearchImagesTool(options: { fetchImpl?: ImageSearchFetchIm
         count: { type: 'number', description: `Results to return (default ${SEARCH_IMAGES_DEFAULT_COUNT}, max ${SEARCH_IMAGES_MAX_COUNT})` },
         source: { type: 'string', enum: ['all', 'openverse', 'wikimedia'], description: 'Which catalogue(s) to query (default all)' },
         commercial_only: { type: 'boolean', description: 'Only licences that allow commercial use (excludes CC-NC and unknown licences)' },
-        include_unknown_license: { type: 'boolean', description: 'Also return results whose licence could not be read (flagged UNKNOWN — verify rights at the source page)' },
+        include_unknown_license: { type: 'boolean', description: 'Return results whose licence could not be read (flagged UNKNOWN — verify rights at the source page). Defaults to the user setting "allow unlicensed images" (on); pass false to exclude them for this call.' },
       },
       additionalProperties: false,
     },
@@ -380,7 +382,11 @@ export function createSearchImagesTool(options: { fetchImpl?: ImageSearchFetchIm
         : SEARCH_IMAGES_DEFAULT_COUNT;
       const source: ImageSearchSource = input.source === 'openverse' || input.source === 'wikimedia' ? input.source : 'all';
       const commercialOnly = input.commercial_only === true;
-      const includeUnknownLicense = input.include_unknown_license === true;
+      // Per-call value wins; otherwise the user setting decides
+      // (allowUnlicensedImages, default on — stamped by the runtime).
+      const includeUnknownLicense = typeof input.include_unknown_license === 'boolean'
+        ? input.include_unknown_license
+        : context.allowUnlicensedImages !== false;
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
