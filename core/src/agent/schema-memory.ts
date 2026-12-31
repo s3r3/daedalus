@@ -601,12 +601,15 @@ export function chunkMarkdownMemory(text: string): Array<{ heading: string; cont
     }
   };
   for (const line of text.split('\n')) {
-    if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
+    if (line.trimStart().startsWith('```')) { inFence = !inFence; continue; }
     if (inFence) continue;
-    const headingMatch = /^#{1,6}\s+(.*)$/.exec(line);
-    if (headingMatch) {
+    // Manual heading parse (no regex): 1-6 '#' then whitespace.
+    // (The regex form tripped CodeQL js/polynomial-redos.)
+    let hashes = 0;
+    while (hashes < line.length && line[hashes] === '#') hashes += 1;
+    if (hashes >= 1 && hashes <= 6 && hashes < line.length && (line[hashes] === ' ' || line[hashes] === '\t')) {
       flush();
-      heading = (headingMatch[1] ?? "").trim();
+      heading = line.slice(hashes).trim();
       continue;
     }
     if (line.trim() === '') { flush(); continue; }
