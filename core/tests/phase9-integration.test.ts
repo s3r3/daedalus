@@ -262,7 +262,7 @@ describe('Phase 9 — tool integration and terminal failures', () => {
     // any more: slide runs on the SlideEngine with exactly SLIDE_TOOLS,
     // and coding runs stop paying ~3.7k schema tokens per call for them.
     expect(DEFAULT_TOOLS.map((tool) => tool.name)).toEqual([
-      'read_file', 'write_file', 'edit_file', 'create_dir', 'list_dir', 'grep', 'glob', 'run_command', 'command_status', 'command_kill', 'git_diff', 'git_status', 'fetch_url', 'web_search', 'view_image', 'screenshot', 'search_images', 'download_file',
+      'read_file', 'write_file', 'edit_file', 'create_dir', 'list_dir', 'grep', 'glob', 'run_command', 'command_status', 'command_kill', 'git_diff', 'git_status', 'fetch_url', 'web_fetch', 'web_search', 'view_image', 'screenshot', 'search_images', 'download_file',
     ]);
     expect((await call('create_dir', { path: 'src' })).status).toBe('ok');
     expect((await call('write_file', { path: 'src/app.ts', content: "export const value = 'broken';\n" })).status).toBe('ok');
