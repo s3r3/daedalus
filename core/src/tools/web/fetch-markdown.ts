@@ -47,24 +47,128 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const DROP_BLOCKS = ['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'form', 'button', 'select', 'textarea', 'nav', 'footer', 'header', 'aside'];
 
+/* Linear index scanners for untrusted HTML. Regexes like
+ * /<!--[\s\S]*?-->/, /<[^>]+>/ and /<title[^>]*>([\s\S]*?)<\/title>/
+ * backtrack polynomially on crafted input (CodeQL js/polynomial-redos)
+ * and a one-pass tag-strip replace is flagged as incomplete
+ * multi-character sanitization. Every scanner below advances its
+ * cursor monotonically, so total work stays O(n) in input size. */
+
+/** ASCII case-insensitive search for a '<'-led needle (e.g. '</title>'). */
+function indexOfTagCI(html: string, needle: string, from: number): number {
+  let i = html.indexOf('<', from);
+  while (i !== -1) {
+    if (i + needle.length > html.length) return -1;
+    let matched = true;
+    for (let j = 1; j < needle.length; j++) {
+      const c = html.charCodeAt(i + j);
+      const folded = c >= 65 && c <= 90 ? c + 32 : c;
+      if (folded !== needle.charCodeAt(j)) { matched = false; break; }
+    }
+    if (matched) return i;
+    i = html.indexOf('<', i + 1);
+  }
+  return -1;
+}
+
+function lastIndexOfTagCI(html: string, needle: string): number {
+  let found = -1;
+  let i = indexOfTagCI(html, needle, 0);
+  while (i !== -1) {
+    found = i;
+    i = indexOfTagCI(html, needle, i + 1);
+  }
+  return found;
+}
+
+/** Remove HTML comments; an unterminated comment is left as-is. */
+function stripComments(html: string): string {
+  let result = '';
+  let last = 0;
+  for (;;) {
+    const start = html.indexOf('<!--', last);
+    if (start === -1) break;
+    const end = html.indexOf('-->', start + 4);
+    if (end === -1) break;
+    result += html.slice(last, start) + ' ';
+    last = end + 3;
+  }
+  return result + html.slice(last);
+}
+
+/**
+ * Replace each `<...>` tag (at least one char inside, first '>' ends
+ * it) with `replacement`. '<>' and a '<' with no later '>' stay literal,
+ * matching the old /<[^>]+>/g behaviour without backtracking.
+ */
+function stripTags(html: string, replacement: string): string {
+  const lastGt = html.lastIndexOf('>');
+  if (lastGt === -1) return html;
+  let result = '';
+  let i = 0;
+  for (;;) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1 || lt > lastGt) return result + html.slice(i);
+    if (html[lt + 1] === '>') {
+      result += html.slice(i, lt + 2);
+      i = lt + 2;
+      continue;
+    }
+    const gt = html.indexOf('>', lt + 1);
+    result += html.slice(i, lt) + replacement;
+    i = gt + 1;
+  }
+}
+
+/** Find `<tag ...>` (word boundary after the name) at or after `from`. */
+function findOpenTag(html: string, tag: string, from: number): { index: number; end: number } | undefined {
+  const needle = `<${tag}`;
+  let i = indexOfTagCI(html, needle, from);
+  while (i !== -1) {
+    const after = html[i + needle.length];
+    if (after === undefined || !/[A-Za-z0-9_]/.test(after)) {
+      const gt = html.indexOf('>', i + needle.length);
+      if (gt === -1) return undefined; // no '>' left: no later tag closes either
+      return { index: i, end: gt + 1 };
+    }
+    i = indexOfTagCI(html, needle, i + 1);
+  }
+  return undefined;
+}
+
+/** Inner HTML of the first `<tag ...>...</tag>` at/after `from`, or undefined. */
+function elementInner(html: string, tag: string, caseInsensitive: boolean, from = 0): string | undefined {
+  const open = caseInsensitive
+    ? findOpenTag(html, tag, from)
+    : (() => {
+        const index = html.indexOf(`<${tag}`, from);
+        if (index === -1) return undefined;
+        const gt = html.indexOf('>', index + tag.length + 1);
+        return gt === -1 ? undefined : { index, end: gt + 1 };
+      })();
+  if (!open) return undefined;
+  const closeNeedle = `</${tag}>`;
+  const close = caseInsensitive ? indexOfTagCI(html, closeNeedle, open.end) : html.indexOf(closeNeedle, open.end);
+  return close === -1 ? undefined : html.slice(open.end, close);
+}
+
 /** Remove dropped blocks with index scanning (no backtracking regexes). */
 function dropBlocks(html: string): string {
-  let out = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  let out = stripComments(html);
   for (const tag of DROP_BLOCKS) {
-    const open = new RegExp(`<${tag}\\b[^>]*>`, 'gi');
     let result = '';
     let last = 0;
-    let match: RegExpExecArray | null;
-    while ((match = open.exec(out)) !== null) {
-      const closeIdx = out.toLowerCase().indexOf(`</${tag}`, match.index + match[0].length);
-      result += out.slice(last, match.index) + ' ';
+    for (;;) {
+      const open = findOpenTag(out, tag, last);
+      if (!open) break;
+      const closeIdx = indexOfTagCI(out, `</${tag}`, open.end);
+      result += out.slice(last, open.index) + ' ';
       if (closeIdx === -1) {
         last = out.length;
         break;
       }
       const closeEnd = out.indexOf('>', closeIdx);
       last = closeEnd === -1 ? out.length : closeEnd + 1;
-      open.lastIndex = last;
     }
     result += out.slice(last);
     out = result;
@@ -75,22 +179,41 @@ function dropBlocks(html: string): string {
 /** Prefer <article>/<main> content when present (readability-lite). */
 function mainContent(html: string): string {
   for (const tag of ['article', 'main']) {
-    const open = new RegExp(`<${tag}\\b[^>]*>`, 'i').exec(html);
+    const open = findOpenTag(html, tag, 0);
     if (!open) continue;
-    const closeIdx = html.toLowerCase().lastIndexOf(`</${tag}`);
+    const closeIdx = lastIndexOfTagCI(html, `</${tag}`);
     if (closeIdx > open.index) {
-      const inner = html.slice(open.index + open[0].length, closeIdx);
-      if (inner.replace(/<[^>]+>/g, '').trim().length >= 200) return inner;
+      const inner = html.slice(open.end, closeIdx);
+      if (stripTags(inner, '').trim().length >= 200) return inner;
     }
   }
   return html;
 }
 
 export function extractHtmlTitle(html: string): string | undefined {
-  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  if (!match) return undefined;
-  const title = decodeHtmlEntities((match[1] ?? '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+  const inner = elementInner(html, 'title', true);
+  if (inner === undefined) return undefined;
+  const title = decodeHtmlEntities(stripTags(inner, ' ')).replace(/\s+/g, ' ').trim();
   return title || undefined;
+}
+
+/**
+ * Resolve a link/image URL against the page, allowlisting http:/https:
+ * only. Relative and protocol-relative URLs inherit the page scheme;
+ * data:, javascript:, vbscript:, file: and every other scheme are
+ * dropped (undefined) instead of being emitted into the markdown.
+ * The URL parser normalizes away leading whitespace/control chars and
+ * embedded tabs/newlines before the scheme check, so disguised
+ * variants (e.g. " java\tscript:") cannot slip through.
+ */
+function safeResolvedUrl(raw: string, baseUrl: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw, baseUrl);
+  } catch {
+    return undefined;
+  }
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
 }
 
 function attr(tag: string, name: string): string | undefined {
@@ -209,25 +332,26 @@ export function htmlToMarkdown(html: string, baseUrl: string): string {
         if (closing) {
           const link = linkStack.pop();
           if (link?.href) {
-            try {
-              const abs = new URL(link.href, baseUrl).href;
+            const abs = safeResolvedUrl(link.href, baseUrl);
+            if (abs) {
               const text = current.slice(link.start).trim();
               current = text ? `${current.slice(0, link.start)}[${text}](${abs}) ` : `${current.slice(0, link.start)}${abs} `;
-            } catch { /* keep link text only */ }
+            } // disallowed scheme: keep link text only
           }
         } else {
           const href = attr(rawTag, 'href');
-          linkStack.push({ href: href && !href.startsWith('#') && !href.toLowerCase().startsWith('javascript:') ? href : undefined, start: current.length });
+          linkStack.push({ href: href && !href.startsWith('#') ? href : undefined, start: current.length });
         }
         break;
       case 'img':
         if (!closing) {
           const alt = attr(rawTag, 'alt');
           const src = attr(rawTag, 'src');
-          if (alt || src) {
-            let abs = src ?? '';
-            try { if (src) abs = new URL(src, baseUrl).href; } catch { /* keep raw */ }
+          const abs = src ? safeResolvedUrl(src, baseUrl) : undefined;
+          if (abs) {
             current += `![${alt ?? ''}](${abs}) `;
+          } else if (alt) {
+            current += `${alt} `; // disallowed/missing src: alt text only
           }
         }
         break;
@@ -365,8 +489,8 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
 }
 function xmlTag(xml: string, tag: string): string {
-  const match = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`).exec(xml);
-  return match ? decodeHtmlEntities((match[1] ?? '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() : '';
+  const inner = elementInner(xml, tag, false);
+  return inner === undefined ? '' : decodeHtmlEntities(stripTags(inner, ' ')).replace(/\s+/g, ' ').trim();
 }
 
 const HANDLERS: Handler[] = [
@@ -432,8 +556,14 @@ const HANDLERS: Handler[] = [
       return {
         apiUrl: `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(id)}`,
         render(body) {
-          const entry = /<entry>([\s\S]*?)<\/entry>/.exec(body)?.[1] ?? body;
-          const authors = [...entry.matchAll(/<author>\s*<name>([\s\S]*?)<\/name>/g)].map((m) => decodeHtmlEntities(m[1] ?? '').trim());
+          const entry = elementInner(body, 'entry', false) ?? body;
+          const authors: string[] = [];
+          for (let at = entry.indexOf('<author>'); at !== -1; at = entry.indexOf('<author>', at + 1)) {
+            const nameAt = entry.indexOf('<name>', at + '<author>'.length);
+            if (nameAt === -1 || entry.slice(at + '<author>'.length, nameAt).trim() !== '') continue;
+            const name = elementInner(entry, 'name', false, nameAt);
+            if (name !== undefined) authors.push(decodeHtmlEntities(name).trim());
+          }
           return [
             `# ${xmlTag(entry, 'title')}`,
             '',

@@ -3,6 +3,7 @@ import {
   classifyToolName,
   createWebFetchTool,
   evaluatePermission,
+  extractHtmlTitle,
   htmlToMarkdown,
   isToolVisible,
   matchSiteHandler,
@@ -63,6 +64,57 @@ npm test</pre>
     expect(md).not.toContain('evil()');
     expect(md).not.toContain('Menu');
     expect(md).not.toContain('copyright');
+  });
+
+  test('only http/https (and relative) link and image URLs survive', () => {
+    const html = `<p>
+      <a href="https://ok.example/x">https</a>
+      <a href="/relative">relative</a>
+      <a href="//cdn.example/y">protocol-relative</a>
+      <a href="javascript:alert(1)">js</a>
+      <a href="JaVaScRiPt:alert(1)">js-case</a>
+      <a href=" &#106;avascript:alert(1)">js-entity</a>
+      <a href="data:text/html;base64,PHNjcmlwdD4=">data</a>
+      <a href="vbscript:msgbox">vbs</a>
+      <a href="file:///etc/passwd">file</a>
+      <img alt="good" src="/img.png">
+      <img alt="evil" src="data:image/svg+xml;base64,PHN2Zz4=">
+      <img alt="evil2" src="javascript:alert(1)">
+    </p>`;
+    const md = htmlToMarkdown(html, 'https://example.com/page');
+    expect(md).toContain('[https](https://ok.example/x)');
+    expect(md).toContain('[relative](https://example.com/relative)');
+    expect(md).toContain('[protocol-relative](https://cdn.example/y)');
+    expect(md).toContain('![good](https://example.com/img.png)');
+    for (const banned of ['javascript:', 'data:', 'vbscript:', 'file:']) {
+      expect(md.toLowerCase(), banned).not.toContain(banned);
+    }
+    // Link text / alt text are kept when the URL is dropped.
+    expect(md).toContain('js');
+    expect(md).toContain('evil');
+  });
+
+  test('title extraction strips inner tags and entities', () => {
+    expect(extractHtmlTitle('<html><head><TITLE lang="en">A <b>bold</b> &amp; title</TITLE></head>')).toBe('A bold & title');
+    expect(extractHtmlTitle('<html><body>no title</body></html>')).toBeUndefined();
+    expect(extractHtmlTitle('<title>unterminated')).toBeUndefined();
+  });
+
+  test('evil inputs complete fast (linear scanners, no ReDoS)', () => {
+    const cases: Array<[string, () => unknown]> = [
+      ['unterminated comments', () => htmlToMarkdown('<!--'.repeat(50_000), 'https://example.com/')],
+      ['unterminated comment tail', () => htmlToMarkdown(`<p>hi</p><!--${'a'.repeat(500_000)}`, 'https://example.com/')],
+      ['unterminated tags', () => htmlToMarkdown('<div '.repeat(50_000), 'https://example.com/')],
+      ['angle brackets only', () => htmlToMarkdown(`<article>${'<'.repeat(200_000)}</article>`, 'https://example.com/')],
+      ['unterminated title', () => extractHtmlTitle(`<title>${'a'.repeat(500_000)}`)],
+      ['repeated title opens', () => extractHtmlTitle('<title'.repeat(50_000))],
+      ['unterminated drop block', () => htmlToMarkdown(`<script>${'a'.repeat(500_000)}`, 'https://example.com/')],
+    ];
+    for (const [name, run] of cases) {
+      const started = performance.now();
+      run();
+      expect(performance.now() - started, name).toBeLessThan(2_000);
+    }
   });
 });
 
