@@ -65,6 +65,9 @@ describe('ProviderRegistryStore keychain storage (Fase 1.6)', () => {
     await store.load();
     expect(store.registry.get('dummy')?.apiKey).toBe(DUMMY_KEY);
     expect(store.registry.getPublic('dummy')?.keyStorage).toBe('file');
+    // Plaintext in file warns at load (keys status), before any save/migrate.
+    expect(store.keyStorageWarning).toContain('plaintext');
+    expect(store.keyStorageWarning).toContain('daedalus keys migrate');
 
     const results = await store.migrateKeysToKeychain();
     expect(results).toEqual([
@@ -111,6 +114,8 @@ describe('ProviderRegistryStore keychain storage (Fase 1.6)', () => {
     secrets.setAvailable(false, 'no secret service (test)');
     const store = new ProviderRegistryStore(home, secrets);
     await store.load();
+    // Warning repeats on load/status, not only at save time.
+    expect(store.keyStorageWarning).toContain('OS keychain unavailable');
     const results = await store.migrateKeysToKeychain();
     expect(results[0]?.status).toBe('failed');
     expect(results[0]?.detail).toContain('no secret service');
@@ -121,6 +126,7 @@ describe('ProviderRegistryStore keychain storage (Fase 1.6)', () => {
     await reloaded.load();
     expect(reloaded.registry.get('dummy')?.apiKey).toBe(DUMMY_KEY);
     expect(reloaded.registry.getPublic('dummy')?.keyStorage).toBe('file');
+    expect(reloaded.keyStorageWarning).toContain('OS keychain unavailable');
   });
 
   test('DAEDALUS_KEYCHAIN=off forces fallback with warning', async () => {
@@ -129,6 +135,8 @@ describe('ProviderRegistryStore keychain storage (Fase 1.6)', () => {
     seedPlaintext(home);
     const store = new ProviderRegistryStore(home, new MemorySecretStore());
     await store.load();
+    // keys status path: load alone must already warn with DAEDALUS_KEYCHAIN=off.
+    expect(store.keyStorageWarning).toContain('DAEDALUS_KEYCHAIN=off');
     await store.save();
     expect(store.keyStorageWarning).toContain('DAEDALUS_KEYCHAIN=off');
     expect(readFileSync(join(home, 'providers.json'), 'utf8')).toContain(DUMMY_KEY);

@@ -256,6 +256,7 @@ export class ProviderRegistryStore {
 
   async load(seed?: ProviderConfig): Promise<void> {
     let loaded = false;
+    let plaintextInFile = false;
     try {
       const raw = await readFile(this.#filePath, 'utf8');
       const parsed = JSON.parse(raw) as PersistedProviders;
@@ -284,7 +285,10 @@ export class ProviderRegistryStore {
         } else {
           this.registry.upsert(provider);
           this.registry.setKeyStorage(provider.id, provider.apiKey ? 'file' : 'none');
-          if (provider.apiKey) registerSecret(provider.apiKey);
+          if (provider.apiKey) {
+            plaintextInFile = true;
+            registerSecret(provider.apiKey);
+          }
         }
       }
       loaded = true;
@@ -294,6 +298,15 @@ export class ProviderRegistryStore {
     if (!loaded && seed) {
       this.registry.upsert(seed);
       this.registry.setKeyStorage(seed.id, seed.apiKey ? 'file' : 'none');
+    }
+    // Status surfaces (keys status, /providers) read keyStorageWarning after
+    // load() without saving, so plaintext fallback must warn here too — not
+    // only at save time.
+    if (plaintextInFile && !this.#warning) {
+      const status = await this.#keychainStatus();
+      this.#warning = status.available
+        ? 'API keys are stored in plaintext in providers.json (0600). Run "daedalus keys migrate" to move them into the OS keychain.'
+        : `OS keychain unavailable (${status.reason ?? 'unknown reason'}); API keys are stored in providers.json with 0600 permissions. Install/enable a keychain (macOS Keychain, Windows Credential Manager, Linux Secret Service) and run "daedalus keys migrate".`;
     }
   }
 
