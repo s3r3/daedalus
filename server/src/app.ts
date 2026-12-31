@@ -603,33 +603,69 @@ const CORS_HEADERS = {
   vary: "Origin",
 };
 
+function isStackFrameLine(trimmed: string): boolean {
+  if (!trimmed.startsWith("at ")) return false;
+  // "at fn (/path/file.ts:10:5)" and bare "at /path/file.ts:10:5" /
+  // "at file:///path/file.ts:10:5" (ESM frames have no parentheses).
+  let location: string;
+  if (trimmed.endsWith(")")) {
+    const open = trimmed.lastIndexOf("(");
+    if (open < 0) return false;
+    location = trimmed.slice(open + 1, -1);
+  } else {
+    location = trimmed.slice(3).trim();
+    if (!location.includes("/") && !location.includes("\\")) return false;
+  }
+  const parts = location.split(":");
+  return parts.length >= 3
+    && /^\d{1,9}$/.test(parts[parts.length - 1]!)
+    && /^\d{1,9}$/.test(parts[parts.length - 2]!);
+}
+
 /** Strip stack frames from client-facing error text (logs keep the detail). */
-function sanitizePublicErrorText(value: unknown): unknown {
+export function sanitizePublicErrorText(value: unknown): unknown {
   if (typeof value !== "string") return value;
   return value
     .split("\n")
-    .filter((line) => {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("at ") || !trimmed.endsWith(")")) return true;
-      const open = trimmed.lastIndexOf("(");
-      if (open < 0) return true;
-      const location = trimmed.slice(open + 1, -1);
-      const parts = location.split(":");
-      return !(parts.length >= 3 && /^\d{1,9}$/.test(parts[parts.length - 1]!) && /^\d{1,9}$/.test(parts[parts.length - 2]!));
-    })
+    .filter((line) => !isStackFrameLine(line.trim()))
     .join("\n")
     .slice(0, 2_000);
 }
 
+/**
+ * Sanitize `error`/`detail` string fields at ANY depth. The previous
+ * sendJson only handled top-level error/message/detail, so nested error
+ * fields (MCP statuses, sub-tasks, document sources, readiness components)
+ * bypassed it entirely. Only plain objects/arrays are rebuilt; other
+ * values (Date, Buffer, ...) pass through untouched for JSON.stringify.
+ */
+function sanitizeErrorFields(value: unknown, seen: WeakSet<object> = new WeakSet()): unknown {
+  if (!value || typeof value !== "object") return value;
+  if (seen.has(value)) return value;
+  if (Array.isArray(value)) {
+    seen.add(value);
+    return value.map((item) => sanitizeErrorFields(item, seen));
+  }
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) return value;
+  seen.add(value);
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = (key === "error" || key === "detail") && typeof item === "string"
+      ? sanitizePublicErrorText(item)
+      : sanitizeErrorFields(item, seen);
+  }
+  return out;
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const safeBody = body && typeof body === "object" && !Array.isArray(body)
+  const sanitized = sanitizeErrorFields(body);
+  const safeBody = sanitized && typeof sanitized === "object" && !Array.isArray(sanitized)
     ? {
-        ...(body as Record<string, unknown>),
-        ...("error" in body ? { error: sanitizePublicErrorText((body as Record<string, unknown>).error) } : {}),
-        ...("message" in body ? { message: sanitizePublicErrorText((body as Record<string, unknown>).message) } : {}),
-        ...("detail" in body ? { detail: sanitizePublicErrorText((body as Record<string, unknown>).detail) } : {}),
+        ...(sanitized as Record<string, unknown>),
+        ...("message" in sanitized ? { message: sanitizePublicErrorText((sanitized as Record<string, unknown>).message) } : {}),
       }
-    : body;
+    : sanitized;
   const data = JSON.stringify(safeBody);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(data), ...CORS_HEADERS });
   res.end(data);
@@ -2066,7 +2102,7 @@ export async function computeReadiness(ctx: AppContext): Promise<{ ready: boolea
     const count = ctx.store.listTasks().length;
     components.core = { ok: true, required: true, detail: `Core terjangkau; penyimpanan task terbaca (${count} task).` };
   } catch (error) {
-    components.core = { ok: false, required: true, detail: `Core/penyimpanan task tidak terbaca: ${error instanceof Error ? error.message : String(error)}` };
+    components.core = { ok: false, required: true, detail: `Core/penyimpanan task tidak terbaca: ${errorMessage(error)}` };
   }
 
   // Probe tulis: disk penuh / folder data read-only membuat task tidak bisa menyimpan state.
@@ -2077,7 +2113,7 @@ export async function computeReadiness(ctx: AppContext): Promise<{ ready: boolea
     rmSync(probe, { force: true });
     components.data_dir = { ok: true, required: true, detail: "Folder data dapat ditulis." };
   } catch (error) {
-    components.data_dir = { ok: false, required: true, detail: `Folder data tidak dapat ditulis: ${error instanceof Error ? error.message : String(error)}` };
+    components.data_dir = { ok: false, required: true, detail: `Folder data tidak dapat ditulis: ${errorMessage(error)}` };
   }
 
   try {
@@ -2087,7 +2123,7 @@ export async function computeReadiness(ctx: AppContext): Promise<{ ready: boolea
       ? { ok: true, required: true, detail: `${usable.length} provider model siap dipakai.` }
       : { ok: false, required: true, detail: "Belum ada provider model yang aktif dan punya model. Tambahkan provider di Pengaturan." };
   } catch (error) {
-    components.providers = { ok: false, required: true, detail: `Provider gagal dimuat: ${error instanceof Error ? error.message : String(error)}` };
+    components.providers = { ok: false, required: true, detail: `Provider gagal dimuat: ${errorMessage(error)}` };
   }
 
   const research = getResearchPersistenceStatus();
@@ -6390,7 +6426,7 @@ export function createApp(ctx: AppContext) {
                   source.status = "parsed";
                 } catch (error) {
                   source.status = "failed";
-                  source.error = error instanceof Error ? error.message : String(error);
+                  source.error = errorMessage(error);
                 }
               }
             }
@@ -6931,7 +6967,7 @@ export function createApp(ctx: AppContext) {
                   ].filter((part) => part.length > 0).join(" ");
                   sendExport(result, `Kata-kata deck dituangkan ke desain halaman template "${template.name}" untuk ekspor ini; deck di disk tidak diubah.${pourNotes ? ` ${pourNotes}` : ""}`);
                 } catch (error) {
-                  badDeck(422, "export_failed", { message: error instanceof Error ? error.message : String(error) });
+                  badDeck(422, "export_failed", { message: errorMessage(error) });
                 }
                 return;
               }
@@ -8357,9 +8393,20 @@ function clampDepth(value: string | null): number {
   return Math.min(4, Math.max(1, parsed));
 }
 
-function errorMessage(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  return String(sanitizePublicErrorText(raw));
+/**
+ * Client-facing error text: ONLY the message, never the stack.
+ * `String(error)` was the CodeQL js/stack-trace-exposure (#62) path: it
+ * stringifies the whole caught value (a thrown string/object can carry
+ * stack text verbatim) and taint-tracking does not recognize the custom
+ * sanitizer downstream. Reading `.message` / calling `.toString()` on a
+ * thrown string are the recognized barriers, and sanitizePublicErrorText
+ * still strips any frame lines embedded in the message itself.
+ * Non-Error, non-string throwables become a generic message.
+ */
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return String(sanitizePublicErrorText(error.message));
+  if (typeof error === "string") return String(sanitizePublicErrorText(error.toString()));
+  return "unknown error";
 }
 
 export { attachWebSocket } from "./events.ts";

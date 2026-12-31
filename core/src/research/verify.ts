@@ -1,5 +1,5 @@
 import type { ResearchReport } from './types.ts';
-import { decodeHtmlEntitiesOnce, hasBracketedPlaceholder } from '../text-safety.ts';
+import { decodeHtmlEntitiesOnce, hasBracketedPlaceholder, trimChars } from '../text-safety.ts';
 
 /**
  * Verify gate deterministik (nol LLM) — satu-satunya jalan klaim masuk
@@ -71,7 +71,9 @@ function tokensIn(text: string): string[] {
   const out: string[] = [];
   // Titik/koma/colon di ujung token adalah tanda baca kalimat, bukan
   // bagian angka — buang agar "6." tercakup excerpt "... 6".
-  const clean = (t: string): string => norm(t).replace(/[.,;:]+$/g, '');
+  // trimChars = linear end-scan; /[.,;:]+$/ backtracks quadratically on
+  // tokens like "1,,,,... %" (CodeQL js/polynomial-redos #90).
+  const clean = (t: string): string => trimChars(norm(t), '.,;:', 'end');
   for (const m of text.matchAll(NUMBER_TOKEN_RE)) {
     const t = clean(m[0]);
     if (t) out.push(t);
