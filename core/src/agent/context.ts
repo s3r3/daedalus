@@ -7,6 +7,7 @@ import { walkTreeLines } from '../tools/filesystem/index.ts';
 import { readConfinedFile, resolveConfinedPath } from '../path-confinement.ts';
 import { promptFamilyFragment } from './prompt-dialects.ts';
 import { resolveMentionSection } from './mentions.ts';
+import { DEFAULT_REPO_MAP_TOKEN_BUDGET, RepoMapCache, generateRepoMap, planLocalizationSection } from './repo-map.ts';
 import { trimChars } from '../text-safety.ts';
 import type { ContextManager, Observation } from './types.ts';
 import {
@@ -79,6 +80,16 @@ export type ContextManagerOptions = {
   clearThreshold?: number;
   /** Most recent tool results always kept verbatim. Default 6. */
   keepRecentToolMessages?: number;
+  /**
+   * Repo map + Plan localization (agent/repo-map.ts, Fase 2.4): in Plan
+   * mode the prompt carries a deterministic symbol/import map section
+   * with candidate files/symbols for the goal, so plan steps cite exact
+   * paths. Default on; DAEDALUS_REPO_MAP=off disables via the runtime.
+   * Other modes are untouched (prompt byte-identical).
+   */
+  repoMap?: boolean;
+  /** Approximate token budget for the repo-map section. Default 1200. */
+  repoMapTokenBudget?: number;
 };
 
 /**
@@ -212,6 +223,10 @@ export class DefaultContextManager implements ContextManager {
   readonly #clearToolResults: boolean;
   readonly #clearThreshold: number;
   readonly #keepRecentToolMessages: number;
+  readonly #repoMap: boolean;
+  readonly #repoMapTokenBudget: number;
+  /** Incremental parse cache shared across turns of this manager. */
+  readonly #repoMapCache = new RepoMapCache();
 
   constructor(options: number | ContextManagerOptions = 16_000) {
     const resolved = typeof options === 'number' ? { budget: options } : options;
@@ -238,6 +253,8 @@ export class DefaultContextManager implements ContextManager {
     this.#clearToolResults = resolved.clearToolResults !== false;
     this.#clearThreshold = resolved.clearThreshold ?? CLEAR_THRESHOLD;
     this.#keepRecentToolMessages = resolved.keepRecentToolMessages ?? CLEAR_KEEP_RECENT_TOOL_MESSAGES;
+    this.#repoMap = resolved.repoMap !== false;
+    this.#repoMapTokenBudget = resolved.repoMapTokenBudget ?? DEFAULT_REPO_MAP_TOKEN_BUDGET;
   }
 
   async buildMessages(state: TaskState, observations: Observation[], tools?: ToolDefinition[]): Promise<Message[]> {
@@ -245,6 +262,25 @@ export class DefaultContextManager implements ContextManager {
     // @-mentions resolve in the harness (see mentions.ts), never by the
     // model: no mentions in the goal → no section, prompt byte-identical.
     const mentionSection = await resolveMentionSection(this.#workspaceRoot ?? state.repo_path, state.goal);
+    // Repo map + localization: Plan mode only. The map is generated
+    // deterministically from the workspace (incrementally cached across
+    // turns) and ranked against the goal, so the plan can cite exact
+    // files/symbols instead of vague areas. Fail-silent: an unreadable
+    // workspace simply omits the section, exactly like the overview.
+    let repoMapSection: string | undefined;
+    if (this.#repoMap && (state.mode ?? 'auto') === 'plan') {
+      const root = this.#workspaceRoot ?? state.repo_path;
+      if (root) {
+        try {
+          const map = await generateRepoMap(await resolveConfinedPath(root, '.'), { cache: this.#repoMapCache });
+          if (map.files.length > 0) {
+            repoMapSection = planLocalizationSection(map, state.goal, { tokenBudget: this.#repoMapTokenBudget });
+          }
+        } catch {
+          repoMapSection = undefined;
+        }
+      }
+    }
     const template = {
       version: '1.0.0',
       sections: [
@@ -261,6 +297,12 @@ export class DefaultContextManager implements ContextManager {
           ? [{
               id: 'mentions',
               content: mentionSection,
+            }]
+          : []),
+        ...(repoMapSection
+          ? [{
+              id: 'repo-map',
+              content: repoMapSection,
             }]
           : []),
         { id: 'plan', content: state.steps.map((s) => `- [${s.status}] ${s.intent}`).join('\n') || '(no plan yet)' },
@@ -317,7 +359,7 @@ export class DefaultContextManager implements ContextManager {
     if (this.#cacheFriendlyLayout) {
       // Bagian yang berubah tiap turn (ikhtisar workspace, rencana) dipindah ke akhir: awalan system prompt
       // yang identik antar-turn membesar sehingga prefix cache penyedia benar-benar bisa kena.
-      const volatileIds = new Set(['workspace', 'plan']);
+      const volatileIds = new Set(['workspace', 'plan', 'repo-map']);
       template.sections = [
         ...template.sections.filter((section) => !volatileIds.has(section.id)),
         ...template.sections.filter((section) => volatileIds.has(section.id)),

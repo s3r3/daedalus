@@ -95,6 +95,23 @@ export {
   type TaskNotes,
 } from './task-notes.ts';
 export {
+  DEFAULT_REPO_MAP_TOKEN_BUDGET,
+  RepoMapCache,
+  generateRepoMap,
+  localizeTask,
+  planLocalizationSection,
+  renderRepoMap,
+  tokenizeForLocalization,
+  type GenerateRepoMapOptions,
+  type LocalizationHit,
+  type RepoFileEntry,
+  type RepoImport,
+  type RepoMap,
+  type RepoMapStats,
+  type RepoSymbol,
+  type RepoSymbolKind,
+} from './repo-map.ts';
+export {
   MAX_MENTION_DIR_ENTRIES,
   MAX_MENTION_FILE_CHARS,
   MAX_MENTION_PATHS,

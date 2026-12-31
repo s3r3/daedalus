@@ -159,6 +159,40 @@ clearing+notes on vs off, task succeeds both ways): 26 requests sent
 307,395 → 245,207), and the final request shrank 58,829 → 40,955 chars
 (−30.4%). The notes injection cost is included in the "on" figures.
 
+**Repo map + Plan localization** (Fase 2.4, `core/src/agent/repo-map.ts`).
+Plan mode's prompt now carries a deterministic symbol/import map of the
+workspace plus candidate files/symbols ranked against the goal, so plan
+steps cite exact workspace-relative paths and symbol names instead of
+vague areas; candidates are labelled "candidates, not proof" and the
+model must verify them with read tools. Other modes' prompts are
+unchanged. Parser choice: tree-sitter is not in the tree and its Node
+binding is a native module (rejected); the TypeScript compiler API is
+already present but only as a devDependency, so it is loaded
+opportunistically for exact TS/JS AST extraction and a deterministic
+regex extractor covers TS/JS when it is absent plus Python, Go, Rust,
+Java/Kotlin, Ruby, PHP, C/C++, C#, Swift, Scala, Lua, and shell.
+Generation is incrementally cached per workspace (mtime+size, then
+content hash — a touch without an edit reuses the parse) and rendering
+is bounded by an approximate token budget, ranked by structural
+importance (import in-degree, exported symbols). Localization is
+lexical and explainable (exact path/symbol mentions, IDF-weighted
+path/symbol token matches, per-token saturation, test demotion), with
+a human-readable reason per candidate — no embeddings, no model call.
+Disable with `DAEDALUS_REPO_MAP=off`; size it with
+`DAEDALUS_REPO_MAP_TOKENS` (default 1200).
+
+Measured on the Daedalus repo itself (1,045 source files): cold map
+2,646 ms (includes loading the TS compiler), 6,608 symbols (3,218
+exported), 3,554 import edges of which 1,774 resolve inside the
+workspace; warm regeneration from cache 83 ms with 0 files re-parsed;
+the regex fallback maps the same tree in 571 ms (6,171 symbols, 1,503
+resolved edges). Rendering at the default budget is 4,754 chars
+(~1,189 estimated tokens). Localization on 10 tasks derived from
+recent PRs (expected file = the PR's main file): **hit@1 9/10,
+hit@5 10/10**; the one rank-2 case is the evaluation-protocol task
+(`evaluation/runners/evaluation-core.ts` behind
+`core/src/providers/llm/text-protocol.ts`, 45.1 vs 45.9).
+
 ## 7. Helper model for titles
 
 With `DAEDALUS_HELPER_MODEL` set (same base URL/API key as the main model),
@@ -273,6 +307,8 @@ silence.
 | `DAEDALUS_CONDENSE` | on | `off` disables tool-result clearing (old large results become placeholders) |
 | `DAEDALUS_CONDENSE_THRESHOLD` | `0.7` | Fraction of the context budget past which clearing triggers |
 | `DAEDALUS_TASK_NOTES` | on | `off` disables structured task notes (persisted + injected each request) |
+| `DAEDALUS_REPO_MAP` | on | `off` disables the repo map + localization section in Plan mode |
+| `DAEDALUS_REPO_MAP_TOKENS` | `1200` | Approximate token budget for the Plan-mode repo-map section |
 | `DAEDALUS_HELPER_MODEL` | unset | Cheap model used only to title tasks |
 | `DAEDALUS_OUTPUT_COMPRESSION` | on | `off` disables semantic filtering of `run_command` output (caps+spill still apply) |
 | `DAEDALUS_TAILOR_EARLY_ESCALATION` | on | `off` disables pinning a looping task to the strongest pool model (directive + fail-fast remain) |

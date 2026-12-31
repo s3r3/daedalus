@@ -193,6 +193,8 @@ export type TaskRunnerOptions = {
   condenseThreshold?: number;
   /** Structured task notes persisted per task + injected each request. Defaults to settings.context.taskNotes (on). */
   taskNotes?: boolean;
+  /** Repo map + Plan localization section in Plan mode. Defaults to settings.context.repoMap (on). */
+  repoMap?: boolean;
   /** Tool-output caps + spill (head+tail in model context, full text in the task store). Defaults to settings.toolOutput. */
   toolOutput?: ToolOutputLimits;
   /** RTK-style compression of run_command output for the model context. Defaults to settings.outputCompression (on). */
@@ -1230,6 +1232,8 @@ export class TaskRunner {
       store: this.store,
       context: new DefaultContextManager({
         clearToolResults: this.#options.condense ?? (this.#settings.context?.condense !== false),
+        repoMap: this.#options.repoMap ?? (this.#settings.context?.repoMap !== false),
+        repoMapTokenBudget: this.#settings.context?.repoMapTokenBudget,
         clearThreshold: this.#options.condenseThreshold ?? this.#settings.context?.condenseThreshold ?? 0.7,
         ...(this.#options.cacheFriendlyPrompt ? { cacheFriendlyLayout: true } : {}),
         workspaceRoot: this.#workspaceRoot,
