@@ -652,7 +652,7 @@ export const api = {
   setAutoApprove: (enabled: boolean) =>
     request<{ session: SessionState }>('/session/auto-approve', { method: 'POST', body: JSON.stringify({ enabled }) }),
 
-  providers: () => request<{ providers: ProviderPublic[]; presets: ProviderPreset[] }>('/providers'),
+  providers: () => request<{ providers: ProviderPublic[]; presets: ProviderPreset[]; keyStorage?: { backend: string; warning: string | null } }>('/providers'),
 
   createProvider: (input: ProviderInput) =>
     request<{ provider: ProviderConfigPublic }>('/providers', { method: 'POST', body: JSON.stringify(input) }),

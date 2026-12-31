@@ -90,6 +90,18 @@ export {
   registerSecretsFromEnv,
 } from "./secrets.ts";
 export {
+  KEYCHAIN_REF_PREFIX,
+  KEYCHAIN_SERVICE,
+  KeyringSecretStore,
+  MemorySecretStore,
+  defaultSecretStore,
+  isKeychainRef,
+  keychainDisabledByEnv,
+  keychainRef,
+  parseKeychainRef,
+  type SecretStore,
+} from "./secret-store.ts";
+export {
   BubblewrapBackend,
   SeatbeltBackend,
   WslBackend,
