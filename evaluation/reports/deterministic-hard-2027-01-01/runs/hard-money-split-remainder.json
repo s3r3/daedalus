@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-money-split-remainder",
+  "task_id": "hard-money-split-remainder",
+  "title": "Money split remainder",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "write_file": 1
+  },
+  "wall_clock_ms": 230,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-split.js",
+      "cmd": "node --check src/split.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-ledger.js",
+      "cmd": "node --check src/ledger.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/split.js\n+++ b/src/split.js\n@@ +12 -1 @@\n export function splitAmount(totalCents, weights) {\n   const weightSum = weights.reduce((a, b) => a + b, 0);\n-  return weights.map((weight) => Math.floor((totalCents * weight) / weightSum));\n+  const exact = weights.map((weight) => (totalCents * weight) / weightSum);\n+  const shares = exact.map((value) => Math.floor(value));\n+  let leftover = totalCents - shares.reduce((a, b) => a + b, 0);\n+  const order = exact\n+    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))\n+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);\n+  for (const entry of order) {\n+    if (leftover <= 0) break;\n+    shares[entry.index] += 1;\n+    leftover -= 1;\n+  }\n+  return shares;\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-money-split-remainder",
+  "event_log": "runs/hard-money-split-remainder.events.jsonl",
+  "started_at": "2026-12-31T20:42:47.479Z",
+  "finished_at": "2026-12-31T20:42:47.709Z",
+  "failure_taxonomy": "none"
+}

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const ws = process.argv[2];
+const imp = (p) => import(pathToFileURL(join(ws, p)).href);
+const { localToUtcIso, addDaysUtc } = await imp('src/time.js');
+const { nextRunUtc } = await imp('src/schedule.js');
+assert.equal(localToUtcIso('2026-01-15T09:00:00', 420), '2026-01-15T02:00:00.000Z');
+assert.equal(localToUtcIso('2026-01-15T00:30:00', 420), '2026-01-14T17:30:00.000Z');
+assert.equal(localToUtcIso('2026-01-15T09:00:00', -300), '2026-01-15T14:00:00.000Z');
+assert.equal(nextRunUtc('2026-12-31T23:30:00', -60), '2027-01-01T00:30:00.000Z');
+assert.equal(addDaysUtc('2026-01-31T10:00:00.000Z', 1), '2026-02-01T10:00:00.000Z');
+assert.equal(addDaysUtc('2026-12-31T10:00:00.000Z', 1), '2027-01-01T10:00:00.000Z');
+assert.equal(addDaysUtc('2026-03-01T10:00:00.000Z', -1), '2026-02-28T10:00:00.000Z');
+console.log('held-out ok');

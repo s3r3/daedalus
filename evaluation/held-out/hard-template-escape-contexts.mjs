@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const ws = process.argv[2];
+const imp = (p) => import(pathToFileURL(join(ws, p)).href);
+const { escapeHtml, escapeAttr } = await imp('src/escape.js');
+const { renderText, renderLink } = await imp('src/render.js');
+assert.equal(escapeHtml('<b>&</b>'), '&lt;b&gt;&amp;&lt;/b&gt;');
+assert.equal(escapeHtml('fish &amp; chips'), 'fish &amp; chips');
+assert.equal(escapeAttr('a "quoted" & <tag>'), 'a &quot;quoted&quot; &amp; &lt;tag&gt;');
+assert.equal(escapeAttr(escapeAttr('a "b" & c')), escapeAttr('a "b" & c'));
+assert.equal(renderText('<script>alert(1)</script>'), '<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
+assert.equal(renderLink('/search?q=a&b="x"', 'A & B'), '<a href="/search?q=a&amp;b=&quot;x&quot;">A &amp; B</a>');
+console.log('held-out ok');

@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-csv-quoted-fields",
+  "task_id": "hard-csv-quoted-fields",
+  "title": "CSV quoted fields",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "write_file": 1
+  },
+  "wall_clock_ms": 235,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-parser.js",
+      "cmd": "node --check src/parser.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-rows.js",
+      "cmd": "node --check src/rows.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/parser.js\n+++ b/src/parser.js\n@@ +16 -13 @@\n export function parseCsv(text) {\n   const rows = [];\n-  for (const line of text.split('\\n')) {\n-    if (line === '' && rows.length > 0) { rows.push(['']); continue; }\n-    const fields = [];\n-    let field = '';\n-    let inQuotes = false;\n-    for (let i = 0; i < line.length; i++) {\n-      const ch = line[i];\n-      if (ch === '\"') { inQuotes = !inQuotes; continue; }\n-      if (ch === ',' && !inQuotes) { fields.push(field); field = ''; continue; }\n-      field += ch;\n-    }\n-    fields.push(field);\n-    rows.push(fields);\n+  let row = [];\n+  let field = '';\n+  let inQuotes = false;\n+  const src = text.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');\n+  for (let i = 0; i < src.length; i++) {\n+    const ch = src[i];\n+    if (inQuotes) {\n+      if (ch === '\"') {\n+        if (src[i + 1] === '\"') { field += '\"'; i++; }\n+        else inQuotes = false;\n+      } else field += ch;\n+    } else if (ch === '\"') inQuotes = true;\n+    else if (ch === ',') { row.push(field); field = ''; }\n+    else if (ch === '\\n') { row.push(field); rows.push(row); row = []; field = ''; }\n+    else field += ch;\n   }\n+  if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }\n   return rows;\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-csv-quoted-fields",
+  "event_log": "runs/hard-csv-quoted-fields.events.jsonl",
+  "started_at": "2026-12-31T20:42:45.139Z",
+  "finished_at": "2026-12-31T20:42:45.375Z",
+  "failure_taxonomy": "none"
+}

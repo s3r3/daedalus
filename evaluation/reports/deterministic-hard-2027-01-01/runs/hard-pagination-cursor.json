@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-pagination-cursor",
+  "task_id": "hard-pagination-cursor",
+  "title": "Pagination cursor repeats",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "write_file": 1
+  },
+  "wall_clock_ms": 223,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-store.js",
+      "cmd": "node --check src/store.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-api.js",
+      "cmd": "node --check src/api.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/store.js\n+++ b/src/store.js\n@@ +3 -2 @@\n export function createStore(records) {\n   return {\n     list(cursor, limit) {\n-      const start = cursor == null ? 0 : records.findIndex((r) => r.id === cursor);\n+      const start = cursor == null ? 0 : records.findIndex((r) => r.id === cursor) + 1;\n       const items = records.slice(start, start + limit);\n-      const nextCursor = items.length > 0 ? items[items.length - 1].id : null;\n+      const hasMore = start + items.length < records.length;\n+      const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;\n       return { items, nextCursor };\n     },\n   };\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-pagination-cursor",
+  "event_log": "runs/hard-pagination-cursor.events.jsonl",
+  "started_at": "2026-12-31T20:42:45.376Z",
+  "finished_at": "2026-12-31T20:42:45.600Z",
+  "failure_taxonomy": "none"
+}

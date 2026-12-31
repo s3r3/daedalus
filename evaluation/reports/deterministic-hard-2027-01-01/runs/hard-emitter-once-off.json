@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-emitter-once-off",
+  "task_id": "hard-emitter-once-off",
+  "title": "Event emitter once/off",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "write_file": 1
+  },
+  "wall_clock_ms": 229,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-emitter.js",
+      "cmd": "node --check src/emitter.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-bus.js",
+      "cmd": "node --check src/bus.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/emitter.js\n+++ b/src/emitter.js\n@@ +9 -9 @@\n export class Emitter {\n   #handlers = new Map();\n \n   on(event, handler) {\n     if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n-    this.#handlers.get(event).push(handler);\n+    this.#handlers.get(event).push({ handler, once: false });\n   }\n \n   once(event, handler) {\n-    const wrapper = (...args) => {\n-      this.off(event, wrapper);\n-      handler(...args);\n-    };\n-    this.on(event, wrapper);\n+    if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n+    this.#handlers.get(event).push({ handler, once: true });\n   }\n \n   off(event, handler) {\n     const list = this.#handlers.get(event);\n     if (!list) return;\n-    this.#handlers.set(event, list.filter((h) => h !== handler));\n+    this.#handlers.set(event, list.filter((entry) => entry.handler !== handler));\n   }\n \n   emit(event, ...args) {\n-    const list = this.#handlers.get(event) ?? [];\n-    for (const handler of list) handler(...args);\n+    const list = [...(this.#handlers.get(event) ?? [])];\n+    for (const entry of list) {\n+      if (entry.once) this.off(event, entry.handler);\n+      entry.handler(...args);\n+    }\n   }\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-emitter-once-off",
+  "event_log": "runs/hard-emitter-once-off.events.jsonl",
+  "started_at": "2026-12-31T20:42:45.602Z",
+  "finished_at": "2026-12-31T20:42:45.831Z",
+  "failure_taxonomy": "none"
+}

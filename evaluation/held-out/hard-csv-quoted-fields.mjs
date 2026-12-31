@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const ws = process.argv[2];
+const imp = (p) => import(pathToFileURL(join(ws, p)).href);
+const { parseCsv } = await imp('src/parser.js');
+const { toRecords } = await imp('src/rows.js');
+assert.deepEqual(parseCsv('a,b\n1,2\n'), [['a', 'b'], ['1', '2']]);
+assert.deepEqual(parseCsv('a,b\r\n1,2\r\n'), [['a', 'b'], ['1', '2']]);
+assert.deepEqual(parseCsv('name,note\n"Smith, John","said \u0022\u0022hi\u0022\u0022"\n'), [['name', 'note'], ['Smith, John', 'said "hi"']]);
+assert.deepEqual(parseCsv('a,,c\n,2,'), [['a', '', 'c'], ['', '2', '']]);
+assert.deepEqual(toRecords('id,name\r\n1,"A, B"\r\n'), [{ id: '1', name: 'A, B' }]);
+console.log('held-out ok');

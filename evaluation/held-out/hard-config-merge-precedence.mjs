@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const ws = process.argv[2];
+const imp = (p) => import(pathToFileURL(join(ws, p)).href);
+const { mergeConfig } = await imp('src/config.js');
+const { loadConfig } = await imp('src/load.js');
+assert.deepEqual(mergeConfig({ tags: ['a', 'b'], n: 1 }, { tags: ['c'] }), { tags: ['c'], n: 1 });
+assert.deepEqual(mergeConfig({ theme: 'dark' }, { theme: null }), { theme: null });
+assert.deepEqual(mergeConfig({ a: { x: 1, y: 2 } }, { a: { y: 3 } }), { a: { x: 1, y: 3 } });
+assert.deepEqual(mergeConfig({ a: 1 }, { a: undefined }), { a: 1 });
+const cfg = loadConfig({ port: 3000, debug: false, host: 'localhost', tags: ['x'] }, { tags: ['y'] }, { port: '8080', debug: 'true', host: 'example.test', unknown: 'zzz' });
+assert.deepEqual(cfg, { port: 8080, debug: true, host: 'example.test', tags: ['y'] });
+assert.equal(loadConfig({ debug: true }, {}, { debug: 'false' }).debug, false);
+console.log('held-out ok');
