@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { childEnv } from '../secrets.ts';
 
 export type McpServerConfig = {
   name: string;
@@ -67,7 +68,7 @@ export class McpClient {
   async connect(): Promise<void> {
     if (this.#started) return;
     const child = spawn(this.#config.command, this.#config.args ?? [], {
-      env: { ...process.env, ...(this.#config.env ?? {}) },
+      env: childEnv({ explicit: this.#config.env ?? {} }),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.#process = child;

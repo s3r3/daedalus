@@ -77,6 +77,18 @@ export {
 } from "./settings.ts";
 
 export { TaskStore } from "./persistence.ts";
+export {
+  CHILD_ENV_ALLOWLIST,
+  CHILD_ENV_ALLOW_VAR,
+  REDACTED,
+  approvedChildEnvNames,
+  childEnv,
+  clearRegisteredSecrets,
+  redactText,
+  redactValue,
+  registerSecret,
+  registerSecretsFromEnv,
+} from "./secrets.ts";
 export { TaskLimiter, TaskConcurrencyError, DEFAULT_MAX_CONCURRENT_TASKS } from "./concurrency.ts";
 export { TaskWatchdog, type StallInfo, type WatchdogOptions } from "./watchdog.ts";
 

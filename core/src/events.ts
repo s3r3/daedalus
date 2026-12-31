@@ -1,5 +1,6 @@
 import type { Event, EventType } from "./contracts.ts";
 import type { TaskStore } from "./persistence.ts";
+import { redactValue } from "./secrets.ts";
 
 /**
  * In-process, concurrency-safe event bus stub (Phase 1).
@@ -59,7 +60,7 @@ export function emitEvent(
   payload: unknown,
 ): Event {
   const seq = target.store ? target.store.nextSeq(taskId) : 0;
-  const event: Event = { seq, task_id: taskId, turn_id: turnId, type, payload, ts: new Date().toISOString() };
+  const event: Event = { seq, task_id: taskId, turn_id: turnId, type, payload: redactValue(payload), ts: new Date().toISOString() };
   target.store?.append(taskId, event);
   target.bus.publish(event);
   return event;

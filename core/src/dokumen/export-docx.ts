@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { childEnv } from '../secrets.ts';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -117,7 +118,7 @@ export async function exportDocumentDocx(root: string, doc: DocumentState): Prom
 
 function run(cmd: string, args: string[]): Promise<void> {
   return new Promise((resolvePromise, reject) => {
-    execFile(cmd, args, { timeout: 120_000 }, (error) => {
+    execFile(cmd, args, { timeout: 120_000, env: childEnv() }, (error) => {
       if (error) reject(error);
       else resolvePromise();
     });

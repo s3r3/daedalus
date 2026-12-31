@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { childEnv } from '../../secrets.ts';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { ToolDefinition } from '../registry.ts';
@@ -126,7 +127,7 @@ export function parseRipgrepJson(stdout: string, workspaceRoot: string, root: st
 async function grepWithRipgrep(workspaceRoot: string, root: string, query: GrepQuery, globPattern: string | undefined): Promise<GrepLine[]> {
   const args = ripgrepArgs({ pattern: query.pattern, ignoreCase: query.ignoreCase, context: query.context, ...(globPattern ? { glob: globPattern } : {}) });
   const stdout = await new Promise<string>((resolvePromise, reject) => {
-    const child = spawn('rg', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('rg', args, { cwd: root, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
     let bytes = 0;
     let killed = false;
@@ -149,7 +150,7 @@ async function grepWithRipgrep(workspaceRoot: string, root: string, query: GrepQ
 let ripgrepAvailableCache: Promise<boolean> | undefined;
 function ripgrepAvailable(): Promise<boolean> {
   ripgrepAvailableCache ??= new Promise<boolean>((resolvePromise) => {
-    execFile('rg', ['--version'], { timeout: 5_000 }, (error) => resolvePromise(!error));
+    execFile('rg', ['--version'], { timeout: 5_000, env: childEnv() }, (error) => resolvePromise(!error));
   });
   return ripgrepAvailableCache;
 }
