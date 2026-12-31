@@ -42,7 +42,7 @@ export type Settings = {
    * in the type so older settings literals keep loading; loadSettings
    * always sets them.
    */
-  context: { limitTokens: number; condense: boolean; condenseThreshold?: number; taskNotes?: boolean; inputTokenBudget: number };
+  context: { limitTokens: number; condense: boolean; condenseThreshold?: number; taskNotes?: boolean; inputTokenBudget: number; /** Repo map + Plan localization (DAEDALUS_REPO_MAP / DAEDALUS_REPO_MAP_TOKENS, Fase 2.4). Optional in the type so older settings literals keep loading; loadSettings always sets them. */ repoMap?: boolean; repoMapTokenBudget?: number };
   /**
    * Hard tool-output caps + spill files: over-cap results enter the model
    * context head+tail with the full text saved under the task store
@@ -208,6 +208,8 @@ export function loadSettings(env: Env = process.env): Settings {
       condense: parseBoolean(env.DAEDALUS_CONDENSE, true, "DAEDALUS_CONDENSE"),
       condenseThreshold: parseFraction(env.DAEDALUS_CONDENSE_THRESHOLD, 0.7, "DAEDALUS_CONDENSE_THRESHOLD"),
       taskNotes: parseBoolean(env.DAEDALUS_TASK_NOTES, true, "DAEDALUS_TASK_NOTES"),
+      repoMap: parseBoolean(env.DAEDALUS_REPO_MAP, true, "DAEDALUS_REPO_MAP"),
+      repoMapTokenBudget: positiveIntOrDefault(env.DAEDALUS_REPO_MAP_TOKENS, 1200, "DAEDALUS_REPO_MAP_TOKENS"),
       inputTokenBudget: positiveIntOrDefault(env.DAEDALUS_INPUT_TOKEN_BUDGET, 100_000, "DAEDALUS_INPUT_TOKEN_BUDGET"),
     },
     toolOutput: {
