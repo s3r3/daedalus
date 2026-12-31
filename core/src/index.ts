@@ -90,6 +90,23 @@ export {
   registerSecretsFromEnv,
 } from "./secrets.ts";
 export {
+  BubblewrapBackend,
+  SeatbeltBackend,
+  SandboxUnavailableError,
+  defaultSandboxBackend,
+  domainAllowed,
+  parseSandboxAllowedDomains,
+  prepareSandboxedSpawn,
+  sandboxMaskPaths,
+  sandboxOptedOut,
+  seatbeltProfile,
+  SANDBOX_ALLOWED_DOMAINS_VAR,
+  SANDBOX_OPT_OUT_VAR,
+  type PreparedSpawn,
+  type SandboxBackend,
+  type SandboxPrepareInput,
+} from "./sandbox.ts";
+export {
   appendConfinedFile,
   canonicalWorkspaceRootSync,
   canonicalizePathSync,

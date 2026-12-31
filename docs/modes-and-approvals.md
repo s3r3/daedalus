@@ -107,6 +107,39 @@ The approval card (Web) and terminal prompt (CLI) show the permission
 details for every gated call: exact argv, cwd, touched paths, destination
 domain where determinable, and the reason approval is required.
 
+## OS sandbox (Fase 1.5)
+
+Approval decides *whether* a command may run; the OS sandbox decides
+*what it can touch* while running. Foreground `run_command`,
+background jobs, `git_status`/`git_diff`, and local MCP servers spawn
+inside it in every mode that can execute:
+
+- **Writes** only inside the workspace and the system tmp dir.
+- **Credential locations are masked** (`~/.ssh`, `~/.aws`,
+  `~/.daedalus`, workspace `.daedalus/`, `.env*`, `providers.json`,
+  `daemon.json`, `.git/config`, `.git/hooks`) — dynamically
+  constructed paths inside a command cannot read them.
+- **Network is off by default.** The user allowlists domains with the
+  daemon variable `DAEDALUS_SANDBOX_ALLOWED_DOMAINS` (comma-separated
+  host globs, e.g. `registry.npmjs.org,*.githubusercontent.com`);
+  allowlisted traffic goes through a Daedalus HTTP proxy, everything
+  else has no route. Package installs and scaffold generators that
+  need a registry therefore need that domain allowlisted first — when
+  an install-shaped command fails with an empty allowlist, the tool
+  result names this path explicitly. Local validation commands
+  (tests, typecheck, lint) need no network and are unaffected.
+- **Fail closed.** If no sandbox backend can enforce the policy on
+  this machine (Linux: bubblewrap; macOS: Seatbelt profile, BELUM
+  DIUJI live; Windows: no backend yet), execution is rejected with a
+  clear error and the command does not run. This holds in Auto and
+  Manual alike — a Manual approval approves the command, it does not
+  waive the sandbox. Ask/Plan never execute commands.
+- **Opt-out is explicit and loud.** `DAEDALUS_SANDBOX=off` in the
+  daemon environment disables the sandbox for human-approved Manual
+  commands only, with a warning prepended to the output; Auto
+  execution is still rejected while it is set. There is no silent
+  unsandboxed path.
+
 ## Approvals
 
 A gated call (`ask` in the matrix) pauses the task. Core builds an
