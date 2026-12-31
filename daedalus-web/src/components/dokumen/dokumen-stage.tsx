@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Eye, FileText, Paintbrush, Pencil, RefreshCw } from 'lucide-react'
 import type { DocumentState, ExtractRecord } from '@daedalus/core'
-import { api, dokumenSourceFileUrl, type DokumenPreviewStatus } from '../../api/client'
+import { api, daemonAuthHeaders, dokumenSourceFileUrl, type DokumenPreviewStatus } from '../../api/client'
 import { Button } from '../ui/button'
 import { useDaedalusStore } from '../../state/taskStore'
 import { useDokumen, decisionClass, decisionLabel, fieldStatusClass } from './useDokumen'
@@ -318,7 +318,7 @@ function PdfPage({ root, sourceId, page, bbox }: { root: string; sourceId: strin
       try {
         const pdfjs = await import('pdfjs-dist')
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl as string
-        const response = await fetch(dokumenSourceFileUrl(root, sourceId))
+        const response = await fetch(dokumenSourceFileUrl(root, sourceId), { headers: await daemonAuthHeaders() })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const data = await response.arrayBuffer()
         const pdf = await pdfjs.getDocument({ data }).promise

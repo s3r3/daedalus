@@ -73,6 +73,8 @@ export type DaemonState = {
   server_url: string;
   /** Directory the daemon was launched from; its session workspace anchor. */
   workspace?: string;
+  /** Daemon auth token written by the server into daemon.json (rotated every start). */
+  token?: string;
 };
 
 export type DaemonStatus = {
@@ -166,7 +168,23 @@ export async function readDaemonState(options: DaemonOptions = {}): Promise<Daem
       started_at: typeof parsed.started_at === 'string' ? parsed.started_at : new Date(0).toISOString(),
       server_url: parsed.server_url,
       ...(typeof parsed.workspace === 'string' ? { workspace: parsed.workspace } : {}),
+      ...(typeof parsed.token === 'string' && parsed.token ? { token: parsed.token } : {}),
     };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Read just the daemon auth token from daemon.json. Unlike readDaemonState
+ * this does not require the pid/host/port fields: a server started outside
+ * the CLI launcher (Tauri sidecar, manual `node server/src/main.ts`) writes
+ * the token into the same file before/without the launcher state fields.
+ */
+export async function readDaemonToken(options: DaemonOptions = {}): Promise<string | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(daemonStatePath(options), 'utf8')) as Partial<DaemonState>;
+    return typeof parsed.token === 'string' && parsed.token ? parsed.token : undefined;
   } catch {
     return undefined;
   }
@@ -175,8 +193,21 @@ export async function readDaemonState(options: DaemonOptions = {}): Promise<Daem
 export async function writeDaemonState(state: DaemonState, options: DaemonOptions = {}): Promise<void> {
   const file = daemonStatePath(options);
   await mkdir(dirname(file), { recursive: true });
+  // Preserve the server-written auth token: the CLI writes daemon state right
+  // after spawning the daemon and must not clobber the token the server just
+  // rotated into the same file (the server also re-syncs it, but losing it
+  // here would break health probes until that sync lands).
+  let merged = state;
+  if (!state.token) {
+    try {
+      const existing = JSON.parse(await readFile(file, 'utf8')) as Partial<DaemonState>;
+      if (typeof existing.token === 'string' && existing.token) merged = { ...state, token: existing.token };
+    } catch {
+      /* no existing state — nothing to preserve */
+    }
+  }
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 });
+  await writeFile(tmp, JSON.stringify(merged, null, 2), { encoding: 'utf8', mode: 0o600 });
   await rename(tmp, file);
   await chmod(file, 0o600).catch(() => undefined);
 }
@@ -194,9 +225,12 @@ export function isProcessAlive(pid: number): boolean {
   }
 }
 
-export async function probeHealth(url: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function probeHealth(url: string, fetchImpl: typeof fetch = fetch, token?: string): Promise<boolean> {
   try {
-    const response = await fetchImpl(new URL('/health', url), { signal: AbortSignal.timeout(1_200) });
+    const response = await fetchImpl(new URL('/health', url), {
+      signal: AbortSignal.timeout(1_200),
+      ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    });
     if (!response.ok) return false;
     const body = (await response.json().catch(() => ({}))) as { status?: unknown };
     return body.status === undefined || body.status === 'ok';
@@ -211,7 +245,7 @@ export async function getDaemonStatus(options: DaemonOptions = {}): Promise<Daem
   const port = options.port ?? settings.server.port;
   const state = await readDaemonState(options);
   const url = state?.server_url ?? serverUrl(host, port);
-  const healthy = await probeHealth(url, options.fetchImpl ?? fetch);
+  const healthy = await probeHealth(url, options.fetchImpl ?? fetch, state?.token ?? (await readDaemonToken(options)));
   const alive = state ? (options.isAlive ?? isProcessAlive)(state.pid) : false;
   return {
     running: healthy || alive,
@@ -401,9 +435,12 @@ export function openBrowser(url: string, platform: NodeJS.Platform = process.pla
 }
 
 /** Ask a running daemon which workspace its session is anchored to (undefined when it does not say). */
-export async function fetchDaemonWorkspace(url: string, fetchImpl: typeof fetch = fetch): Promise<string | undefined> {
+export async function fetchDaemonWorkspace(url: string, fetchImpl: typeof fetch = fetch, token?: string): Promise<string | undefined> {
   try {
-    const response = await fetchImpl(new URL('/health', url), { signal: AbortSignal.timeout(1_200) });
+    const response = await fetchImpl(new URL('/health', url), {
+      signal: AbortSignal.timeout(1_200),
+      ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    });
     if (!response.ok) return undefined;
     const body = (await response.json().catch(() => ({}))) as { workspace_root?: unknown };
     return typeof body.workspace_root === 'string' ? body.workspace_root : undefined;

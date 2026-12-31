@@ -73,7 +73,7 @@ async function startFakeProvider(): Promise<string> {
 }
 
 // The daemon token is still minted by listen() and sent by these tests,
-// but the server no longer enforces it on any route (removed 2026-11-13).
+// and the server enforces it on every API route (restored 2026-12-31); tests/setup-auth.ts bootstraps it like the Web UI.
 let daemonToken = ''
 
 async function listen(): Promise<{ base: string; root: string }> {

@@ -28,7 +28,7 @@ afterEach(async () => {
 })
 
 // The daemon token is still minted by listen() and sent by these tests,
-// but the server no longer enforces it on any route (removed 2026-11-13).
+// and the server enforces it on every API route (restored 2026-12-31); tests/setup-auth.ts bootstraps it like the Web UI.
 let daemonToken = ''
 
 async function listen(): Promise<{ base: string; wsUrl: string; ctx: AppContext }> {
@@ -40,7 +40,7 @@ async function listen(): Promise<{ base: string; wsUrl: string; ctx: AppContext 
   channel = attachWebSocket(ctx, server)
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
-  return { base: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/tasks/events`, ctx }
+  return { base: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/tasks/events?token=${daemonToken}`, ctx }
 }
 
 async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean, timeoutMs = 10_000): Promise<T> {

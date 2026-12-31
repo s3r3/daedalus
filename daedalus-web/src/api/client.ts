@@ -36,6 +36,50 @@ import type {
 
 const BASE = (import.meta.env.VITE_DAEDALUS_API ?? '').replace(/\/$/, '')
 
+/**
+ * Daemon auth token (Fase 1.1). The user never types it: when the server
+ * serves the built UI it injects `window.__DAEDALUS_TOKEN__` into index.html;
+ * in dev mode (Vite) the first 401 triggers one fetch of the origin-gated
+ * `GET /auth/bootstrap` (which also sets the HttpOnly cookie used by
+ * browser-loaded GET resources), then the request is retried once. The token
+ * rotates every daemon restart, so a 401 always means "fetch a fresh one".
+ */
+let cachedToken: string | undefined =
+  typeof window !== 'undefined'
+    ? (window as unknown as { __DAEDALUS_TOKEN__?: string }).__DAEDALUS_TOKEN__
+    : undefined
+let bootstrapPromise: Promise<string | undefined> | undefined
+
+export async function getDaemonToken(forceRefresh = false): Promise<string | undefined> {
+  if (cachedToken && !forceRefresh) return cachedToken
+  bootstrapPromise ??= (async () => {
+    try {
+      const response = await fetch(`${BASE}/auth/bootstrap`, { credentials: 'include' })
+      if (!response.ok) return undefined
+      const body = (await response.json()) as { token?: unknown }
+      if (typeof body.token === 'string' && body.token) cachedToken = body.token
+      return cachedToken
+    } catch {
+      return undefined
+    } finally {
+      bootstrapPromise = undefined
+    }
+  })()
+  return bootstrapPromise
+}
+
+/** Authorization header for direct fetches outside `request()` (PDF bytes, HEAD probes). */
+export async function daemonAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getDaemonToken()
+  return token ? { authorization: `Bearer ${token}` } : {}
+}
+
+/** Append the cached token to a direct-URL GET (download/preview/img) when known. */
+function withToken(url: string): string {
+  if (!cachedToken) return url
+  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(cachedToken)}`
+}
+
 export class ApiError extends Error {
   readonly status: number
   /** Parsed error body when the server sent JSON (e.g. the issues of a 422 verify_failed). */
@@ -50,10 +94,21 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData
-  const response = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: isFormData ? { ...(init?.headers ?? {}) } : { 'content-type': 'application/json', ...(init?.headers ?? {}) },
-  })
+  const doFetch = (token: string | undefined) =>
+    fetch(`${BASE}${path}`, {
+      ...init,
+      headers: {
+        ...(isFormData ? {} : { 'content-type': 'application/json' }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers ?? {}),
+      },
+    })
+  let response = await doFetch(cachedToken)
+  if (response.status === 401) {
+    // Token missing/rotated (daemon restarted): bootstrap once and retry.
+    const token = await getDaemonToken(true)
+    if (token) response = await doFetch(token)
+  }
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`
     let data: unknown
@@ -483,7 +538,7 @@ export type DokumenExportResult = {
 
 /** Base for direct fetches (PDF bytes for the canvas) — same origin in production. */
 export function dokumenSourceFileUrl(root: string, sourceId: string): string {
-  return `${BASE}/dokumen/source-file?root=${encodeURIComponent(root)}&sourceId=${encodeURIComponent(sourceId)}`
+  return withToken(`${BASE}/dokumen/source-file?root=${encodeURIComponent(root)}&sourceId=${encodeURIComponent(sourceId)}`)
 }
 
 /** Verdict of POST /sheets/workbook/reset (Spreadsheet new chat's reset). */
@@ -576,7 +631,7 @@ export const api = {
     request<DokumenPreviewStatus>('/dokumen/preview', { method: 'POST', body: JSON.stringify({ root, kind }) }),
 
   /** Cache-busting URL of one rendered preview page (server-provided pageUrls already carry the key). */
-  dokumenPreviewPageUrl: (root: string, key: string, page: number) => `/dokumen/preview/page${query({ root, key, page: String(page) })}`,
+  dokumenPreviewPageUrl: (root: string, key: string, page: number) => withToken(`/dokumen/preview/page${query({ root, key, page: String(page) })}`),
 
   settings: () => request<SettingsResponse>('/settings'),
 
@@ -828,7 +883,7 @@ export const api = {
     }),
 
   /** Download URL for an exported file inside workbook/. */
-  workbookDownloadUrl: (root: string, path: string) => `/sheets/workbook/download${query({ root, path })}`,
+  workbookDownloadUrl: (root: string, path: string) => withToken(`/sheets/workbook/download${query({ root, path })}`),
 
   /** Pratinjau: status of the engine render (Excel/LibreOffice) of the current workbook state. */
   workbookPreview: (root: string) => request<WorkbookPreviewStatus>(`/sheets/workbook/preview${query({ root })}`),
@@ -838,7 +893,7 @@ export const api = {
     request<WorkbookPreviewStatus>('/sheets/workbook/preview', { method: 'POST', body: JSON.stringify({ root }) }),
 
   /** URL of one rendered preview page (server-provided pageUrls already carry the key). */
-  workbookPreviewPageUrl: (root: string, key: string, page: number) => `/sheets/workbook/preview/page${query({ root, key, page: String(page) })}`,
+  workbookPreviewPageUrl: (root: string, key: string, page: number) => withToken(`/sheets/workbook/preview/page${query({ root, key, page: String(page) })}`),
 
   /**
    * Mode Analis: stage an analysis plan. The dataset rides inline in the
@@ -933,7 +988,7 @@ export const api = {
     }),
 
   /** Direct download URL for an exported deck file (deck/*.pptx or deck/*.pdf). */
-  deckDownloadUrl: (root: string, path: string) => `/slides/deck/download${query({ root, path })}`,
+  deckDownloadUrl: (root: string, path: string) => withToken(`/slides/deck/download${query({ root, path })}`),
 
   /** Pratinjau Asli: status of the LibreOffice render of the current deck state. */
   deckPreview: (root: string) => request<DeckPreviewStatus>(`/slides/deck/preview${query({ root })}`),
@@ -943,8 +998,8 @@ export const api = {
     request<DeckPreviewStatus>('/slides/deck/preview', { method: 'POST', body: JSON.stringify({ root }) }),
 
   /** Cache-busting URL of one rendered preview page (server-provided pageUrls already carry the key). */
-  deckPreviewPageUrl: (root: string, key: string, page: number) => `/slides/deck/preview/page${query({ root, key, page: String(page) })}`,
-  deckAssetUrl: (root: string, name: string) => `/slides/deck/asset${query({ root, name })}`,
+  deckPreviewPageUrl: (root: string, key: string, page: number) => withToken(`/slides/deck/preview/page${query({ root, key, page: String(page) })}`),
+  deckAssetUrl: (root: string, name: string) => withToken(`/slides/deck/asset${query({ root, name })}`),
   deckUploadAsset: (root: string, file: File) => {
     const form = new FormData()
     form.set('root', root)

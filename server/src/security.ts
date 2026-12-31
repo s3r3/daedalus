@@ -8,7 +8,21 @@
  * CORS sama sekali, sehingga situs lain juga bisa menyadap semua event. Browser SELALU mengirim
  * header `Origin` pada request lintas-origin dan header `Host` aslinya (anti DNS-rebinding), jadi
  * keduanya dicek di sini. Klien non-browser (curl, CLI, Tauri via tauri://localhost) tetap lolos.
+ *
+ * Lapis kedua (2026-12-31, keputusan Farid membalik penghapusan token 2026-11-13): auth token
+ * daemon. Token acak 256-bit dibuat tiap server start (rotasi), disimpan di `daemon.json`
+ * (mode 0600), dan wajib dibawa sebagai `Authorization: Bearer <token>` di semua endpoint API
+ * (WebSocket: query `?token=` karena browser tidak bisa memasang header WS; resource GET yang
+ * dimuat browser sebagai img/iframe/download memakai cookie HttpOnly yang diterbitkan endpoint
+ * bootstrap, atau `?token=`). Klien resmi tidak pernah meminta pengguna mengetik token: CLI dan
+ * Tauri/island membaca `daemon.json`, Web UI mengambil token dari `GET /auth/bootstrap` yang
+ * hanya menjawab request loopback ber-Origin terizinkan — situs lintas-origin tidak bisa
+ * membacanya (Origin ditolak + tidak ada header CORS untuk origin asing). Proses lokal
+ * sesama pengguna memang bisa membaca `daemon.json` (0600); token ini menutup serangan dari
+ * browser/situs lain dan proses pengguna lain, bukan dari proses milik pengguna sendiri.
  */
+
+import { createHash, timingSafeEqual } from "node:crypto";
 
 const ORIGIN_PATTERNS: RegExp[] = [
   /^tauri:\/\/localhost$/,
@@ -44,4 +58,75 @@ export function requestAllowed(input: { origin: string | undefined; host: string
   if (!originAllowed(input.origin, env)) return false;
   if (isLoopbackBind(input.bindHost) && !hostAllowed(input.host)) return false;
   return true;
+}
+
+/** Nama cookie HttpOnly pembawa token untuk resource GET yang dimuat browser (img/iframe/download). */
+export const DAEMON_TOKEN_COOKIE = "daedalus_daemon_token";
+
+/**
+ * Perbandingan token konstan-waktu. Kedua sisi di-hash SHA-256 dulu supaya
+ * `timingSafeEqual` selalu membandingkan buffer sama panjang dan panjang
+ * token tidak bocor lewat timing.
+ */
+export function tokenMatches(provided: string | undefined | null, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = createHash("sha256").update(provided).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** Ambil token dari header `Authorization: Bearer <token>`; undefined bila tidak ada/format salah. */
+export function bearerToken(authorization: string | undefined): string | undefined {
+  if (!authorization) return undefined;
+  const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
+  return match?.[1]?.trim() || undefined;
+}
+
+/** Ambil token daemon dari header Cookie; undefined bila tidak ada. */
+export function cookieToken(cookieHeader: string | undefined): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() === DAEMON_TOKEN_COOKIE) {
+      const value = part.slice(eq + 1).trim();
+      return value || undefined;
+    }
+  }
+  return undefined;
+}
+
+/** True bila alamat remote adalah loopback (syarat endpoint bootstrap token). */
+export function isLoopbackRemote(remoteAddress: string | undefined): boolean {
+  return remoteAddress === "127.0.0.1" || remoteAddress === "::1" || remoteAddress === "::ffff:127.0.0.1";
+}
+
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Sec-Fetch-Site: browser modern menandai request dari situs lain sebagai
+ * `cross-site`. Untuk metode state-changing itu selalu ditolak, apa pun
+ * Origin-nya. Header absen (curl/CLI/browser lama) diizinkan — token tetap wajib.
+ */
+export function secFetchSiteAllowed(method: string, secFetchSite: string | undefined): boolean {
+  if (!STATE_CHANGING_METHODS.has(method.toUpperCase())) return true;
+  return secFetchSite === undefined || secFetchSite.trim().toLowerCase() !== "cross-site";
+}
+
+/**
+ * Header CORS untuk satu request: origin hanya direfleksikan bila terizinkan
+ * (pola yang sama dengan guard Origin). Origin asing/absen tidak menerima
+ * `access-control-allow-origin` sama sekali — tidak ada lagi `*`.
+ */
+export function corsHeadersFor(origin: string | undefined, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const headers: Record<string, string> = {
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization",
+    vary: "Origin",
+  };
+  if (origin && originAllowed(origin, env)) {
+    headers["access-control-allow-origin"] = origin;
+    headers["access-control-allow-credentials"] = "true";
+  }
+  return headers;
 }
