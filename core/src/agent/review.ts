@@ -72,19 +72,41 @@ export function buildReviewMessages(options: {
   ];
 }
 
-const FINDING_PATTERN = /^[-*]\s+\*\*\[(high|medium|low)\]\s+([^*:]+?)(?::(\d+))?\*\*\s*[—–-]\s*(.+)$/im;
-
 /** Parse the structured finding lines out of the model's Markdown reply. */
 export function parseReviewFindings(raw: string): ReviewFinding[] {
   const findings: ReviewFinding[] = [];
-  for (const line of raw.split('\n')) {
-    const match = FINDING_PATTERN.exec(line.trim());
-    if (!match) continue;
+  for (const rawLine of raw.split('\n')) {
+    const line = rawLine.trim();
+    // Manual scan of `- **[severity] file:line** — message`: the previous
+    // single regex had adjacent unbounded quantifiers CodeQL proved
+    // polynomial on model-controlled text.
+    if (!(line.startsWith('- ') || line.startsWith('* '))) continue;
+    const open = line.indexOf('**[', 2);
+    if (open < 0 || line.slice(2, open).trim() !== '') continue;
+    const sevEnd = line.indexOf(']', open + 3);
+    if (sevEnd < 0) continue;
+    const severity = line.slice(open + 3, sevEnd).toLowerCase();
+    if (severity !== 'high' && severity !== 'medium' && severity !== 'low') continue;
+    const close = line.indexOf('**', sevEnd + 1);
+    if (close < 0) continue;
+    let filePart = line.slice(sevEnd + 1, close).trim();
+    if (!filePart || filePart.includes('*')) continue;
+    let lineNo: number | undefined;
+    const colon = filePart.lastIndexOf(':');
+    if (colon > 0 && /^\d{1,9}$/.test(filePart.slice(colon + 1))) {
+      lineNo = Number(filePart.slice(colon + 1));
+      filePart = filePart.slice(0, colon).trim();
+    }
+    if (!filePart || filePart.includes(':')) continue;
+    const rest = line.slice(close + 2).trimStart();
+    if (!rest.startsWith('—') && !rest.startsWith('–') && !rest.startsWith('-')) continue;
+    const message = rest.slice(1).trim();
+    if (!message) continue;
     findings.push({
-      severity: match[1]!.toLowerCase() as ReviewFinding['severity'],
-      file: match[2]!.trim(),
-      ...(match[3] ? { line: Number(match[3]) } : {}),
-      message: match[4]!.trim(),
+      severity: severity as ReviewFinding['severity'],
+      file: filePart,
+      ...(lineNo !== undefined ? { line: lineNo } : {}),
+      message,
     });
   }
   return findings;

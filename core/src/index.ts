@@ -57,6 +57,18 @@ export {
 } from "./contracts.ts";
 
 export { EventBus, emitEvent, type EventHandler, type EventTarget } from "./events.ts";
+export {
+  collapseWhitespace,
+  decodeHtmlEntitiesOnce,
+  extractAnchorsByClass,
+  hasBracketedPlaceholder,
+  hostnameIs,
+  htmlToPlainText,
+  isPlausibleEmail,
+  slugifyAscii,
+  trimChars,
+  urlHostname,
+} from "./text-safety.ts";
 
 export {
   createLogger,

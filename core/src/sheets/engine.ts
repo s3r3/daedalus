@@ -22,6 +22,7 @@ import { importCsvToWorkbook, importXlsxToWorkbook } from './import.ts';
 import { buildExcelJsWorkbook, exportWorkbookCsv, exportWorkbookToXlsx } from './export.ts';
 import { verifyWorkbook } from './verify.ts';
 import { readConfinedFile } from '../path-confinement.ts';
+import { trimChars } from '../text-safety.ts';
 import { applySheetOps, SHEET_OP_NAMES } from './ops.ts';
 import { composeDashboard } from './dashboard.ts';
 import { fillSheetRowsStage, generateBlueprintStage, SheetPipelineError, structuredCall, type BlueprintStageInput } from './pipeline.ts';
@@ -660,7 +661,8 @@ export class SpreadsheetEngine {
       .map((a) => a.workspacePath)
       .filter((p): p is string => typeof p === 'string' && p.length > 0);
     // 2) A file named in the goal.
-    const named = /[\w./-]+\.(?:csv|xlsx)\b/i.exec(spec.goal)?.[0];
+    const named = spec.goal.split(/\s+/).map((token) => trimChars(token, '"\'`([{<', 'start')).map((token) => trimChars(token, '"\'`.,;:!?)]}>', 'end'))
+      .find((token) => /^[\w./-]+\.(?:csv|xlsx)$/i.test(token));
     let candidates: string[] = attached.length > 0 ? attached : named ? [named] : [];
     // 3) Fresh workspace with several candidate files → ask_user.
     if (candidates.length === 0 && !existing) {

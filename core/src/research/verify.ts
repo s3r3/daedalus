@@ -1,4 +1,5 @@
 import type { ResearchReport } from './types.ts';
+import { decodeHtmlEntitiesOnce, hasBracketedPlaceholder } from '../text-safety.ts';
 
 /**
  * Verify gate deterministik (nol LLM) — satu-satunya jalan klaim masuk
@@ -53,13 +54,7 @@ export interface VerifyGateResult {
  *  decode HTML entities umum, dan samakan varian kutip/strip — kedua sisi
  *  dinormalisasi sama, jadi pencocokan tetap ketat terhadap isi. */
 function norm(s: string): string {
-  return s
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ')
+  return decodeHtmlEntitiesOnce(s)
     .replace(/[‘’“”«»„‟]/g, '"')
     .replace(/[–—]/g, '-')
     .replace(/\s+/g, ' ')
@@ -71,7 +66,6 @@ const NUMBER_TOKEN_RE = /(?<![A-Za-z0-9])-?\d[\d.,]*(?:\s?%)?(?![A-Za-z0-9])/g;
 const MONTHS = 'januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|september|october|november|december';
 const DATE_RE = new RegExp(`\\b\\d{1,2}\\s+(?:${MONTHS})\\s+\\d{4}\\b|\\b(19|20)\\d{2}\\b`, 'gi');
 const QUOTE_RE = /[""«»„]([^"""«»„]{8,})[""«»„]/g;
-const PLACEHOLDER_RE = /\[CITATION NEEDED\]|\[TODO\]|\[TBD\]|\[.*?\]|lorem ipsum|\bxxx+\b/i;
 
 function tokensIn(text: string): string[] {
   const out: string[] = [];
@@ -114,7 +108,7 @@ export function runVerifyGate(input: VerifyGateInput): VerifyGateResult {
     ...report.claims.map((c) => ({ where: `claims("${c.id}")`, text: c.text, claimId: c.id })),
   ];
   for (const t of texts) {
-    if (PLACEHOLDER_RE.test(t.text)) {
+    if (hasBracketedPlaceholder(t.text)) {
       issues.push({ rule: 5, claimId: t.claimId, message: `${t.where}: mengandung placeholder/marker sitasi yang belum diisi` });
     }
   }

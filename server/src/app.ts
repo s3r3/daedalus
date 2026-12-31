@@ -603,8 +603,34 @@ const CORS_HEADERS = {
   vary: "Origin",
 };
 
+/** Strip stack frames from client-facing error text (logs keep the detail). */
+function sanitizePublicErrorText(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return value
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("at ") || !trimmed.endsWith(")")) return true;
+      const open = trimmed.lastIndexOf("(");
+      if (open < 0) return true;
+      const location = trimmed.slice(open + 1, -1);
+      const parts = location.split(":");
+      return !(parts.length >= 3 && /^\d{1,9}$/.test(parts[parts.length - 1]!) && /^\d{1,9}$/.test(parts[parts.length - 2]!));
+    })
+    .join("\n")
+    .slice(0, 2_000);
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const data = JSON.stringify(body);
+  const safeBody = body && typeof body === "object" && !Array.isArray(body)
+    ? {
+        ...(body as Record<string, unknown>),
+        ...("error" in body ? { error: sanitizePublicErrorText((body as Record<string, unknown>).error) } : {}),
+        ...("message" in body ? { message: sanitizePublicErrorText((body as Record<string, unknown>).message) } : {}),
+        ...("detail" in body ? { detail: sanitizePublicErrorText((body as Record<string, unknown>).detail) } : {}),
+      }
+    : body;
+  const data = JSON.stringify(safeBody);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(data), ...CORS_HEADERS });
   res.end(data);
 }
@@ -3969,7 +3995,7 @@ export function createApp(ctx: AppContext) {
           await ensureProvidersLoaded(ctx);
           sendJson(res, 200, { settings: redactSettings(ctx.settings), session: publicSession(ctx), providers: ctx.providerStore.registry.list() });
         } catch (error) {
-          sendJson(res, 500, { error: "settings_failed", detail: String(error), request_id: requestId });
+          sendJson(res, 500, { error: "settings_failed", detail: errorMessage(error), request_id: requestId });
         }
       })();
       return;
@@ -4063,7 +4089,7 @@ export function createApp(ctx: AppContext) {
           const models = await ctx.providerStore.registry.listModels(providerId);
           sendJson(res, 200, { models, session: publicSession(ctx), count: models.length });
         } catch (error) {
-          sendJson(res, 500, { error: "models_failed", detail: String(error), request_id: requestId });
+          sendJson(res, 500, { error: "models_failed", detail: errorMessage(error), request_id: requestId });
         }
       })();
       return;
@@ -8332,7 +8358,8 @@ function clampDepth(value: string | null): number {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const raw = error instanceof Error ? error.message : String(error);
+  return String(sanitizePublicErrorText(raw));
 }
 
 export { attachWebSocket } from "./events.ts";

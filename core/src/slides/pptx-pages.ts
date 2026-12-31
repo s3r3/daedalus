@@ -1004,7 +1004,11 @@ export interface PptxTemplatePageAddress {
  */
 export function matchPageAddresses(slideXml: string, slideRelsXml: string, slidePart: string, page: PptxTemplatePage): PptxTemplatePageAddress {
   const rels = parseRels(slideRelsXml);
-  const spTreeInner = /<p:spTree>([\s\S]*?)<\/p:spTree>/.exec(slideXml)?.[1] ?? slideXml;
+  const spTreeStart = slideXml.indexOf('<p:spTree>');
+  const spTreeEnd = spTreeStart < 0 ? -1 : slideXml.indexOf('</p:spTree>', spTreeStart + '<p:spTree>'.length);
+  const spTreeInner = spTreeStart >= 0 && spTreeEnd >= 0
+    ? slideXml.slice(spTreeStart + '<p:spTree>'.length, spTreeEnd)
+    : slideXml;
   const textSlots = templatePageTextSlots(page);
   const imageSlots = templatePageImageSlots(page);
   const slots: PptxTemplateSlotAddress[] = [];

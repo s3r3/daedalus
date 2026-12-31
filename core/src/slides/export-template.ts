@@ -22,6 +22,7 @@ import { confinedExistsSync, readConfinedFile, writeConfinedFile } from '../path
 import { matchPageAddresses, type PptxTemplatePageAddress } from './pptx-pages.ts';
 import { readPptxTemplateSource, type PptxTemplate } from './pptx-template.ts';
 import { createShapeKeyer, leafShapeKey, splitTopLevelElements, walkShapeTree } from './xml-shape-utils.ts';
+import { escapeXmlAttribute } from '../text-safety.ts';
 
 export class TemplateCloneError extends Error {
   constructor(message: string) {
@@ -387,8 +388,8 @@ export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, tem
     zip.file(part, xml);
     if (part !== sourcePart || relsMutated) {
       zip.file(slideRelsPath(part), outRels ?? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${entry.layoutTarget ? `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="${entry.layoutTarget}"/>` : ''}</Relationships>`);
-      if (part !== sourcePart && !new RegExp(`PartName="/${part.replace(/\//g, '\\/')}"`).test(contentTypes)) {
-        const override = `<Override PartName="/${part}" ContentType="${SLIDE_CONTENT_TYPE}"/>`;
+      if (part !== sourcePart && !contentTypes.includes(`PartName="/${escapeXmlAttribute(part)}"`)) {
+        const override = `<Override PartName="/${escapeXmlAttribute(part)}" ContentType="${SLIDE_CONTENT_TYPE}"/>`;
         contentTypes = contentTypes.includes('</Types>') ? contentTypes.replace('</Types>', `${override}</Types>`) : contentTypes + override;
       }
     }

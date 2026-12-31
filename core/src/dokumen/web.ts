@@ -8,6 +8,8 @@
  * key env var is set, else keyless DuckDuckGo HTML.
  */
 
+import { collapseWhitespace, extractAnchorsByClass, htmlToPlainText } from '../text-safety.ts';
+
 export type WebFetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; text: () => Promise<string> }>;
 
 export type SearchHit = { title: string; url: string; snippet: string };
@@ -15,36 +17,25 @@ export type SearchHit = { title: string; url: string; snippet: string };
 const TIMEOUT_MS = 15_000;
 
 function stripHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+  // Linear scanner + single-pass entity decode: the old regex chain was
+  // polynomial on fetched HTML, missed `</script >`, and double-unescaped
+  // entities such as `&amp;lt;`.
+  return collapseWhitespace(htmlToPlainText(html));
 }
 
 export function parseDuckDuckGo(html: string): SearchHit[] {
   const hits: SearchHit[] = [];
-  const linkPattern = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-  const snippetPattern = /<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
-  const snippets: string[] = [];
-  for (let m = snippetPattern.exec(html); m; m = snippetPattern.exec(html)) snippets.push(stripHtml(m[1] ?? ''));
+  const snippets = extractAnchorsByClass(html, 'result__snippet').map((hit) => stripHtml(hit.innerHtml));
   let i = 0;
-  for (let m = linkPattern.exec(html); m; m = linkPattern.exec(html)) {
-    let href = m[1] ?? '';
+  for (const anchor of extractAnchorsByClass(html, 'result__a')) {
+    let href = anchor.href;
     try {
       const parsed = new URL(href.startsWith('//') ? `https:${href}` : href, 'https://duckduckgo.com');
       href = parsed.searchParams.get('uddg') ?? parsed.href;
     } catch {
       /* keep raw href */
     }
-    hits.push({ title: stripHtml(m[2] ?? ''), url: href, snippet: snippets[i] ?? '' });
+    hits.push({ title: stripHtml(anchor.innerHtml), url: href, snippet: snippets[i] ?? '' });
     i++;
   }
   return hits;

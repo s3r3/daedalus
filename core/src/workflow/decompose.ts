@@ -15,6 +15,7 @@ import type {
 import { routeByRules } from "./router.ts";
 import { resolveReferents } from "./continuation.ts";
 import type { ArtifactRef, RunContext, WorkflowEngine } from "./types.ts";
+import { trimChars } from "../text-safety.ts";
 
 /**
  * Dae Captain task decomposition (v2, Fase 3B).
@@ -107,14 +108,24 @@ function routeFragment(fragment: string): {
 /** Imperative verbs that start a new clause after a comma. */
 const CLAUSE_VERB_RE =
   /^(bikin|buat|buatkan|tulis|tuliskan|tambah|tambahkan|ubah|analisis|analisa|riset|ekstrak|bandingkan|hitung|hapus|ganti|perbaiki)\b/i;
-const CONJUNCTION_RE =
-  /\s+(?:dan|serta|plus|sama|lalu|terus|trus|kemudian|&|\+)\s+/i;
+const CONJUNCTIONS = new Set(["dan", "serta", "plus", "sama", "lalu", "terus", "trus", "kemudian", "&", "+"]);
 
 /** Split conjunction-joined clauses only when they route to different engines. */
 function splitConjunctions(part: string): string[] {
-  const clauses = part
-    .split(CONJUNCTION_RE)
-    .map((c) => c.replace(/^(?:dan|serta|sama|lalu|terus|trus|kemudian)\s+/i, "").trim())
+  // Word scan instead of a whitespace+alternation regex (polynomial on
+  // goal text per CodeQL); conjunctions only split as standalone words.
+  const words = part.split(/\s+/).filter(Boolean);
+  const pieces: string[][] = [[]];
+  for (const word of words) {
+    if (CONJUNCTIONS.has(word.toLowerCase()) && pieces[pieces.length - 1]!.length > 0) pieces.push([]);
+    else pieces[pieces.length - 1]!.push(word);
+  }
+  const clauses = pieces
+    .map((piece) => {
+      const clauseWords = [...piece];
+      while (clauseWords.length > 1 && CONJUNCTIONS.has(clauseWords[0]!.toLowerCase())) clauseWords.shift();
+      return clauseWords.join(" ").trim();
+    })
     .filter((c) => c.length >= 4);
   if (clauses.length < 2) return [part];
   const engines = new Set(clauses.map((c) => routeFragment(c).engine));
@@ -157,7 +168,7 @@ export function splitGoalFragments(goal: string): string[] {
     if (current) glued.push(current);
     for (const g of glued) out.push(...splitConjunctions(g));
   }
-  return out.map((f) => f.replace(/[,\s]+$/, "").trim()).filter((f) => f.length > 0);
+  return out.map((f) => trimChars(f, ", \t\n\r", "end").trim()).filter((f) => f.length > 0);
 }
 
 /** "dari hasil no.2" / "hasil 1" — explicit numbered dependency. */

@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "ws": "^8.18.0",
+    "ws": "^8.23.4",
     "@s3r3/core": "*",
     "@daedalus/core": "file:../core"
   },
@@ -23,6 +23,6 @@
     "@types/ws": "^8.5.13",
     "jszip": "^3.10.1",
     "typescript": "~6.0.2",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }

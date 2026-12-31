@@ -336,10 +336,16 @@ export function resolveResumeTarget(
 ): ResumeTarget | undefined {
   const tasks = getTaskEntries(run);
   if (tasks.length === 0) return undefined;
-  const m = message.match(
-    /\b(?:balik|kembali)\s+(?:lagi\s+)?ke\s+(.+?)(?:[.!?]|$)/i,
-  );
-  const x = m?.[1] ? tokenize(m[1]) : [];
+  const lowerMessage = message.toLowerCase();
+  let resumeText = "";
+  for (const phrase of ["balik lagi ke ", "balik ke ", "kembali ke "]) {
+    const at = lowerMessage.indexOf(phrase);
+    if (at >= 0) {
+      resumeText = message.slice(at + phrase.length).split(/[.!?]/)[0] ?? "";
+      break;
+    }
+  }
+  const x = resumeText ? tokenize(resumeText) : [];
   if (x.length === 0) {
     const finished =
       [...tasks].reverse().find((t) => t.status !== "running") ??

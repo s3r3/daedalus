@@ -209,17 +209,7 @@ export interface ParsedReminderRequest {
   repeat?: RepeatKind;
 }
 
-const TRIGGER_RE = /^(?:tolong\s+)?(?:ingetin|ingatkan)(?:\s+(?:saya|aku|gue))?\s+/i;
-const RELATIVE_RE =
-  /^(?<message>.+?)\s+dalam\s+(?<n>\d+)\s+(?<unit>menit|jam)\s*$/i;
-// Waktu = "jam H[.MM|:MM] [pagi|siang|sore|malam]" ATAU hanya "pagi|siang|sore|malam" (contoh desain A8: "tiap Senin pagi").
-const TIME = String.raw`(?:jam\s+(?<h>\d{1,2})(?:[.:](?<m>[0-5]\d))?(?:\s*(?<q>pagi|siang|sore|malam))?|(?<only>pagi|siang|sore|malam))`;
-const TOMORROW_RE = new RegExp(String.raw`^(?<message>.+?)\s+besok\s+${TIME}\s*$`, "i");
-const WEEKLY_RE = new RegExp(
-  String.raw`^(?<message>.+?)\s+(?:tiap|setiap)\s+(?:hari\s+)?(?<day>senin|selasa|rabu|kamis|jumat|sabtu|minggu)\s+${TIME}\s*$`,
-  "i",
-);
-const DAILY_RE = new RegExp(String.raw`^(?<message>.+?)\s+(?:tiap|setiap)\s+(?:hari\s+)?${TIME}\s*$`, "i");
+const TRIGGER_RE = /^(?:tolong[ \t]{1,8})?(?:ingetin|ingatkan)(?:[ \t]{1,8}(?:saya|aku|gue))?[ \t]{1,8}/i;
 
 /** Jam default untuk penanda waktu tanpa angka ("besok pagi", "tiap Senin sore"). */
 const PART_OF_DAY_HOUR: Record<string, number> = { pagi: 8, siang: 12, sore: 15, malam: 19 };
@@ -233,11 +223,6 @@ const WEEKDAY: Record<string, number> = {
   jumat: 5,
   sabtu: 6,
 };
-
-function group(m: RegExpMatchArray, name: string): string | undefined {
-  const v = m.groups?.[name];
-  return typeof v === "string" && v.length > 0 ? v : undefined;
-}
 
 /**
  * Convert "jam H [qualifier]" to 24h. Bare "jam 9" = 09:00.
@@ -267,14 +252,33 @@ function atLocal(base: Date, addDays: number, hour: number, minute = 0): number 
   return d.getTime();
 }
 
-/** Baca grup waktu dari match → {hour, minute}, atau null bila di luar rentang. */
-function readTime(m: RegExpMatchArray): { hour: number; minute: number } | null {
-  const only = group(m, "only")?.toLowerCase();
-  if (only) return { hour: PART_OF_DAY_HOUR[only] ?? 8, minute: 0 };
-  const hour = hour24(Number(group(m, "h")), group(m, "q"));
-  if (hour === null) return null;
-  const minuteRaw = group(m, "m");
-  return { hour, minute: minuteRaw === undefined ? 0 : Number(minuteRaw) };
+type TimeSuffix = { hour: number; minute: number; consumed: number };
+
+/**
+ * Parse a trailing time phrase from word tokens: "jam H[.MM|:MM] [qualifier]"
+ * or a bare qualifier ("pagi"). Token scan, not a lazy-quantifier regex —
+ * the old `(.+?)\s+...` shapes were polynomial on user text (CodeQL).
+ */
+function readTimeSuffix(words: string[]): TimeSuffix | null {
+  const lower = words.map((w) => w.toLowerCase());
+  const last = lower[lower.length - 1];
+  if (last && last in PART_OF_DAY_HOUR) {
+    // "... jam 9 pagi" or bare "... pagi".
+    if (lower.length >= 3 && lower[lower.length - 3] === "jam") {
+      const hm = /^(\d{1,2})(?:[.:]([0-5]\d))?$/.exec(words[words.length - 2]!);
+      if (!hm) return null;
+      const hour = hour24(Number(hm[1]), last);
+      return hour === null ? null : { hour, minute: hm[2] ? Number(hm[2]) : 0, consumed: 3 };
+    }
+    return { hour: PART_OF_DAY_HOUR[last]!, minute: 0, consumed: 1 };
+  }
+  if (lower.length >= 2 && lower[lower.length - 2] === "jam") {
+    const hm = /^(\d{1,2})(?:[.:]([0-5]\d))?$/.exec(words[words.length - 1]!);
+    if (!hm) return null;
+    const hour = hour24(Number(hm[1]), undefined);
+    return hour === null ? null : { hour, minute: hm[2] ? Number(hm[2]) : 0, consumed: 2 };
+  }
+  return null;
 }
 
 export function parseReminderRequest(
@@ -287,50 +291,52 @@ export function parseReminderRequest(
   const body = normalized.slice(trigger[0].length).trim();
   if (!body) return null;
   const base = new Date(now);
+  const words = body.split(" ");
+  const lower = words.map((w) => w.toLowerCase());
 
   // "ingatkan saya X dalam 30 menit" / "... dalam 2 jam"
-  const rel = RELATIVE_RE.exec(body);
-  if (rel) {
-    const message = group(rel, "message")?.trim();
-    const n = Number(group(rel, "n"));
-    const unit = group(rel, "unit")?.toLowerCase();
+  if (words.length >= 4 && lower[words.length - 3] === "dalam" && /^\d{1,9}$/.test(words[words.length - 2]!)
+    && (lower[words.length - 1] === "menit" || lower[words.length - 1] === "jam")) {
+    const message = words.slice(0, -3).join(" ").trim();
+    const n = Number(words[words.length - 2]);
     if (!message || !Number.isFinite(n)) return null;
-    const step = unit === "jam" ? 3_600_000 : 60_000;
+    const step = lower[words.length - 1] === "jam" ? 3_600_000 : 60_000;
     return { message, deliverAt: now + n * step };
   }
 
+  const time = readTimeSuffix(words);
+  if (!time) return null;
+  const beforeTime = words.slice(0, words.length - time.consumed);
+  const beforeLower = lower.slice(0, words.length - time.consumed);
+
   // "ingatkan saya X besok jam 9 [pagi]"
-  const tom = TOMORROW_RE.exec(body);
-  if (tom) {
-    const message = group(tom, "message")?.trim();
-    const t = readTime(tom);
-    if (!message || t === null) return null;
-    return { message, deliverAt: atLocal(base, 1, t.hour, t.minute) };
+  if (beforeLower[beforeLower.length - 1] === "besok") {
+    const message = beforeTime.slice(0, -1).join(" ").trim();
+    if (!message) return null;
+    return { message, deliverAt: atLocal(base, 1, time.hour, time.minute) };
   }
 
-  // "ingatkan saya X tiap senin jam 8 [pagi]" — weekly, next occurrence
-  const week = WEEKLY_RE.exec(body);
-  if (week) {
-    const message = group(week, "message")?.trim();
-    const dayName = group(week, "day")?.toLowerCase();
-    const t = readTime(week);
-    const target = dayName !== undefined ? WEEKDAY[dayName] : undefined;
-    if (!message || t === null || target === undefined) return null;
-    const delta = (target - base.getDay() + 7) % 7;
-    const candidate = atLocal(base, delta, t.hour, t.minute);
-    const deliverAt = candidate > now ? candidate : atLocal(base, delta + 7, t.hour, t.minute);
-    return { message, deliverAt, repeat: "weekly" };
-  }
-
-  // "ingatkan saya X setiap jam 8 pagi" — daily, next occurrence
-  const daily = DAILY_RE.exec(body);
-  if (daily) {
-    const message = group(daily, "message")?.trim();
-    const t = readTime(daily);
-    if (!message || t === null) return null;
-    const candidate = atLocal(base, 0, t.hour, t.minute);
-    const deliverAt = candidate > now ? candidate : atLocal(base, 1, t.hour, t.minute);
-    return { message, deliverAt, repeat: "daily" };
+  // "ingatkan saya X tiap [hari] senin jam 8" — weekly; "tiap [hari] jam 8 pagi" — daily.
+  const repeatAt = beforeLower.findIndex((w, i) => (w === "tiap" || w === "setiap") && i > 0);
+  if (repeatAt > 0) {
+    const message = beforeTime.slice(0, repeatAt).join(" ").trim();
+    let rest = beforeLower.slice(repeatAt + 1);
+    if (rest[0] === "hari") rest = rest.slice(1);
+    if (!message) return null;
+    if (rest.length === 0) {
+      const candidate = atLocal(base, 0, time.hour, time.minute);
+      return { message, deliverAt: candidate > now ? candidate : atLocal(base, 1, time.hour, time.minute), repeat: "daily" };
+    }
+    if (rest.length === 1 && rest[0]! in WEEKDAY) {
+      const target = WEEKDAY[rest[0]!]!;
+      const delta = (target - base.getDay() + 7) % 7;
+      const candidate = atLocal(base, delta, time.hour, time.minute);
+      return {
+        message,
+        deliverAt: candidate > now ? candidate : atLocal(base, delta + 7, time.hour, time.minute),
+        repeat: "weekly",
+      };
+    }
   }
 
   return null;

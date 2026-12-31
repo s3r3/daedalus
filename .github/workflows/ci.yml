@@ -39,7 +39,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          # Single source of truth: sheet-sidecar/go.mod (excelize
+          # v2.11.1 needs Go 1.26). A pinned go-version here drifted
+          # to 1.23 and was only masked by toolchain auto-download.
+          go-version-file: sheet-sidecar/go.mod
 
       - name: Build sheet sidecar
         run: bash sheet-sidecar/build.sh
