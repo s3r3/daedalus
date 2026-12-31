@@ -606,8 +606,9 @@ export class SeatbeltBackend implements SandboxBackend {
  */
 export function windowsPathToWslPath(path: string): string {
   if (path.startsWith('/')) {
-    const normalized = posix.normalize(path);
-    return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized;
+    let normalized = posix.normalize(path);
+    while (normalized.length > 1 && normalized.endsWith('/')) normalized = normalized.slice(0, -1);
+    return normalized;
   }
   let rest = path;
   if (/^\\\\\?\\/.test(rest)) rest = rest.slice(4); // \\?\ extended-length prefix
@@ -663,7 +664,8 @@ export function parseWslDistros(output: string | Buffer): string[] {
 export function wslInteropDisabled(wslConf: string): boolean {
   let section = '';
   for (const rawLine of wslConf.split(/\r?\n/)) {
-    const line = rawLine.replace(/[#;].*$/, '').trim();
+    const commentAt = Math.min(...['#', ';'].map((c) => { const i = rawLine.indexOf(c); return i < 0 ? rawLine.length : i; }));
+    const line = rawLine.slice(0, commentAt).trim();
     const sectionMatch = /^\[([^\]]+)\]$/.exec(line);
     if (sectionMatch) {
       section = sectionMatch[1]!.trim().toLowerCase();

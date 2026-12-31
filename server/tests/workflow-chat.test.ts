@@ -22,9 +22,9 @@ afterEach(async () => {
   server = undefined
   if (providerServer) await new Promise<void>((resolve) => providerServer?.close(() => resolve()))
   providerServer = undefined
-  if (tmp) rmSync(tmp, { recursive: true, force: true })
+  if (tmp) rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   tmp = undefined
-  if (workspace) rmSync(workspace, { recursive: true, force: true })
+  if (workspace) rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   workspace = undefined
 })
 
