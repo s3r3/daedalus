@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-template-escape-contexts",
+  "task_id": "hard-template-escape-contexts",
+  "title": "Template escaping contexts",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 3,
+  "iterations": 3,
+  "tool_calls": 3,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "write_file": 2
+  },
+  "wall_clock_ms": 281,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 19,
+  "files_changed": 2,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-escape.js",
+      "cmd": "node --check src/escape.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-render.js",
+      "cmd": "node --check src/render.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/escape.js\n+++ b/src/escape.js\n@@ +4 -2 @@\n+const ENTITY = /&(?!(amp|lt|gt|quot);)/g;\n+\n export function escapeHtml(text) {\n-  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n+  return String(text).replace(ENTITY, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n }\n \n export function escapeAttr(text) {\n-  return escapeHtml(text);\n+  return escapeHtml(text).replace(/\"/g, '&quot;');\n }\n--- a/src/render.js\n+++ b/src/render.js\n@@ +2 -2 @@\n import { escapeHtml, escapeAttr } from './escape.js';\n \n export function renderText(text) {\n-  return `<p>${text}</p>`;\n+  return `<p>${escapeHtml(text)}</p>`;\n }\n \n export function renderLink(href, label) {\n-  return `<a href=\"${escapeAttr(escapeHtml(href))}\">${escapeHtml(label)}</a>`;\n+  return `<a href=\"${escapeAttr(href)}\">${escapeHtml(label)}</a>`;\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-template-escape-contexts",
+  "event_log": "runs/hard-template-escape-contexts.events.jsonl",
+  "started_at": "2026-12-31T20:42:47.711Z",
+  "finished_at": "2026-12-31T20:42:47.993Z",
+  "failure_taxonomy": "none"
+}

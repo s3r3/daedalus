@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "daedalus-evaluation-dataset",
+  "mode": "deterministic",
+  "label": "Deterministic harness validation (scripted provider; not a live model evaluation)",
+  "generated_at": "2026-12-31T20:42:49.205Z",
+  "node": "v24.22.1",
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 20,
+    "maxErrors": 3
+  },
+  "selected_tasks": [
+    "term-log-error-report",
+    "term-csv-sales-summary",
+    "term-rename-photos",
+    "term-dedupe-emails",
+    "term-large-files-report",
+    "term-merge-config-json",
+    "term-extract-todos",
+    "term-git-stage-src-only",
+    "term-git-restore-config",
+    "term-git-log-report",
+    "term-git-find-introducing-commit",
+    "term-fix-runnable-script",
+    "term-repair-symlink",
+    "term-sha256-manifest",
+    "term-env-to-json",
+    "term-markdown-toc",
+    "term-cleanup-tmp-files",
+    "term-python-report-script"
+  ],
+  "suites": [
+    "terminal"
+  ],
+  "caveat": "These runs validate the evaluation harness and Daedalus loop with a scripted provider. They must not be reported as live LLM performance."
+}

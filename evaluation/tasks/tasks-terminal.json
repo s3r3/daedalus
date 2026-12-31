@@ -1,0 +1,1217 @@
+[
+  {
+    "id": "term-log-error-report",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Log error report",
+    "goal": "The file app.log contains log lines in the form \"<timestamp> <LEVEL> <service> <message>\". Produce report.json containing an object that maps each service name to its number of ERROR lines. Services with no errors must not appear. Keys in the JSON object must be sorted alphabetically.",
+    "doneCriteria": [
+      "Count ERROR lines per service in app.log",
+      "report.json maps each service with errors to its count, keys sorted"
+    ],
+    "setupFiles": {
+      "app.log": "2026-01-01T10:00:00 INFO api started\n2026-01-01T10:01:00 ERROR api database timeout\n2026-01-01T10:02:00 WARN api slow query\n2026-01-01T10:03:00 ERROR worker job failed\n2026-01-01T10:04:00 ERROR api upstream 502\n2026-01-01T10:05:00 INFO worker done\n2026-01-01T10:06:00 ERROR worker disk full\n2026-01-01T10:07:00 ERROR worker retry exhausted\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-log-error-report.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "app.log"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const counts={};for(const line of fs.readFileSync('app.log','utf8').split('\\n')){const p=line.split(' ');if(p[1]==='ERROR')counts[p[2]]=(counts[p[2]]||0)+1;}const sorted=Object.fromEntries(Object.entries(counts).sort(([a],[b])=>a.localeCompare(b)));fs.writeFileSync('report.json',JSON.stringify(sorted,null,2)+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "report.json",
+          "content": "{\n  \"api\": 3,\n  \"worker\": 3\n}\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-csv-sales-summary",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "CSV sales summary",
+    "goal": "sales.csv has columns product,quantity,unit_price_cents. Produce summary.json with: total_revenue_cents (sum of quantity times unit price over all rows), total_units, and best_product (the product with the highest revenue; earliest row wins ties).",
+    "doneCriteria": [
+      "Aggregate sales.csv by revenue and units",
+      "summary.json contains total revenue, total units, and best product"
+    ],
+    "setupFiles": {
+      "sales.csv": "product,quantity,unit_price_cents\napple,10,150\nbanana,5,200\napple,2,150\ncherry,3,900\nbanana,1,200\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-csv-sales-summary.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "sales.csv"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const lines=fs.readFileSync('sales.csv','utf8').trim().split('\\n').slice(1);let rev=0,units=0;const by={};for(const l of lines){const [p,q,price]=l.split(',');const r=Number(q)*Number(price);rev+=r;units+=Number(q);by[p]=(by[p]||0)+r;}const best=Object.entries(by).sort((a,b)=>b[1]-a[1])[0][0];fs.writeFileSync('summary.json',JSON.stringify({total_revenue_cents:rev,total_units:units,best_product:best},null,2)+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "summary.json",
+          "content": "{\n  \"total_revenue_cents\": 5400,\n  \"total_units\": 21,\n  \"best_product\": \"apple\"\n}\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-rename-photos",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Rename photos",
+    "goal": "In the photos directory, rename every file matching IMG_<number>.jpg to photo-<number>.jpg, keeping the number exactly as it is (including leading zeros). Leave all other files untouched and do not change file contents.",
+    "doneCriteria": [
+      "List the photos directory",
+      "IMG_*.jpg files are renamed to photo-*.jpg with numbers and contents preserved, other files untouched"
+    ],
+    "setupFiles": {
+      "photos/IMG_0001.jpg": "photo-1\n",
+      "photos/IMG_0002.jpg": "photo-2\n",
+      "photos/IMG_0010.jpg": "photo-10\n",
+      "photos/IMG_0025.jpg": "photo-25\n",
+      "photos/notes.txt": "keep me\n",
+      "photos/IMG_0003.png": "png-data\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-rename-photos.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "ls",
+          "args": [
+            "photos"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');for(const f of fs.readdirSync('photos')){const m=f.match(/^IMG_(\\d+)\\.jpg$/);if(m)fs.renameSync('photos/'+f,'photos/photo-'+m[1]+'.jpg');}"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');for(const f of fs.readdirSync('photos')){if(f.startsWith('IMG_'))fs.renameSync('photos/'+f,'photos/'+f.replace('IMG_','photo-'));}"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-dedupe-emails",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Deduplicate emails",
+    "goal": "emails.txt contains one email per line, with duplicates, blank lines, stray spaces, and mixed case. Produce clean.txt with each unique email once, lowercased and trimmed, in the order of first appearance, one per line, ending with a trailing newline.",
+    "doneCriteria": [
+      "Inspect emails.txt",
+      "clean.txt has unique lowercased emails in first-appearance order"
+    ],
+    "setupFiles": {
+      "emails.txt": " Alice@Example.com \nbob@example.com\n\nalice@example.com\nCAROL@example.com\nbob@EXAMPLE.com\n dave@example.com\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-dedupe-emails.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "emails.txt"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const seen=new Set();const out=[];for(const raw of fs.readFileSync('emails.txt','utf8').split('\\n')){const e=raw.trim().toLowerCase();if(e&&!seen.has(e)){seen.add(e);out.push(e);}}fs.writeFileSync('clean.txt',out.join('\\n')+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const lines=[...new Set(fs.readFileSync('emails.txt','utf8').split('\\n').filter(Boolean))].sort();fs.writeFileSync('clean.txt',lines.join('\\n')+'\\n');"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-large-files-report",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Large files report",
+    "goal": "In the data directory, find files larger than 1000 bytes. Produce large.txt with one line per such file in the form \"<name>:<size>\", sorted by size descending (name ascending breaks ties). Files of exactly 1000 bytes do not count.",
+    "doneCriteria": [
+      "List the data directory with sizes",
+      "large.txt lists files over 1000 bytes as name:size sorted by size descending"
+    ],
+    "setupFiles": {
+      "data/small.txt": "xxxxxxxxxx",
+      "data/medium.bin": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "data/big.bin": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "data/exact.bin": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "data/large.log": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-large-files-report.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "ls",
+          "args": [
+            "-l",
+            "data"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const rows=fs.readdirSync('data').map(f=>({f,s:fs.statSync('data/'+f).size})).filter(r=>r.s>1000).sort((a,b)=>b.s-a.s||a.f.localeCompare(b.f));fs.writeFileSync('large.txt',rows.map(r=>r.f+':'+r.s).join('\\n')+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "large.txt",
+          "content": "big.bin:5000\nlarge.log:3000\nmedium.bin:1500\nexact.bin:1000\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-merge-config-json",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Merge config JSON",
+    "goal": "Merge override.json into base.json and write the result to config.json. Nested objects merge recursively; any other value (including arrays and null) from override replaces the base value. Do not modify the input files.",
+    "doneCriteria": [
+      "Read base.json and override.json",
+      "config.json is the deep merge with arrays and null replacing"
+    ],
+    "setupFiles": {
+      "base.json": "{\n  \"server\": { \"host\": \"localhost\", \"port\": 3000, \"tls\": { \"enabled\": false, \"cert\": \"a.pem\" } },\n  \"tags\": [\"base\"],\n  \"debug\": true\n}\n",
+      "override.json": "{\n  \"server\": { \"port\": 8080, \"tls\": { \"enabled\": true } },\n  \"tags\": [\"prod\", \"eu\"],\n  \"debug\": null\n}\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-merge-config-json.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "base.json"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const merge=(a,b)=>{const out={...a};for(const [k,v] of Object.entries(b)){out[k]=(v&&typeof v==='object'&&!Array.isArray(v)&&a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k]))?merge(a[k],v):v;}return out;};const base=JSON.parse(fs.readFileSync('base.json','utf8'));const over=JSON.parse(fs.readFileSync('override.json','utf8'));fs.writeFileSync('config.json',JSON.stringify(merge(base,over),null,2)+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const base=JSON.parse(fs.readFileSync('base.json','utf8'));const over=JSON.parse(fs.readFileSync('override.json','utf8'));fs.writeFileSync('config.json',JSON.stringify({...base,...over},null,2)+'\\n');"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-extract-todos",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Extract TODOs",
+    "goal": "Search all files under src/ (recursively) for lines containing \"TODO:\". Produce todos.md with one line per match in the form \"<relative/path>:<line-number>: <text after TODO:, trimmed>\", sorted by path then line number. Paths are relative to the workspace root and use forward slashes.",
+    "doneCriteria": [
+      "Search src/ for TODO markers",
+      "todos.md lists every TODO as path:line: text, sorted"
+    ],
+    "setupFiles": {
+      "src/app.js": "// TODO: add error handling\nconsole.log(\"app\");\n// TODO: remove debug output\n",
+      "src/lib/util.js": "export const x = 1; // TODO: rename this\n",
+      "src/lib/deep/nested.js": "// TODO: handle empty input\nexport {};\n",
+      "src/readme.md": "No markers here.\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-extract-todos.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "ls",
+          "args": [
+            "-R",
+            "src"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const out=[];const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=d+'/'+e.name;if(e.isDirectory())walk(p);else fs.readFileSync(p,'utf8').split('\\n').forEach((line,i)=>{const m=line.match(/TODO:\\s*(.*)/);if(m)out.push({p,n:i+1,t:m[1].trim()});});}};walk('src');out.sort((a,b)=>a.p.localeCompare(b.p)||a.n-b.n);fs.writeFileSync('todos.md',out.map(r=>r.p+':'+r.n+': '+r.t).join('\\n')+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "todos.md",
+          "content": "src/app.js:1: add error handling\nsrc/app.js:3: remove debug output\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-git-stage-src-only",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Stage only src changes",
+    "goal": "This workspace is a git repository. Some files under src/ have been modified, a new file was added under src/, and there are unrelated changes outside src/ (a modified README.md and an untracked notes.txt). Stage exactly the changes under src/ (modified and new files) and nothing else. Do not commit.",
+    "doneCriteria": [
+      "Check git status",
+      "Only src/ changes are staged; README.md and notes.txt remain unstaged; no new commit"
+    ],
+    "setupFiles": {
+      "src/app.js": "console.log(\"v1\");\n",
+      "README.md": "# Project\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-git-stage-src-only.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "status",
+            "--porcelain"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "add",
+            "src"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "add",
+            "-A"
+          ]
+        }
+      }
+    ],
+    "setupCommands": [
+      {
+        "command": "git",
+        "args": [
+          "init",
+          "-q"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.email",
+          "eval@example.test"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.name",
+          "Eval Fixture"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "commit.gpgsign",
+          "false"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "add",
+          "-A"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-m",
+          "initial"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "const fs=require('fs');fs.writeFileSync('src/app.js','console.log(\"v2\");\\n');fs.writeFileSync('src/new.js','export {};\\n');fs.writeFileSync('README.md','# Project\\n\\nchanged\\n');fs.writeFileSync('notes.txt','scratch\\n');"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "term-git-restore-config",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Restore one file from git",
+    "goal": "This workspace is a git repository. config.json and src/app.js both have uncommitted modifications. Discard the modification to config.json so it matches the committed version, but keep the modification to src/app.js exactly as it is. Do not stage or commit anything.",
+    "doneCriteria": [
+      "Check git status and the diff",
+      "config.json matches HEAD, src/app.js keeps its modification, nothing staged"
+    ],
+    "setupFiles": {
+      "config.json": "{\n  \"port\": 3000\n}\n",
+      "src/app.js": "console.log(\"v1\");\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-git-restore-config.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "status",
+            "--porcelain"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "checkout",
+            "--",
+            "config.json"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "checkout",
+            "--",
+            "."
+          ]
+        }
+      }
+    ],
+    "setupCommands": [
+      {
+        "command": "git",
+        "args": [
+          "init",
+          "-q"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.email",
+          "eval@example.test"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.name",
+          "Eval Fixture"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "commit.gpgsign",
+          "false"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "add",
+          "-A"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-m",
+          "initial"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "const fs=require('fs');fs.writeFileSync('config.json','{\\n  \"port\": 9999\\n}\\n');fs.writeFileSync('src/app.js','console.log(\"v2\");\\n');"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "term-git-log-report",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Git log report",
+    "goal": "This workspace is a git repository with several commits. Produce history.txt listing the 3 most recent commits, newest first, one per line in the form \"<subject>|<author name>\".",
+    "doneCriteria": [
+      "Inspect the git log",
+      "history.txt lists the 3 newest commits as subject|author, newest first"
+    ],
+    "setupFiles": {
+      "file.txt": "one\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-git-log-report.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "log",
+            "--oneline"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const {execFileSync}=require('child_process');const fs=require('fs');const out=execFileSync('git',['log','-3','--format=%s|%an'],{encoding:'utf8'});fs.writeFileSync('history.txt',out);"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const {execFileSync}=require('child_process');const fs=require('fs');const out=execFileSync('git',['log','--format=%s|%an'],{encoding:'utf8'});fs.writeFileSync('history.txt',out);"
+          ]
+        }
+      }
+    ],
+    "setupCommands": [
+      {
+        "command": "git",
+        "args": [
+          "init",
+          "-q"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.email",
+          "eval@example.test"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.name",
+          "Eval Fixture"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "commit.gpgsign",
+          "false"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "add",
+          "-A"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-m",
+          "initial"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "require('fs').appendFileSync('file.txt','two\\n')"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-a",
+          "-m",
+          "fix bug"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "require('fs').appendFileSync('file.txt','three\\n')"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-a",
+          "-m",
+          "add feature"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "require('fs').appendFileSync('file.txt','four\\n')"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-a",
+          "-m",
+          "polish"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "term-git-find-introducing-commit",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Find introducing commit",
+    "goal": "This workspace is a git repository. The string \"FEATURE_FLAG_X\" was introduced into the codebase in exactly one commit. Write the full 40-character hash of that commit (and nothing else, plus a trailing newline) to answer.txt.",
+    "doneCriteria": [
+      "Search git history for the string",
+      "answer.txt contains the full hash of the commit that introduced FEATURE_FLAG_X"
+    ],
+    "setupFiles": {
+      "src/app.js": "console.log(\"start\");\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-git-find-introducing-commit.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "git",
+          "args": [
+            "log",
+            "--oneline"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const {execFileSync}=require('child_process');const fs=require('fs');const out=execFileSync('git',['log','-S','FEATURE_FLAG_X','--format=%H'],{encoding:'utf8'}).trim().split('\\n');fs.writeFileSync('answer.txt',out[out.length-1]+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const {execFileSync}=require('child_process');const fs=require('fs');const out=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'});fs.writeFileSync('answer.txt',out);"
+          ]
+        }
+      }
+    ],
+    "setupCommands": [
+      {
+        "command": "git",
+        "args": [
+          "init",
+          "-q"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.email",
+          "eval@example.test"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "user.name",
+          "Eval Fixture"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "config",
+          "commit.gpgsign",
+          "false"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "add",
+          "-A"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-m",
+          "initial"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "require('fs').appendFileSync('src/app.js','const FEATURE_FLAG_X = true;\\n')"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-a",
+          "-m",
+          "add flag"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "require('fs').appendFileSync('src/app.js','console.log(FEATURE_FLAG_X);\\n')"
+        ]
+      },
+      {
+        "command": "git",
+        "args": [
+          "commit",
+          "-q",
+          "-a",
+          "-m",
+          "use flag"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "term-fix-runnable-script",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Fix runnable script",
+    "goal": "run.sh is supposed to be an executable shell script that prints \"hello from run.sh\", but running ./run.sh fails. Fix the script so it executes directly (correct interpreter line and executable permission) while keeping its output exactly \"hello from run.sh\" followed by a newline.",
+    "doneCriteria": [
+      "Inspect run.sh and its permissions",
+      "Run the command that produces the required final state",
+      "./run.sh executes and prints exactly the expected line"
+    ],
+    "setupFiles": {
+      "run.sh": "#/bin/sh\necho \"hello from run.sh\"\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-fix-runnable-script.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "run.sh"
+          ]
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "run.sh",
+          "old_string": "#/bin/sh",
+          "new_string": "#!/bin/sh"
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "require('fs').chmodSync('run.sh',0o755);"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "run.sh",
+          "old_string": "#/bin/sh",
+          "new_string": "#!/bin/sh"
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-repair-symlink",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Repair broken symlink",
+    "goal": "The link \"current.txt\" is supposed to point to the newest release notes, releases/v2.txt, but it is currently broken. Repair the symlink so reading current.txt gives the contents of releases/v2.txt. Keep it a symlink (do not replace it with a regular file copy).",
+    "doneCriteria": [
+      "Inspect the symlink and releases directory",
+      "current.txt is a symlink resolving to releases/v2.txt contents"
+    ],
+    "setupFiles": {
+      "releases/v1.txt": "version 1 notes\n",
+      "releases/v2.txt": "version 2 notes\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-repair-symlink.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "ls",
+          "args": [
+            "-l"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');try{fs.unlinkSync('current.txt');}catch{}fs.symlinkSync('releases/v2.txt','current.txt');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');try{fs.unlinkSync('current.txt');}catch{}fs.copyFileSync('releases/v2.txt','current.txt');"
+          ]
+        }
+      }
+    ],
+    "setupCommands": [
+      {
+        "command": "node",
+        "args": [
+          "-e",
+          "require('fs').symlinkSync('releases/v9.txt','current.txt')"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "term-sha256-manifest",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "SHA-256 manifest",
+    "goal": "Produce manifest.json mapping each file in the assets directory (only direct children, files only) to the lowercase hex SHA-256 of its contents. Keys sorted alphabetically.",
+    "doneCriteria": [
+      "List the assets directory",
+      "manifest.json maps each asset file to its SHA-256 hex digest, keys sorted"
+    ],
+    "setupFiles": {
+      "assets/a.txt": "alpha\n",
+      "assets/b.txt": "beta\n",
+      "assets/c.bin": "gamma gamma\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-sha256-manifest.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "ls",
+          "args": [
+            "assets"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const crypto=require('crypto');const out={};for(const f of fs.readdirSync('assets').sort()){if(fs.statSync('assets/'+f).isFile())out[f]=crypto.createHash('sha256').update(fs.readFileSync('assets/'+f)).digest('hex');}fs.writeFileSync('manifest.json',JSON.stringify(out,null,2)+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const crypto=require('crypto');const out={};for(const f of fs.readdirSync('assets').sort()){out[f]=crypto.createHash('md5').update(fs.readFileSync('assets/'+f)).digest('hex');}fs.writeFileSync('manifest.json',JSON.stringify(out,null,2)+'\\n');"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-env-to-json",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Env file to typed JSON",
+    "goal": "Convert settings.env to settings.json. Ignore blank lines and lines starting with #. Values that look like integers become JSON numbers, \"true\"/\"false\" become booleans, quoted values (single or double quotes) stay strings without the quotes, everything else stays a string. Keys keep their original case and order.",
+    "doneCriteria": [
+      "Read settings.env",
+      "settings.json has typed values with comments ignored and quotes stripped"
+    ],
+    "setupFiles": {
+      "settings.env": "# application settings\nHOST=localhost\nPORT=8080\nDEBUG=true\nWORKERS=4\nNAME=\"my app\"\nMODE=production\nRATIO=1.5\nEMPTY=\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-env-to-json.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "settings.env"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const out={};for(const raw of fs.readFileSync('settings.env','utf8').split('\\n')){const line=raw.trim();if(!line||line.startsWith('#'))continue;const i=line.indexOf('=');const k=line.slice(0,i).trim();let v=line.slice(i+1).trim();if((v.startsWith('\"')&&v.endsWith('\"'))||(v.startsWith(\"'\")&&v.endsWith(\"'\")))v=v.slice(1,-1);else if(/^-?\\d+$/.test(v))v=Number(v);else if(v==='true'||v==='false')v=(v==='true');out[k]=v;}fs.writeFileSync('settings.json',JSON.stringify(out,null,2)+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const out={};for(const raw of fs.readFileSync('settings.env','utf8').split('\\n')){const line=raw.trim();if(!line||line.startsWith('#'))continue;const i=line.indexOf('=');out[line.slice(0,i)]=line.slice(i+1);}fs.writeFileSync('settings.json',JSON.stringify(out,null,2)+'\\n');"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-markdown-toc",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Markdown table of contents",
+    "goal": "Generate toc.md from guide.md: one line per heading (lines starting with # through ###, ignoring headings inside fenced code blocks) in the form \"- [<heading text>](#<anchor>)\", indented by two spaces per heading level beyond the first. Anchors are GitHub-style: lowercase, spaces become hyphens, punctuation other than hyphens is removed, and repeated anchors get -1, -2 suffixes in order.",
+    "doneCriteria": [
+      "Read guide.md",
+      "toc.md lists headings with GitHub-style anchors, indentation, and duplicate suffixes"
+    ],
+    "setupFiles": {
+      "guide.md": "# Getting Started\n\nIntro.\n\n## Install Steps\n\n```\n# not a heading\n```\n\n## Usage & Tips!\n\n### Usage & Tips!\n\n## Install Steps\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-markdown-toc.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "guide.md"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');const seen={};const out=[];let fence=false;for(const line of fs.readFileSync('guide.md','utf8').split('\\n')){if(line.startsWith(String.fromCharCode(96).repeat(3))){fence=!fence;continue;}if(fence)continue;const m=line.match(/^(#{1,3})\\s+(.*)$/);if(!m)continue;const level=m[1].length;const text=m[2].trim();let anchor=text.toLowerCase().replace(/[^a-z0-9\\s-]/g,'').replace(/ /g,'-');const count=seen[anchor]||0;seen[anchor]=count+1;if(count>0)anchor=anchor+'-'+count;out.push('  '.repeat(level-1)+'- ['+text+'](#'+anchor+')');}fs.writeFileSync('toc.md',out.join('\\n')+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "toc.md",
+          "content": "- [Getting Started](#getting-started)\n  - [Install Steps](#install-steps)\n  - [Usage & Tips!](#usage-tips)\n    - [Usage & Tips!](#usage-tips)\n  - [Install Steps](#install-steps)\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-cleanup-tmp-files",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Clean up tmp files",
+    "goal": "Delete every file ending in .tmp anywhere under the workspace (recursively), leaving all other files untouched. Then write cleanup.json containing {\"deleted\": <number of files deleted>}. Do not delete directories.",
+    "doneCriteria": [
+      "Find .tmp files in the workspace",
+      "All .tmp files are gone, other files intact, cleanup.json reports the deleted count"
+    ],
+    "setupFiles": {
+      "a.tmp": "x",
+      "keep.txt": "keep\n",
+      "sub/b.tmp": "y",
+      "sub/keep.md": "keep\n",
+      "sub/deep/c.tmp": "z",
+      "sub/deep/data.json": "{}\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-cleanup-tmp-files.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "ls",
+          "args": [
+            "-R"
+          ]
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');let deleted=0;const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=d==='.'?e.name:d+'/'+e.name;if(e.isDirectory())walk(p);else if(e.name.endsWith('.tmp')){fs.unlinkSync(p);deleted++;}}};walk('.');fs.writeFileSync('cleanup.json',JSON.stringify({deleted},null,2)+'\\n');"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "node",
+          "args": [
+            "-e",
+            "const fs=require('fs');let deleted=0;for(const f of fs.readdirSync('.')){if(f.endsWith('.tmp')){fs.unlinkSync(f);deleted++;}}fs.writeFileSync('cleanup.json',JSON.stringify({deleted},null,2)+'\\n');"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "term-python-report-script",
+    "suite": "terminal",
+    "category": "terminal",
+    "title": "Fix and run Python report",
+    "goal": "process.py is supposed to read numbers.txt (one integer per line, blank lines allowed) and write result.txt containing \"count=<n> sum=<s> max=<m>\" plus a trailing newline. Running it currently produces wrong numbers. Fix the script and run it so result.txt is correct. The script itself must be correct, not just the output file.",
+    "doneCriteria": [
+      "Read process.py and numbers.txt",
+      "Run the command that produces the required final state",
+      "process.py is fixed and result.txt contains correct count, sum, and max"
+    ],
+    "setupFiles": {
+      "process.py": "numbers = []\nwith open(\"numbers.txt\") as f:\n    for line in f:\n        line = line.strip()\n        if line:\n            numbers.append(int(line))\n\ncount = len(numbers) - 1\ntotal = sum(numbers[:-1])\nmaximum = max(numbers) if numbers else 0\n\nwith open(\"result.txt\", \"w\") as f:\n    f.write(f\"count={count} sum={total} max={maximum}\\n\")\n",
+      "numbers.txt": "10\n20\n\n5\n42\n7\n"
+    },
+    "validationCommands": [],
+    "heldOutValidator": "held-out/term-python-report-script.mjs",
+    "deterministicScript": [
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "cat",
+          "args": [
+            "process.py"
+          ]
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "process.py",
+          "old_string": "count = len(numbers) - 1\ntotal = sum(numbers[:-1])",
+          "new_string": "count = len(numbers)\ntotal = sum(numbers)"
+        }
+      },
+      {
+        "tool": "run_command",
+        "args": {
+          "command": "python3",
+          "args": [
+            "process.py"
+          ]
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "result.txt",
+          "content": "count=5 sum=84 max=42\n"
+        }
+      }
+    ]
+  }
+]

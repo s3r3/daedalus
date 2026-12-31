@@ -1,0 +1,75 @@
+{
+  "run_id": "eval-deterministic-hard-cart-discount-rounding",
+  "task_id": "hard-cart-discount-rounding",
+  "title": "Cart discount rounding",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 473,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-pricing.js",
+      "cmd": "node --check src/pricing.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-cart.js",
+      "cmd": "node --check src/cart.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-receipt.js",
+      "cmd": "node --check src/receipt.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 4,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/pricing.js\n+++ b/src/pricing.js\n@@ +1 -1 @@\n export function discountedUnitCents(priceCents, discountPct) {\n   return Math.round(priceCents * (1 - discountPct / 100));\n }\n \n export function discountedLineCents(priceCents, quantity, discountPct) {\n-  return discountedUnitCents(priceCents, discountPct) * quantity;\n+  return Math.round(priceCents * quantity * (1 - discountPct / 100));\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-cart-discount-rounding",
+  "event_log": "runs/hard-cart-discount-rounding.events.jsonl",
+  "started_at": "2026-12-31T20:42:44.145Z",
+  "finished_at": "2026-12-31T20:42:44.619Z",
+  "failure_taxonomy": "none"
+}

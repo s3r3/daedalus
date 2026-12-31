@@ -1,0 +1,970 @@
+[
+  {
+    "run_id": "eval-deterministic-hard-cart-discount-rounding",
+    "task_id": "hard-cart-discount-rounding",
+    "title": "Cart discount rounding",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "edit_file": 1
+    },
+    "wall_clock_ms": 473,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-pricing.js",
+        "cmd": "node --check src/pricing.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-cart.js",
+        "cmd": "node --check src/cart.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-receipt.js",
+        "cmd": "node --check src/receipt.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 4,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/pricing.js\n+++ b/src/pricing.js\n@@ +1 -1 @@\n export function discountedUnitCents(priceCents, discountPct) {\n   return Math.round(priceCents * (1 - discountPct / 100));\n }\n \n export function discountedLineCents(priceCents, quantity, discountPct) {\n-  return discountedUnitCents(priceCents, discountPct) * quantity;\n+  return Math.round(priceCents * quantity * (1 - discountPct / 100));\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-cart-discount-rounding",
+    "event_log": "runs/hard-cart-discount-rounding.events.jsonl",
+    "started_at": "2026-12-31T20:42:44.145Z",
+    "finished_at": "2026-12-31T20:42:44.619Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-async-cache-race",
+    "task_id": "hard-async-cache-race",
+    "title": "Async cache stale refill",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 1
+    },
+    "wall_clock_ms": 230,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-cache.js",
+        "cmd": "node --check src/cache.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-fetcher.js",
+        "cmd": "node --check src/fetcher.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/cache.js\n+++ b/src/cache.js\n@@ +15 -3 @@\n export class AsyncCache {\n   #entries = new Map();\n+  #generations = new Map();\n \n   async get(key, loader) {\n     if (this.#entries.has(key)) return this.#entries.get(key);\n-    const value = await loader();\n-    this.#entries.set(key, value);\n-    return value;\n+    const generation = this.#generations.get(key) ?? 0;\n+    const promise = (async () => loader())();\n+    this.#entries.set(key, promise);\n+    try {\n+      const value = await promise;\n+      if ((this.#generations.get(key) ?? 0) !== generation && this.#entries.get(key) === promise) {\n+        this.#entries.delete(key);\n+      }\n+      return value;\n+    } catch (error) {\n+      if (this.#entries.get(key) === promise) this.#entries.delete(key);\n+      throw error;\n+    }\n   }\n \n   invalidate(key) {\n+    this.#generations.set(key, (this.#generations.get(key) ?? 0) + 1);\n     this.#entries.delete(key);\n   }\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-async-cache-race",
+    "event_log": "runs/hard-async-cache-race.events.jsonl",
+    "started_at": "2026-12-31T20:42:44.621Z",
+    "finished_at": "2026-12-31T20:42:44.852Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-config-merge-precedence",
+    "task_id": "hard-config-merge-precedence",
+    "title": "Config merge precedence",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 3,
+    "iterations": 3,
+    "tool_calls": 3,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "edit_file": 2
+    },
+    "wall_clock_ms": 283,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 19,
+    "files_changed": 2,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-config.js",
+        "cmd": "node --check src/config.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-load.js",
+        "cmd": "node --check src/load.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/config.js\n+++ b/src/config.js\n@@ +2 -2 @@\n export function mergeConfig(base, override) {\n   const out = { ...base };\n   for (const [key, value] of Object.entries(override ?? {})) {\n-    if (value === undefined || value === null) continue;\n-    if (Array.isArray(value) && Array.isArray(out[key])) out[key] = [...out[key], ...value];\n+    if (value === undefined) continue;\n+    if (Array.isArray(value)) out[key] = [...value];\n     else if (value && typeof value === 'object' && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) out[key] = mergeConfig(out[key], value);\n     else out[key] = value;\n   }\n   return out;\n }\n--- a/src/load.js\n+++ b/src/load.js\n@@ +5 -1 @@\n import { mergeConfig } from './config.js';\n \n export function loadConfig(defaults, userConfig, env) {\n   const merged = mergeConfig(defaults, userConfig);\n   for (const [key, value] of Object.entries(env ?? {})) {\n-    if (key in merged) merged[key] = value;\n+    if (!(key in merged)) continue;\n+    const current = merged[key];\n+    if (typeof current === 'number') merged[key] = Number(value);\n+    else if (typeof current === 'boolean') merged[key] = value === 'true' || value === '1';\n+    else merged[key] = value;\n   }\n   return merged;\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-config-merge-precedence",
+    "event_log": "runs/hard-config-merge-precedence.events.jsonl",
+    "started_at": "2026-12-31T20:42:44.854Z",
+    "finished_at": "2026-12-31T20:42:45.138Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-csv-quoted-fields",
+    "task_id": "hard-csv-quoted-fields",
+    "title": "CSV quoted fields",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 1
+    },
+    "wall_clock_ms": 235,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-parser.js",
+        "cmd": "node --check src/parser.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-rows.js",
+        "cmd": "node --check src/rows.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/parser.js\n+++ b/src/parser.js\n@@ +16 -13 @@\n export function parseCsv(text) {\n   const rows = [];\n-  for (const line of text.split('\\n')) {\n-    if (line === '' && rows.length > 0) { rows.push(['']); continue; }\n-    const fields = [];\n-    let field = '';\n-    let inQuotes = false;\n-    for (let i = 0; i < line.length; i++) {\n-      const ch = line[i];\n-      if (ch === '\"') { inQuotes = !inQuotes; continue; }\n-      if (ch === ',' && !inQuotes) { fields.push(field); field = ''; continue; }\n-      field += ch;\n-    }\n-    fields.push(field);\n-    rows.push(fields);\n+  let row = [];\n+  let field = '';\n+  let inQuotes = false;\n+  const src = text.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');\n+  for (let i = 0; i < src.length; i++) {\n+    const ch = src[i];\n+    if (inQuotes) {\n+      if (ch === '\"') {\n+        if (src[i + 1] === '\"') { field += '\"'; i++; }\n+        else inQuotes = false;\n+      } else field += ch;\n+    } else if (ch === '\"') inQuotes = true;\n+    else if (ch === ',') { row.push(field); field = ''; }\n+    else if (ch === '\\n') { row.push(field); rows.push(row); row = []; field = ''; }\n+    else field += ch;\n   }\n+  if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }\n   return rows;\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-csv-quoted-fields",
+    "event_log": "runs/hard-csv-quoted-fields.events.jsonl",
+    "started_at": "2026-12-31T20:42:45.139Z",
+    "finished_at": "2026-12-31T20:42:45.375Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-pagination-cursor",
+    "task_id": "hard-pagination-cursor",
+    "title": "Pagination cursor repeats",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 1
+    },
+    "wall_clock_ms": 223,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-store.js",
+        "cmd": "node --check src/store.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-api.js",
+        "cmd": "node --check src/api.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/store.js\n+++ b/src/store.js\n@@ +3 -2 @@\n export function createStore(records) {\n   return {\n     list(cursor, limit) {\n-      const start = cursor == null ? 0 : records.findIndex((r) => r.id === cursor);\n+      const start = cursor == null ? 0 : records.findIndex((r) => r.id === cursor) + 1;\n       const items = records.slice(start, start + limit);\n-      const nextCursor = items.length > 0 ? items[items.length - 1].id : null;\n+      const hasMore = start + items.length < records.length;\n+      const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;\n       return { items, nextCursor };\n     },\n   };\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-pagination-cursor",
+    "event_log": "runs/hard-pagination-cursor.events.jsonl",
+    "started_at": "2026-12-31T20:42:45.376Z",
+    "finished_at": "2026-12-31T20:42:45.600Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-emitter-once-off",
+    "task_id": "hard-emitter-once-off",
+    "title": "Event emitter once/off",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 1
+    },
+    "wall_clock_ms": 229,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-emitter.js",
+        "cmd": "node --check src/emitter.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-bus.js",
+        "cmd": "node --check src/bus.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/emitter.js\n+++ b/src/emitter.js\n@@ +9 -9 @@\n export class Emitter {\n   #handlers = new Map();\n \n   on(event, handler) {\n     if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n-    this.#handlers.get(event).push(handler);\n+    this.#handlers.get(event).push({ handler, once: false });\n   }\n \n   once(event, handler) {\n-    const wrapper = (...args) => {\n-      this.off(event, wrapper);\n-      handler(...args);\n-    };\n-    this.on(event, wrapper);\n+    if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n+    this.#handlers.get(event).push({ handler, once: true });\n   }\n \n   off(event, handler) {\n     const list = this.#handlers.get(event);\n     if (!list) return;\n-    this.#handlers.set(event, list.filter((h) => h !== handler));\n+    this.#handlers.set(event, list.filter((entry) => entry.handler !== handler));\n   }\n \n   emit(event, ...args) {\n-    const list = this.#handlers.get(event) ?? [];\n-    for (const handler of list) handler(...args);\n+    const list = [...(this.#handlers.get(event) ?? [])];\n+    for (const entry of list) {\n+      if (entry.once) this.off(event, entry.handler);\n+      entry.handler(...args);\n+    }\n   }\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-emitter-once-off",
+    "event_log": "runs/hard-emitter-once-off.events.jsonl",
+    "started_at": "2026-12-31T20:42:45.602Z",
+    "finished_at": "2026-12-31T20:42:45.831Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-retry-policy-backoff",
+    "task_id": "hard-retry-policy-backoff",
+    "title": "Retry policy and backoff",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 3,
+    "iterations": 3,
+    "tool_calls": 3,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 2
+    },
+    "wall_clock_ms": 330,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 19,
+    "files_changed": 2,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-retry.js",
+        "cmd": "node --check src/retry.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-backoff.js",
+        "cmd": "node --check src/backoff.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-client.js",
+        "cmd": "node --check src/client.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 4,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/retry.js\n+++ b/src/retry.js\n@@ +1 -1 @@\n export function shouldRetry(status, attempt, maxAttempts) {\n   if (attempt >= maxAttempts) return false;\n-  return status >= 400 && status < 500;\n+  return status === 408 || status === 429 || status >= 500;\n }\n--- a/src/backoff.js\n+++ b/src/backoff.js\n@@ +3 -1 @@\n export function nextDelayMs(attempt, baseMs, maxMs, retryAfterSeconds) {\n-  return baseMs * attempt;\n+  const computed = Math.min(maxMs, baseMs * 2 ** (attempt - 1));\n+  const hinted = retryAfterSeconds ? retryAfterSeconds * 1000 : 0;\n+  return Math.max(computed, hinted);\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-retry-policy-backoff",
+    "event_log": "runs/hard-retry-policy-backoff.events.jsonl",
+    "started_at": "2026-12-31T20:42:45.833Z",
+    "finished_at": "2026-12-31T20:42:46.164Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-schedule-offset-rollover",
+    "task_id": "hard-schedule-offset-rollover",
+    "title": "Schedule timezone offset",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "edit_file": 1
+    },
+    "wall_clock_ms": 256,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-time.js",
+        "cmd": "node --check src/time.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-schedule.js",
+        "cmd": "node --check src/schedule.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/time.js\n+++ b/src/time.js\n@@ +1 -1 @@\n export function localToUtcIso(localIso, offsetMinutes) {\n   const local = new Date(localIso + 'Z');\n-  return new Date(local.getTime() + offsetMinutes * 60000).toISOString();\n+  return new Date(local.getTime() - offsetMinutes * 60000).toISOString();\n }\n \n export function addDaysUtc(iso, days) {\n   const date = new Date(iso);\n   date.setUTCDate(date.getUTCDate() + days);\n   return date.toISOString();\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-schedule-offset-rollover",
+    "event_log": "runs/hard-schedule-offset-rollover.events.jsonl",
+    "started_at": "2026-12-31T20:42:46.166Z",
+    "finished_at": "2026-12-31T20:42:46.424Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-inventory-double-release",
+    "task_id": "hard-inventory-double-release",
+    "title": "Inventory double release",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 3,
+    "iterations": 3,
+    "tool_calls": 3,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "edit_file": 1,
+      "write_file": 1
+    },
+    "wall_clock_ms": 340,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 19,
+    "files_changed": 2,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-inventory.js",
+        "cmd": "node --check src/inventory.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-orders.js",
+        "cmd": "node --check src/orders.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/inventory.js\n+++ b/src/inventory.js\n@@ +3 -1 @@\n export class Inventory {\n   #available;\n   #reservations = new Map();\n \n   constructor(total) {\n     this.#available = total;\n   }\n \n   get available() {\n     return this.#available;\n   }\n \n   reserve(id, quantity) {\n     if (quantity > this.#available) return false;\n     this.#available -= quantity;\n     this.#reservations.set(id, quantity);\n     return true;\n   }\n \n   release(id) {\n-    const quantity = this.#reservations.get(id) ?? 0;\n+    if (!this.#reservations.has(id)) return;\n+    const quantity = this.#reservations.get(id);\n+    this.#reservations.delete(id);\n     this.#available += quantity;\n   }\n }\n--- a/src/orders.js\n+++ b/src/orders.js\n@@ +2 -0 @@\n export class Order {\n   constructor(inventory, id, quantity) {\n     this.inventory = inventory;\n     this.id = id;\n     this.quantity = quantity;\n     this.state = inventory.reserve(id, quantity) ? 'reserved' : 'rejected';\n   }\n \n   cancel() {\n+    if (this.state !== 'reserved') return;\n     this.inventory.release(this.id);\n     this.state = 'cancelled';\n   }\n \n   expire() {\n+    if (this.state !== 'reserved') return;\n     this.inventory.release(this.id);\n     this.state = 'expired';\n   }\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-inventory-double-release",
+    "event_log": "runs/hard-inventory-double-release.events.jsonl",
+    "started_at": "2026-12-31T20:42:46.427Z",
+    "finished_at": "2026-12-31T20:42:46.768Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-search-ranking-ties",
+    "task_id": "hard-search-ranking-ties",
+    "title": "Search ranking and ties",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 4,
+    "iterations": 4,
+    "tool_calls": 4,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 1,
+      "edit_file": 2
+    },
+    "wall_clock_ms": 364,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 24,
+    "files_changed": 3,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-index.js",
+        "cmd": "node --check src/index.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-search.js",
+        "cmd": "node --check src/search.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/index.js\n+++ b/src/index.js\n@@ +6 -1 @@\n export function tokenize(text) {\n-  return text.toLowerCase().split(/\\s+/).filter(Boolean);\n+  return text\n+    .normalize('NFD')\n+    .replace(/[\\u0300-\\u036f]/g, '')\n+    .toLowerCase()\n+    .split(/[^a-z0-9]+/)\n+    .filter(Boolean);\n }\n--- a/src/search.js\n+++ b/src/search.js\n@@ +1 -1 @@\n import { tokenize } from './index.js';\n \n export function search(documents, query) {\n-  const terms = tokenize(query);\n+  const terms = [...new Set(tokenize(query))];\n   return documents\n     .map((doc, index) => {\n       const words = tokenize(doc.text);\n       const score = terms.reduce((sum, term) => sum + words.filter((w) => w === term).length, 0);\n       return { id: doc.id, score, index };\n     })\n     .filter((entry) => entry.score > 0)\n     .sort((a, b) => b.score - a.score || b.index - a.index)\n     .map((entry) => entry.id);\n }\n--- a/src/search.js\n+++ b/src/search.js\n@@ +1 -1 @@\n import { tokenize } from './index.js';\n \n export function search(documents, query) {\n   const terms = [...new Set(tokenize(query))];\n   return documents\n     .map((doc, index) => {\n       const words = tokenize(doc.text);\n       const score = terms.reduce((sum, term) => sum + words.filter((w) => w === term).length, 0);\n       return { id: doc.id, score, index };\n     })\n     .filter((entry) => entry.score > 0)\n-    .sort((a, b) => b.score - a.score || b.index - a.index)\n+    .sort((a, b) => b.score - a.score || a.index - b.index)\n     .map((entry) => entry.id);\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-search-ranking-ties",
+    "event_log": "runs/hard-search-ranking-ties.events.jsonl",
+    "started_at": "2026-12-31T20:42:46.769Z",
+    "finished_at": "2026-12-31T20:42:47.134Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-session-sliding-expiry",
+    "task_id": "hard-session-sliding-expiry",
+    "title": "Session sliding expiry",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 4,
+    "iterations": 4,
+    "tool_calls": 4,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "edit_file": 3
+    },
+    "wall_clock_ms": 341,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 24,
+    "files_changed": 3,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-session.js",
+        "cmd": "node --check src/session.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-auth.js",
+        "cmd": "node --check src/auth.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/session.js\n+++ b/src/session.js\n@@ +1 -1 @@\n export class SessionStore {\n   #sessions = new Map();\n \n   constructor(ttlMs) {\n     this.ttlMs = ttlMs;\n   }\n \n   create(id, now) {\n     const session = { id, createdAt: now, expiresAt: now + this.ttlMs };\n     this.#sessions.set(id, session);\n     return session;\n   }\n \n   validate(id, now) {\n     const session = this.#sessions.get(id);\n     if (!session) return null;\n-    if (now > session.expiresAt) return null;\n+    if (now >= session.expiresAt) return null;\n     return session;\n   }\n \n   touch(id, now) {\n     const session = this.#sessions.get(id);\n     if (!session) return null;\n     session.expiresAt = session.createdAt + this.ttlMs;\n     return session;\n   }\n \n   destroy(id) {\n     this.#sessions.delete(id);\n   }\n }\n--- a/src/session.js\n+++ b/src/session.js\n@@ +1 -1 @@\n export class SessionStore {\n   #sessions = new Map();\n \n   constructor(ttlMs) {\n     this.ttlMs = ttlMs;\n   }\n \n   create(id, now) {\n     const session = { id, createdAt: now, expiresAt: now + this.ttlMs };\n     this.#sessions.set(id, session);\n     return session;\n   }\n \n   validate(id, now) {\n     const session = this.#sessions.get(id);\n     if (!session) return null;\n     if (now >= session.expiresAt) return null;\n     return session;\n   }\n \n   touch(id, now) {\n     const session = this.#sessions.get(id);\n     if (!session) return null;\n-    session.expiresAt = session.createdAt + this.ttlMs;\n+    session.expiresAt = now + this.ttlMs;\n     return session;\n   }\n \n   destroy(id) {\n     this.#sessions.delete(id);\n   }\n }\n--- a/src/auth.js\n+++ b/src/auth.js\n@@ +1 -0 @@\n export function rotateSession(store, oldId, newId, now) {\n   const session = store.validate(oldId, now);\n   if (!session) return null;\n+  store.destroy(oldId);\n   return store.create(newId, now);\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-session-sliding-expiry",
+    "event_log": "runs/hard-session-sliding-expiry.events.jsonl",
+    "started_at": "2026-12-31T20:42:47.135Z",
+    "finished_at": "2026-12-31T20:42:47.477Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-money-split-remainder",
+    "task_id": "hard-money-split-remainder",
+    "title": "Money split remainder",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 1
+    },
+    "wall_clock_ms": 230,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-split.js",
+        "cmd": "node --check src/split.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-ledger.js",
+        "cmd": "node --check src/ledger.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/split.js\n+++ b/src/split.js\n@@ +12 -1 @@\n export function splitAmount(totalCents, weights) {\n   const weightSum = weights.reduce((a, b) => a + b, 0);\n-  return weights.map((weight) => Math.floor((totalCents * weight) / weightSum));\n+  const exact = weights.map((weight) => (totalCents * weight) / weightSum);\n+  const shares = exact.map((value) => Math.floor(value));\n+  let leftover = totalCents - shares.reduce((a, b) => a + b, 0);\n+  const order = exact\n+    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))\n+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);\n+  for (const entry of order) {\n+    if (leftover <= 0) break;\n+    shares[entry.index] += 1;\n+    leftover -= 1;\n+  }\n+  return shares;\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-money-split-remainder",
+    "event_log": "runs/hard-money-split-remainder.events.jsonl",
+    "started_at": "2026-12-31T20:42:47.479Z",
+    "finished_at": "2026-12-31T20:42:47.709Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-template-escape-contexts",
+    "task_id": "hard-template-escape-contexts",
+    "title": "Template escaping contexts",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 3,
+    "iterations": 3,
+    "tool_calls": 3,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "write_file": 2
+    },
+    "wall_clock_ms": 281,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 19,
+    "files_changed": 2,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-escape.js",
+        "cmd": "node --check src/escape.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-render.js",
+        "cmd": "node --check src/render.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/escape.js\n+++ b/src/escape.js\n@@ +4 -2 @@\n+const ENTITY = /&(?!(amp|lt|gt|quot);)/g;\n+\n export function escapeHtml(text) {\n-  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n+  return String(text).replace(ENTITY, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n }\n \n export function escapeAttr(text) {\n-  return escapeHtml(text);\n+  return escapeHtml(text).replace(/\"/g, '&quot;');\n }\n--- a/src/render.js\n+++ b/src/render.js\n@@ +2 -2 @@\n import { escapeHtml, escapeAttr } from './escape.js';\n \n export function renderText(text) {\n-  return `<p>${text}</p>`;\n+  return `<p>${escapeHtml(text)}</p>`;\n }\n \n export function renderLink(href, label) {\n-  return `<a href=\"${escapeAttr(escapeHtml(href))}\">${escapeHtml(label)}</a>`;\n+  return `<a href=\"${escapeAttr(href)}\">${escapeHtml(label)}</a>`;\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-template-escape-contexts",
+    "event_log": "runs/hard-template-escape-contexts.events.jsonl",
+    "started_at": "2026-12-31T20:42:47.711Z",
+    "finished_at": "2026-12-31T20:42:47.993Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-hard-queue-priority-aging",
+    "task_id": "hard-queue-priority-aging",
+    "title": "Queue priority aging",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "read_file": 1,
+      "edit_file": 1
+    },
+    "wall_clock_ms": 226,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 14,
+    "files_changed": 1,
+    "commands": 0,
+    "validation": [
+      {
+        "name": "syntax-queue.js",
+        "cmd": "node --check src/queue.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "syntax-worker.js",
+        "cmd": "node --check src/worker.js",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      },
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 3,
+    "checks_failed": 0,
+    "final_diff": "--- a/src/queue.js\n+++ b/src/queue.js\n@@ +2 -1 @@\n export class JobQueue {\n   #jobs = [];\n \n   constructor(agingIntervalMs) {\n     this.agingIntervalMs = agingIntervalMs;\n   }\n \n   enqueue(job, now) {\n     this.#jobs.push({ ...job, enqueuedAt: now });\n   }\n \n   dequeue(now) {\n     if (this.#jobs.length === 0) return null;\n+    const effective = (job) => job.priority + Math.floor((now - job.enqueuedAt) / this.agingIntervalMs);\n     let best = 0;\n     for (let i = 1; i < this.#jobs.length; i++) {\n-      if (this.#jobs[i].priority >= this.#jobs[best].priority) best = i;\n+      if (effective(this.#jobs[i]) > effective(this.#jobs[best])) best = i;\n     }\n     return this.#jobs.splice(best, 1)[0];\n   }\n \n   get size() {\n     return this.#jobs.length;\n   }\n }\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-queue-priority-aging",
+    "event_log": "runs/hard-queue-priority-aging.events.jsonl",
+    "started_at": "2026-12-31T20:42:47.995Z",
+    "finished_at": "2026-12-31T20:42:48.222Z",
+    "failure_taxonomy": "none"
+  }
+]

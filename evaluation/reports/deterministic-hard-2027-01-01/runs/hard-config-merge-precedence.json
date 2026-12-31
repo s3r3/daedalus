@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-config-merge-precedence",
+  "task_id": "hard-config-merge-precedence",
+  "title": "Config merge precedence",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 3,
+  "iterations": 3,
+  "tool_calls": 3,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "edit_file": 2
+  },
+  "wall_clock_ms": 283,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 19,
+  "files_changed": 2,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-config.js",
+      "cmd": "node --check src/config.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-load.js",
+      "cmd": "node --check src/load.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/config.js\n+++ b/src/config.js\n@@ +2 -2 @@\n export function mergeConfig(base, override) {\n   const out = { ...base };\n   for (const [key, value] of Object.entries(override ?? {})) {\n-    if (value === undefined || value === null) continue;\n-    if (Array.isArray(value) && Array.isArray(out[key])) out[key] = [...out[key], ...value];\n+    if (value === undefined) continue;\n+    if (Array.isArray(value)) out[key] = [...value];\n     else if (value && typeof value === 'object' && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) out[key] = mergeConfig(out[key], value);\n     else out[key] = value;\n   }\n   return out;\n }\n--- a/src/load.js\n+++ b/src/load.js\n@@ +5 -1 @@\n import { mergeConfig } from './config.js';\n \n export function loadConfig(defaults, userConfig, env) {\n   const merged = mergeConfig(defaults, userConfig);\n   for (const [key, value] of Object.entries(env ?? {})) {\n-    if (key in merged) merged[key] = value;\n+    if (!(key in merged)) continue;\n+    const current = merged[key];\n+    if (typeof current === 'number') merged[key] = Number(value);\n+    else if (typeof current === 'boolean') merged[key] = value === 'true' || value === '1';\n+    else merged[key] = value;\n   }\n   return merged;\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-config-merge-precedence",
+  "event_log": "runs/hard-config-merge-precedence.events.jsonl",
+  "started_at": "2026-12-31T20:42:44.854Z",
+  "finished_at": "2026-12-31T20:42:45.138Z",
+  "failure_taxonomy": "none"
+}

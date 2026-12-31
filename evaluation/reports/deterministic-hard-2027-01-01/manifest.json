@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "kind": "daedalus-evaluation-dataset",
+  "mode": "deterministic",
+  "label": "Deterministic harness validation (scripted provider; not a live model evaluation)",
+  "generated_at": "2026-12-31T20:42:44.142Z",
+  "node": "v24.22.1",
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 20,
+    "maxErrors": 3
+  },
+  "selected_tasks": [
+    "hard-cart-discount-rounding",
+    "hard-async-cache-race",
+    "hard-config-merge-precedence",
+    "hard-csv-quoted-fields",
+    "hard-pagination-cursor",
+    "hard-emitter-once-off",
+    "hard-retry-policy-backoff",
+    "hard-schedule-offset-rollover",
+    "hard-inventory-double-release",
+    "hard-search-ranking-ties",
+    "hard-session-sliding-expiry",
+    "hard-money-split-remainder",
+    "hard-template-escape-contexts",
+    "hard-queue-priority-aging"
+  ],
+  "suites": [
+    "hard"
+  ],
+  "caveat": "These runs validate the evaluation harness and Daedalus loop with a scripted provider. They must not be reported as live LLM performance."
+}

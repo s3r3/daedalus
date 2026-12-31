@@ -1,5 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import {
   CommandValidator,
@@ -18,22 +21,47 @@ import {
 
 export type EvaluationMode = 'deterministic' | 'live';
 export type { ModelStrategy };
-export type TaskCategory = 'bug_fix' | 'feature_addition' | 'refactor';
+export type TaskCategory = 'bug_fix' | 'feature_addition' | 'refactor' | 'multi_file_bug' | 'terminal';
+/** core = original 12-task suite; hard = multi-file synthesized bugs; terminal = shell/file/git final-state tasks. */
+export type TaskSuite = 'core' | 'hard' | 'terminal';
+export type SuiteSelection = TaskSuite | 'all';
 
 export interface DeterministicStep {
   tool: string;
   args: Record<string, unknown>;
 }
 
+export interface SetupCommand {
+  command: string;
+  args: string[];
+}
+
 export interface EvaluationTask {
   id: string;
+  suite?: TaskSuite;
   category: TaskCategory;
   title: string;
   goal: string;
   doneCriteria: string[];
   setupFiles: Record<string, string>;
+  /** Harness-side commands run after fixture creation, before the agent starts (e.g. git init/commit for terminal fixtures the agent itself may not create). Never shown to the agent. */
+  setupCommands?: SetupCommand[];
   validationCommands: ValidationCommand[];
+  /**
+   * Path (relative to evaluation/) of a held-out validator script. The
+   * script lives OUTSIDE the task workspace and is never copied into the
+   * fixture or named in the prompt; the runner executes it as
+   * `node <validator> <workspace>` after the agent finishes. Required
+   * for hard/terminal tasks.
+   */
+  heldOutValidator?: string;
   deterministicScript: DeterministicStep[];
+  /** Deliberately wrong/partial fix used by mutation-check: the held-out validator must FAIL after applying it. */
+  mutationScript?: DeterministicStep[];
+}
+
+export function suiteOf(task: EvaluationTask): TaskSuite {
+  return task.suite ?? 'core';
 }
 
 export interface EvaluationConfig {
@@ -61,6 +89,7 @@ export interface EvaluationRunRecord {
   run_id: string;
   task_id: string;
   title: string;
+  suite: TaskSuite;
   category: TaskCategory;
   mode: EvaluationMode;
   outcome: string;
@@ -94,6 +123,7 @@ export interface EvaluationRunRecord {
 export interface RunEvaluationOptions {
   mode: EvaluationMode;
   outputRoot: string;
+  suite?: SuiteSelection;
   taskIds?: string[];
   category?: TaskCategory;
   limit?: number;
@@ -103,35 +133,93 @@ export interface RunEvaluationOptions {
   modelStrategy?: ModelStrategy;
   seed?: number;
   tasksFile?: string;
+  /** Per-task watchdog: cancel a run that exceeds this budget instead of hanging the dataset (e.g. on an approval card nobody will answer in headless mode). */
+  taskTimeoutMs?: number;
 }
 
-const DEFAULT_TASKS_FILE = new URL('../tasks/tasks.json', import.meta.url);
+const EVALUATION_ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SUITE_FILES: Record<TaskSuite, string> = {
+  core: 'tasks/tasks.json',
+  hard: 'tasks/tasks-hard.json',
+  terminal: 'tasks/tasks-terminal.json',
+};
+
+/** Absolute path of a task's held-out validator script (outside any task workspace). */
+export function heldOutValidatorPath(task: EvaluationTask): string | null {
+  if (!task.heldOutValidator) return null;
+  assertSafeRelative(task.heldOutValidator, task.id);
+  return join(EVALUATION_ROOT, task.heldOutValidator);
+}
 
 export async function loadEvaluationTasks(tasksFile?: string): Promise<EvaluationTask[]> {
-  const raw = tasksFile ? await readFile(tasksFile, 'utf8') : await readFile(DEFAULT_TASKS_FILE, 'utf8');
-  const parsed = JSON.parse(raw) as EvaluationTask[];
-  validateTaskSuite(parsed);
-  return parsed;
+  if (tasksFile) {
+    const parsed = JSON.parse(await readFile(tasksFile, 'utf8')) as EvaluationTask[];
+    validateTaskSuite(parsed, { partial: true });
+    return parsed;
+  }
+  const tasks: EvaluationTask[] = [];
+  for (const suite of Object.keys(SUITE_FILES) as TaskSuite[]) {
+    const parsed = JSON.parse(await readFile(join(EVALUATION_ROOT, SUITE_FILES[suite]), 'utf8')) as EvaluationTask[];
+    for (const task of parsed) tasks.push({ ...task, suite: task.suite ?? suite });
+  }
+  validateTaskSuite(tasks);
+  return tasks;
 }
 
-export function validateTaskSuite(tasks: EvaluationTask[]): void {
-  if (!Array.isArray(tasks) || tasks.length !== 12) throw new Error(`evaluation suite must contain exactly 12 tasks, got ${Array.isArray(tasks) ? tasks.length : 'non-array'}`);
+export function validateTaskSuite(tasks: EvaluationTask[], options: { partial?: boolean } = {}): void {
+  if (!Array.isArray(tasks) || tasks.length === 0) throw new Error(`evaluation suite must contain tasks, got ${Array.isArray(tasks) ? tasks.length : 'non-array'}`);
   const ids = new Set<string>();
-  const counts: Record<TaskCategory, number> = { bug_fix: 0, feature_addition: 0, refactor: 0 };
+  const coreCounts: Record<string, number> = { bug_fix: 0, feature_addition: 0, refactor: 0 };
+  const suiteCounts: Record<TaskSuite, number> = { core: 0, hard: 0, terminal: 0 };
   for (const task of tasks) {
     if (!task.id || ids.has(task.id)) throw new Error(`duplicate or missing task id: ${task.id}`);
     ids.add(task.id);
-    if (!(task.category in counts)) throw new Error(`task ${task.id} has unknown category ${task.category}`);
-    counts[task.category]++;
+    const suite = suiteOf(task);
+    if (!(suite in suiteCounts)) throw new Error(`task ${task.id} has unknown suite ${suite}`);
+    suiteCounts[suite]++;
+    if (suite === 'core') {
+      if (!(task.category in coreCounts)) throw new Error(`core task ${task.id} has unknown category ${task.category}`);
+      coreCounts[task.category]++;
+    } else if (suite === 'hard' && task.category !== 'multi_file_bug') {
+      throw new Error(`hard task ${task.id} must have category multi_file_bug, got ${task.category}`);
+    } else if (suite === 'terminal' && task.category !== 'terminal') {
+      throw new Error(`terminal task ${task.id} must have category terminal, got ${task.category}`);
+    }
     if (!task.goal || task.doneCriteria.length === 0) throw new Error(`task ${task.id} needs a goal and done criteria`);
     if (task.doneCriteria.length !== task.deterministicScript.length) {
       throw new Error(`task ${task.id} deterministic script length (${task.deterministicScript.length}) must equal done criteria (${task.doneCriteria.length}) so scripted completion cannot spin`);
     }
-    if (task.validationCommands.length === 0) throw new Error(`task ${task.id} needs validation commands`);
     for (const path of Object.keys(task.setupFiles)) assertSafeRelative(path, task.id);
+    if (suite === 'core') {
+      if (task.validationCommands.length === 0) throw new Error(`task ${task.id} needs validation commands`);
+    } else {
+      // Held-out principle: the validator must exist outside the fixture,
+      // must not be copied into setupFiles, and must not be named in the prompt.
+      const validatorPath = heldOutValidatorPath(task);
+      if (!validatorPath) throw new Error(`task ${task.id} (${suite}) needs a heldOutValidator`);
+      if (!existsSync(validatorPath)) throw new Error(`task ${task.id} held-out validator not found: ${task.heldOutValidator}`);
+      if (Object.keys(task.setupFiles).some((path) => path.endsWith('.mjs') && path.includes('valid'))) {
+        throw new Error(`task ${task.id} fixture must not contain a validator script`);
+      }
+      if (task.goal.includes(task.heldOutValidator!) || task.doneCriteria.some((criterion) => criterion.includes(task.heldOutValidator!))) {
+        throw new Error(`task ${task.id} prompt must not name its held-out validator`);
+      }
+      if (!task.mutationScript || task.mutationScript.length === 0) throw new Error(`task ${task.id} needs a mutationScript for mutation checking`);
+      if (suite === 'hard' && Object.keys(task.setupFiles).filter((path) => path.endsWith('.js')).length < 2) {
+        throw new Error(`hard task ${task.id} must span at least 2 source files`);
+      }
+    }
+    for (const setup of task.setupCommands ?? []) {
+      if (!setup.command || !Array.isArray(setup.args)) throw new Error(`task ${task.id} has a malformed setupCommand`);
+    }
   }
-  for (const [category, count] of Object.entries(counts)) {
-    if (count !== 4) throw new Error(`evaluation suite needs exactly 4 ${category} tasks, got ${count}`);
+  if (!options.partial) {
+    if (suiteCounts.core !== 12) throw new Error(`core suite must contain exactly 12 tasks, got ${suiteCounts.core}`);
+    for (const [category, count] of Object.entries(coreCounts)) {
+      if (count !== 4) throw new Error(`core suite needs exactly 4 ${category} tasks, got ${count}`);
+    }
+    if (suiteCounts.hard < 12 || suiteCounts.hard > 20) throw new Error(`hard suite must contain 12-20 tasks, got ${suiteCounts.hard}`);
+    if (suiteCounts.terminal < 15 || suiteCounts.terminal > 30) throw new Error(`terminal suite must contain 15-30 tasks, got ${suiteCounts.terminal}`);
   }
 }
 
@@ -139,8 +227,9 @@ function assertSafeRelative(path: string, taskId: string): void {
   if (path.startsWith('/') || path.split(/[\\/]+/).includes('..')) throw new Error(`task ${taskId} has unsafe setup path: ${path}`);
 }
 
-export function selectTasks(tasks: EvaluationTask[], options: Pick<RunEvaluationOptions, 'taskIds' | 'category' | 'limit'>): EvaluationTask[] {
+export function selectTasks(tasks: EvaluationTask[], options: Pick<RunEvaluationOptions, 'suite' | 'taskIds' | 'category' | 'limit'>): EvaluationTask[] {
   let selected = tasks;
+  if (options.suite && options.suite !== 'all') selected = selected.filter((task) => suiteOf(task) === options.suite);
   if (options.category) selected = selected.filter((task) => task.category === options.category);
   if (options.taskIds && options.taskIds.length > 0) {
     const wanted = new Set(options.taskIds);
@@ -164,6 +253,87 @@ export async function createFixture(task: EvaluationTask, workspace: string): Pr
     await mkdir(dirname(absolute), { recursive: true });
     await writeFile(absolute, content, 'utf8');
   }
+}
+
+/**
+ * Harness-side fixture setup (e.g. `git init` + initial commit for
+ * terminal tasks). Runs unsandboxed in the fixture workspace before the
+ * agent starts, with fixed git identity/dates so fixtures are
+ * reproducible. The agent never sees these commands.
+ */
+export function runSetupCommands(task: EvaluationTask, workspace: string): void {
+  for (const setup of task.setupCommands ?? []) {
+    const result = spawnSync(setup.command, setup.args, {
+      cwd: workspace,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+        GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+      },
+    });
+    if (result.status !== 0) {
+      throw new Error(`task ${task.id} setup command failed: ${setup.command} ${setup.args.join(' ')}: ${result.stderr || result.stdout}`);
+    }
+  }
+}
+
+export async function createFixtureWithSetup(task: EvaluationTask, workspace: string): Promise<void> {
+  await createFixture(task, workspace);
+  runSetupCommands(task, workspace);
+}
+
+/**
+ * Apply deterministic/mutation steps directly to a workspace, harness-side.
+ * Used by mutation-check to prove validators fail on untouched and
+ * wrongly-fixed fixtures and pass on the reference solution, without
+ * running the agent loop. `run_command` steps execute the same allowlisted
+ * commands the agent would use (node/python3/git/ls/cat/echo); they run
+ * unsandboxed here because this is harness code, not agent code — the
+ * commands themselves need no network and write only inside the workspace.
+ */
+export async function applySteps(steps: DeterministicStep[], workspace: string): Promise<void> {
+  const root = resolve(workspace);
+  for (const step of steps) {
+    const args = step.args;
+    if (step.tool === 'read_file' || step.tool === 'list_dir' || step.tool === 'grep' || step.tool === 'glob') continue;
+    if (step.tool === 'write_file' || step.tool === 'edit_file' || step.tool === 'create_dir') {
+      const path = String(args.path ?? '');
+      assertSafeRelative(path, 'applySteps');
+      const absolute = resolve(root, path);
+      if (!absolute.startsWith(root + sep)) throw new Error(`step path escapes workspace: ${path}`);
+      if (step.tool === 'create_dir') {
+        await mkdir(absolute, { recursive: true });
+      } else if (step.tool === 'write_file') {
+        await mkdir(dirname(absolute), { recursive: true });
+        await writeFile(absolute, String(args.content ?? ''), 'utf8');
+      } else {
+        const current = await readFile(absolute, 'utf8');
+        const oldString = String(args.old_string ?? '');
+        if (!current.includes(oldString)) throw new Error(`edit_file anchor not found in ${path}: ${oldString.slice(0, 80)}`);
+        await writeFile(absolute, current.replace(oldString, String(args.new_string ?? '')), 'utf8');
+      }
+      continue;
+    }
+    if (step.tool === 'run_command') {
+      const command = String(args.command ?? '');
+      const commandArgs = Array.isArray(args.args) ? args.args.map(String) : [];
+      const result = spawnSync(command, commandArgs, { cwd: root, encoding: 'utf8' });
+      if (result.status !== 0) {
+        throw new Error(`run_command step failed: ${command} ${commandArgs.join(' ')}: ${(result.stderr || result.stdout || '').slice(0, 400)}`);
+      }
+      continue;
+    }
+    throw new Error(`applySteps does not support tool: ${step.tool}`);
+  }
+}
+
+/** Run a task's held-out validator against a workspace. Exit 0 = pass. */
+export function runHeldOutValidator(task: EvaluationTask, workspace: string): { passed: boolean; output: string } {
+  const validatorPath = heldOutValidatorPath(task);
+  if (!validatorPath) throw new Error(`task ${task.id} has no held-out validator`);
+  const result = spawnSync(process.execPath, [validatorPath, resolve(workspace)], { cwd: workspace, encoding: 'utf8' });
+  return { passed: result.status === 0, output: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim() };
 }
 
 class DeterministicProvider implements LLMProvider {
@@ -243,9 +413,29 @@ async function makeRunner(options: {
   const baseSettings = loadSettings();
   const settings = settingsForRun(baseSettings, options.home);
   const commandValidator = new CommandValidator();
+  const heldOutPath = heldOutValidatorPath(options.task);
+  const validationCommands: ValidationCommand[] = [...options.task.validationCommands];
+  if (heldOutPath) {
+    validationCommands.push({
+      name: 'held-out',
+      // Bare 'node': run_command's allowlist rejects absolute binary paths.
+      cmd: 'node',
+      args: [heldOutPath, resolve(options.workspace)],
+      // Redact the validator location from evidence the agent may see on a
+      // recovery turn: name the check, never the path or assertion detail.
+      parser: (output, exitCode) => ({
+        name: 'held-out',
+        cmd: 'node <held-out-validator> <workspace>',
+        status: exitCode === 0 ? 'pass' : 'fail',
+        exit_code: exitCode,
+        summary: exitCode === 0 ? 'passed' : 'failed',
+        diagnostics: exitCode === 0 ? [] : [{ message: 'held-out validation failed' }],
+      }),
+    });
+  }
   const validator: Validator = {
     async validate(validateOptions) {
-      return commandValidator.validate({ ...validateOptions, commands: options.task.validationCommands });
+      return commandValidator.validate({ ...validateOptions, commands: validationCommands });
     },
   };
 
@@ -322,6 +512,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
     node: process.version,
     config,
     selected_tasks: tasks.map((task) => task.id),
+    suites: [...new Set(tasks.map((task) => suiteOf(task)))],
     caveat: options.mode === 'deterministic'
       ? 'These runs validate the evaluation harness and Daedalus loop with a scripted provider. They must not be reported as live LLM performance.'
       : 'These runs use the configured live provider. Provider nondeterminism may still apply.',
@@ -331,15 +522,21 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
   const records: EvaluationRunRecord[] = [];
   for (const task of tasks) {
     const workspace = join(workspacesDir, task.id);
-    await createFixture(task, workspace);
+    await createFixtureWithSetup(task, workspace);
     const runId = `eval-${options.mode}-${task.id}`;
     const startedAt = new Date();
     const start = performance.now();
     let record: EvaluationRunRecord;
 
     try {
-      const { runner, providerInfo } = await makeRunner({ mode: options.mode, task, workspace, home, config, providerId: options.providerId, model: options.model, models: options.models, modelStrategy: options.modelStrategy });
-      const result = await runner.run({
+      const taskConfig: EvaluationConfig = { ...config, maxIterations: suiteOf(task) === 'core' ? config.maxIterations : 40 };
+      const { runner, providerInfo } = await makeRunner({ mode: options.mode, task, workspace, home, config: taskConfig, providerId: options.providerId, model: options.model, models: options.models, modelStrategy: options.modelStrategy });
+      const taskTimeoutMs = options.taskTimeoutMs ?? (options.mode === 'deterministic' ? 120_000 : 900_000);
+      const watchdog = setTimeout(() => runner.cancel(runId, 'watchdog'), taskTimeoutMs);
+      // Deliberately ref'd: an approval wait holds no event-loop handles, so an unref'd timer would let the process exit silently before firing.
+      let result;
+      try {
+        result = await runner.run({
         goal: goalForTask(task),
         taskId: runId,
         mode: 'auto',
@@ -348,9 +545,12 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         model: providerInfo.model,
         models: providerInfo.models,
         modelStrategy: providerInfo.modelStrategy,
-        maxIterations: config.maxIterations,
+        maxIterations: taskConfig.maxIterations,
         maxErrors: config.maxErrors,
-      });
+        });
+      } finally {
+        clearTimeout(watchdog);
+      }
       const wall = Math.round(performance.now() - start);
       const validation: ValidationEvidence[] = (result.validation?.checks ?? []).map((check) => ({
         name: check.name,
@@ -365,6 +565,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         run_id: runId,
         task_id: task.id,
         title: task.title,
+        suite: suiteOf(task),
         category: task.category,
         mode: options.mode,
         outcome: result.outcome,
@@ -387,7 +588,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         checks_failed: validation.filter((check) => check.status !== 'pass').length,
         final_diff: result.report.diff,
         provider: providerInfo,
-        config,
+        config: taskConfig,
         workspace,
         event_log: relative(outputRoot, eventsFile),
         started_at: startedAt.toISOString(),
@@ -404,6 +605,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         run_id: runId,
         task_id: task.id,
         title: task.title,
+        suite: suiteOf(task),
         category: task.category,
         mode: options.mode,
         outcome: 'failed',
@@ -476,7 +678,7 @@ function csvEscape(value: unknown): string {
 }
 
 export function toCsv(records: EvaluationRunRecord[]): string {
-  const headers = ['run_id', 'task_id', 'category', 'mode', 'outcome', 'state_status', 'failure_taxonomy', 'turns', 'iterations', 'tool_calls', 'wall_clock_ms', 'retries', 'recovery_events', 'replans', 'approvals', 'events', 'files_changed', 'commands', 'checks_passed', 'checks_failed', 'provider_name', 'provider_id', 'model', 'validation_summary', 'event_log'];
+  const headers = ['run_id', 'task_id', 'category', 'mode', 'outcome', 'state_status', 'failure_taxonomy', 'turns', 'iterations', 'tool_calls', 'wall_clock_ms', 'retries', 'recovery_events', 'replans', 'approvals', 'events', 'files_changed', 'commands', 'checks_passed', 'checks_failed', 'provider_name', 'provider_id', 'model', 'validation_summary', 'event_log', 'suite'];
   const lines = [headers.join(',')];
   for (const record of records) {
     const row: Record<string, unknown> = {
@@ -512,6 +714,7 @@ export interface EvaluationAggregate {
   by_mode: ModeSummary[];
   comparison: ModeSummary[];
   by_category: Array<{ category: TaskCategory; total: number; success: number; success_rate: number; avg_tool_calls: number; avg_wall_clock_ms: number }>;
+  by_suite: Array<{ suite: TaskSuite; total: number; success: number; success_rate: number }>;
   failure_taxonomy: Record<string, number>;
   caveats: string[];
 }
@@ -538,7 +741,8 @@ function summarizeMode(records: EvaluationRunRecord[], mode: EvaluationMode | 'a
 }
 
 export function aggregateEvaluation(records: EvaluationRunRecord[]): EvaluationAggregate {
-  const categories: TaskCategory[] = ['bug_fix', 'feature_addition', 'refactor'];
+  const categories: TaskCategory[] = ['bug_fix', 'feature_addition', 'refactor', 'multi_file_bug', 'terminal']
+    .filter((category) => ['bug_fix', 'feature_addition', 'refactor'].includes(category) || records.some((record) => record.category === category)) as TaskCategory[];
   const byCategory = categories.map((category) => {
     const selected = records.filter((record) => record.category === category);
     const success = selected.filter((record) => record.outcome === 'success').length;
@@ -568,6 +772,13 @@ export function aggregateEvaluation(records: EvaluationRunRecord[]): EvaluationA
     by_mode: [summarizeMode(records, 'all'), summarizeMode(records, 'deterministic'), summarizeMode(records, 'live')],
     comparison: [summarizeMode(records, 'deterministic'), summarizeMode(records, 'live')],
     by_category: byCategory,
+    by_suite: (['core', 'hard', 'terminal'] as TaskSuite[])
+      .filter((suite) => records.some((record) => (record.suite ?? 'core') === suite))
+      .map((suite) => {
+        const selected = records.filter((record) => (record.suite ?? 'core') === suite);
+        const success = selected.filter((record) => record.outcome === 'success').length;
+        return { suite, total: selected.length, success, success_rate: selected.length === 0 ? 0 : Math.round((success / selected.length) * 10000) / 100 };
+      }),
     failure_taxonomy: failureTaxonomy,
     caveats,
   };
@@ -605,6 +816,12 @@ ${aggregate.comparison.map(modeRow).join('\n')}
 |---|---:|---:|---:|---:|---:|
 ${aggregate.by_category.map((row) => `| ${row.category} | ${row.total} | ${row.success} | ${row.success_rate}% | ${row.avg_tool_calls} | ${row.avg_wall_clock_ms} |`).join('\n')}
 
+${aggregate.by_suite.length > 0 ? `## By suite
+
+| Suite | Runs | Success | Success rate |
+|---|---:|---:|---:|
+${aggregate.by_suite.map((row) => `| ${row.suite} | ${row.total} | ${row.success} | ${row.success_rate}% |`).join('\n')}
+` : ''}
 ## Failure taxonomy
 
 ${failureRows.length === 0 ? 'No non-success runs were recorded in this aggregate.' : ['| Failure type | Count |', '|---|---:|', ...failureRows.map(([name, count]) => `| ${name} | ${count} |`)].join('\n')}

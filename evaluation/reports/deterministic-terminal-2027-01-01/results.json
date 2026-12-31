@@ -1,0 +1,958 @@
+[
+  {
+    "run_id": "eval-deterministic-term-log-error-report",
+    "task_id": "term-log-error-report",
+    "title": "Log error report",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 323,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-log-error-report",
+    "event_log": "runs/term-log-error-report.events.jsonl",
+    "started_at": "2026-12-31T20:42:49.207Z",
+    "finished_at": "2026-12-31T20:42:49.531Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-csv-sales-summary",
+    "task_id": "term-csv-sales-summary",
+    "title": "CSV sales summary",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 143,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-csv-sales-summary",
+    "event_log": "runs/term-csv-sales-summary.events.jsonl",
+    "started_at": "2026-12-31T20:42:49.532Z",
+    "finished_at": "2026-12-31T20:42:49.676Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-rename-photos",
+    "task_id": "term-rename-photos",
+    "title": "Rename photos",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 166,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-rename-photos",
+    "event_log": "runs/term-rename-photos.events.jsonl",
+    "started_at": "2026-12-31T20:42:49.679Z",
+    "finished_at": "2026-12-31T20:42:49.846Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-dedupe-emails",
+    "task_id": "term-dedupe-emails",
+    "title": "Deduplicate emails",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 155,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-dedupe-emails",
+    "event_log": "runs/term-dedupe-emails.events.jsonl",
+    "started_at": "2026-12-31T20:42:49.847Z",
+    "finished_at": "2026-12-31T20:42:50.003Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-large-files-report",
+    "task_id": "term-large-files-report",
+    "title": "Large files report",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 155,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-large-files-report",
+    "event_log": "runs/term-large-files-report.events.jsonl",
+    "started_at": "2026-12-31T20:42:50.006Z",
+    "finished_at": "2026-12-31T20:42:50.161Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-merge-config-json",
+    "task_id": "term-merge-config-json",
+    "title": "Merge config JSON",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 152,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-merge-config-json",
+    "event_log": "runs/term-merge-config-json.events.jsonl",
+    "started_at": "2026-12-31T20:42:50.162Z",
+    "finished_at": "2026-12-31T20:42:50.315Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-extract-todos",
+    "task_id": "term-extract-todos",
+    "title": "Extract TODOs",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 154,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-extract-todos",
+    "event_log": "runs/term-extract-todos.events.jsonl",
+    "started_at": "2026-12-31T20:42:50.316Z",
+    "finished_at": "2026-12-31T20:42:50.471Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-git-stage-src-only",
+    "task_id": "term-git-stage-src-only",
+    "title": "Stage only src changes",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 222,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 24,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-git-stage-src-only",
+    "event_log": "runs/term-git-stage-src-only.events.jsonl",
+    "started_at": "2026-12-31T20:42:50.797Z",
+    "finished_at": "2026-12-31T20:42:51.020Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-git-restore-config",
+    "task_id": "term-git-restore-config",
+    "title": "Restore one file from git",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 173,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 24,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-git-restore-config",
+    "event_log": "runs/term-git-restore-config.events.jsonl",
+    "started_at": "2026-12-31T20:42:51.348Z",
+    "finished_at": "2026-12-31T20:42:51.522Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-git-log-report",
+    "task_id": "term-git-log-report",
+    "title": "Git log report",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 202,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 22,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-git-log-report",
+    "event_log": "runs/term-git-log-report.events.jsonl",
+    "started_at": "2026-12-31T20:42:52.204Z",
+    "finished_at": "2026-12-31T20:42:52.406Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-git-find-introducing-commit",
+    "task_id": "term-git-find-introducing-commit",
+    "title": "Find introducing commit",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 262,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 22,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-git-find-introducing-commit",
+    "event_log": "runs/term-git-find-introducing-commit.events.jsonl",
+    "started_at": "2026-12-31T20:42:52.923Z",
+    "finished_at": "2026-12-31T20:42:53.186Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-fix-runnable-script",
+    "task_id": "term-fix-runnable-script",
+    "title": "Fix runnable script",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 3,
+    "iterations": 3,
+    "tool_calls": 3,
+    "tool_calls_by_name": {
+      "run_command": 2,
+      "edit_file": 1
+    },
+    "wall_clock_ms": 169,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 23,
+    "files_changed": 1,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "--- a/run.sh\n+++ b/run.sh\n@@ +1 -1 @@\n-#/bin/sh\n+#!/bin/sh\n echo \"hello from run.sh\"\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-fix-runnable-script",
+    "event_log": "runs/term-fix-runnable-script.events.jsonl",
+    "started_at": "2026-12-31T20:42:53.188Z",
+    "finished_at": "2026-12-31T20:42:53.357Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-repair-symlink",
+    "task_id": "term-repair-symlink",
+    "title": "Repair broken symlink",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 152,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-repair-symlink",
+    "event_log": "runs/term-repair-symlink.events.jsonl",
+    "started_at": "2026-12-31T20:42:53.442Z",
+    "finished_at": "2026-12-31T20:42:53.594Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-sha256-manifest",
+    "task_id": "term-sha256-manifest",
+    "title": "SHA-256 manifest",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 166,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-sha256-manifest",
+    "event_log": "runs/term-sha256-manifest.events.jsonl",
+    "started_at": "2026-12-31T20:42:53.596Z",
+    "finished_at": "2026-12-31T20:42:53.763Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-env-to-json",
+    "task_id": "term-env-to-json",
+    "title": "Env file to typed JSON",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 150,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-env-to-json",
+    "event_log": "runs/term-env-to-json.events.jsonl",
+    "started_at": "2026-12-31T20:42:53.764Z",
+    "finished_at": "2026-12-31T20:42:53.914Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-markdown-toc",
+    "task_id": "term-markdown-toc",
+    "title": "Markdown table of contents",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 154,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-markdown-toc",
+    "event_log": "runs/term-markdown-toc.events.jsonl",
+    "started_at": "2026-12-31T20:42:53.915Z",
+    "finished_at": "2026-12-31T20:42:54.070Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-cleanup-tmp-files",
+    "task_id": "term-cleanup-tmp-files",
+    "title": "Clean up tmp files",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 2,
+    "iterations": 2,
+    "tool_calls": 2,
+    "tool_calls_by_name": {
+      "run_command": 2
+    },
+    "wall_clock_ms": 155,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 18,
+    "files_changed": 0,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-cleanup-tmp-files",
+    "event_log": "runs/term-cleanup-tmp-files.events.jsonl",
+    "started_at": "2026-12-31T20:42:54.072Z",
+    "finished_at": "2026-12-31T20:42:54.230Z",
+    "failure_taxonomy": "none"
+  },
+  {
+    "run_id": "eval-deterministic-term-python-report-script",
+    "task_id": "term-python-report-script",
+    "title": "Fix and run Python report",
+    "suite": "terminal",
+    "category": "terminal",
+    "mode": "deterministic",
+    "outcome": "success",
+    "state_status": "done",
+    "turns": 3,
+    "iterations": 3,
+    "tool_calls": 3,
+    "tool_calls_by_name": {
+      "run_command": 2,
+      "edit_file": 1
+    },
+    "wall_clock_ms": 223,
+    "retries": 0,
+    "recovery_events": 0,
+    "replans": 0,
+    "approvals": 0,
+    "events": 23,
+    "files_changed": 1,
+    "commands": 2,
+    "validation": [
+      {
+        "name": "held-out",
+        "cmd": "node <held-out-validator> <workspace>",
+        "status": "pass",
+        "exit_code": 0,
+        "summary": "passed"
+      }
+    ],
+    "checks_passed": 1,
+    "checks_failed": 0,
+    "final_diff": "--- a/process.py\n+++ b/process.py\n@@ +2 -2 @@\n numbers = []\n with open(\"numbers.txt\") as f:\n     for line in f:\n         line = line.strip()\n         if line:\n             numbers.append(int(line))\n \n-count = len(numbers) - 1\n-total = sum(numbers[:-1])\n+count = len(numbers)\n+total = sum(numbers)\n maximum = max(numbers) if numbers else 0\n \n with open(\"result.txt\", \"w\") as f:\n     f.write(f\"count={count} sum={total} max={maximum}\\n\")\n",
+    "provider": {
+      "name": "deterministic-scripted",
+      "model": "scripted"
+    },
+    "config": {
+      "mode": "deterministic",
+      "providerName": "deterministic-scripted",
+      "seed": 42,
+      "temperature": 0,
+      "maxIterations": 40,
+      "maxErrors": 3
+    },
+    "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-python-report-script",
+    "event_log": "runs/term-python-report-script.events.jsonl",
+    "started_at": "2026-12-31T20:42:54.232Z",
+    "finished_at": "2026-12-31T20:42:54.456Z",
+    "failure_taxonomy": "none"
+  }
+]

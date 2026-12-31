@@ -111,3 +111,124 @@ node --experimental-strip-types evaluation/runners/run-evaluation.ts \
 5. Updated `PLAN.md` Phase 10 status and result claims from those retained records.
 
 See also: [architecture](architecture.md), [demo scenarios and screenshot checklist](demo-scenarios.md), and [limitations and future work](limitations-and-future-work.md).
+
+## Fase 2.1 harder suites (2027-01-01)
+
+The original 12-task suite is now the `core` suite and is unchanged
+(`evaluation/tasks/tasks.json`, 4 bug_fix / 4 feature_addition / 4 refactor).
+Two harder suites were added beside it; the single-shot baseline and
+OpenCode comparison runners still read only the core file, so their
+12-task comparability is preserved.
+
+| Suite | File | Tasks | Category | Validator |
+|---|---|---:|---|---|
+| `core` | `evaluation/tasks/tasks.json` | 12 | bug_fix / feature_addition / refactor | `validate.mjs` inside the fixture (legacy) |
+| `hard` | `evaluation/tasks/tasks-hard.json` | 14 | `multi_file_bug` | held-out |
+| `terminal` | `evaluation/tasks/tasks-terminal.json` | 18 | `terminal` | held-out |
+
+### Hard suite design
+
+Each task is a synthesized bug spanning at least two source files
+(cross-file imports, async cache race, config merge precedence, CSV
+quoting, pagination cursor, emitter once/off semantics, retry/backoff
+policy, timezone offset rollover, inventory double-release, search
+ranking ties, session sliding expiry, money-split remainders, template
+escaping contexts, queue priority aging). The prompt describes the
+symptom and the required behaviour only; it does not name the faulty
+file or the fix.
+
+### Terminal suite design
+
+Each task requires shell/file/git/data manipulation whose result is a
+final filesystem or git state: log/CSV aggregation, renaming, dedupe,
+large-file report, deep JSON merge, TODO extraction, staging only
+`src/`, restoring one file from git, git log report, finding the commit
+that introduced a string, fixing a script's shebang + executable bit,
+repairing a broken symlink, SHA-256 manifest, typed `.env` conversion,
+Markdown TOC with GitHub anchors, recursive `.tmp` cleanup, and fixing
++ running a Python script. All tasks are solvable inside the Fase 1.5
+sandbox constraints (writes confined to the workspace, network off,
+`run_command` allowlist only — no shell, no `grep`/`sed`/`mv`/`chmod`;
+agents use `node`/`python3`/`git`/`ls`/`cat`/`echo` plus file tools).
+No task requires the network. Git fixtures are created harness-side via
+`setupCommands` (fixed identity and dates) because the agent itself may
+not run `git init`/`git commit`. Note `git add` and `git checkout --`
+are allowed agent commands; `git commit` remains blocked by design, so
+no terminal task requires committing.
+
+### Held-out principle
+
+Hard/terminal validators live in `evaluation/held-out/<task-id>.mjs`,
+outside the task workspace. They are never copied into the fixture and
+never named in the prompt; suite validation enforces both. The runner
+executes `node <validator> <workspace>` after the agent finishes and
+redacts the validator path and assertion detail from the validation
+evidence, so a recovery turn learns only that held-out validation
+failed. Honest limitation: the Fase 1.5 sandbox confines writes and
+masks credential paths but does not make the rest of the filesystem
+unreadable, so held-out here means "not in the fixture or prompt", not
+cryptographic secrecy against an agent that goes exploring outside its
+workspace. Validators assert edge cases beyond the examples in the
+prompt, so hard-coding the prompt's examples does not pass.
+
+### Mutation proof
+
+Every hard/terminal task ships a `mutationScript`: a deliberately
+wrong or partial fix. `mutation-check.ts` builds three fixture copies
+per task and requires the held-out validator to FAIL on the untouched
+fixture, FAIL after the mutation, and PASS after the reference
+solution (`deterministicScript`):
+
+```bash
+node --experimental-strip-types evaluation/runners/mutation-check.ts
+# mutation check: 32/32 tasks discriminate correctly (untouched FAIL, mutation FAIL, reference PASS)
+```
+
+This runs as part of `scripts/check.sh`, so a validator that stops
+discriminating breaks the gate. It proves validator quality, not model
+quality.
+
+### Running the suites
+
+```bash
+# Validate structure (counts, held-out presence, prompt/fixture leaks)
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --validate-suite
+
+# Deterministic harness validation per suite (scripted provider; not live)
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic --suite hard --output evaluation/reports/deterministic-hard-<date>
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic --suite terminal --output evaluation/reports/deterministic-terminal-<date>
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic --suite all --output <dir>
+
+# Live (provider required); hard/terminal get a 40-iteration budget, core keeps 20
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live --suite hard --provider-id <id> --model <model-id> --output <dir>
+```
+
+Default selection is unchanged: with no `--suite`/`--task`/`--category`
+the runner executes the core 12 tasks exactly as before. `--task` and
+`--category` imply `--suite all`. Aggregation is backward compatible:
+records gained an additive `suite` field (old records without it count
+as `core`), `aggregate.json` gained `by_suite`, and `results.csv`
+gained a trailing `suite` column.
+
+A per-task watchdog (120 s deterministic, 900 s live) cancels a run
+that would otherwise hang the dataset — found during Fase 2.1 when a
+`run_command` containing backticks was approval-gated even under
+auto-approve and the headless process exited silently with no dataset.
+Approval-gated commands in headless auto mode remain a known agent-loop
+limitation; the watchdog turns it into a recorded `stopped` outcome
+instead of a lost run.
+
+### Recorded deterministic results (2027-01-01)
+
+- `evaluation/reports/deterministic-hard-2027-01-01/`: 14/14 success.
+- `evaluation/reports/deterministic-terminal-2027-01-01/`: 18/18 success.
+- Core suite re-run the same day: 12/12 success (unchanged behaviour).
+- Mutation check: 32/32 tasks discriminate (untouched FAIL, mutation
+  FAIL, reference PASS).
+
+These are scripted-provider harness-validation results. No live model
+has run the hard/terminal suites yet; live success rates remain
+unmeasured and must not be inferred from the numbers above. Fixture
+workspaces and the per-run Daedalus home were pruned from the recorded
+datasets (nested git fixtures, regenerable from the task definitions);
+manifest, results, aggregate, report, and per-run records are kept.

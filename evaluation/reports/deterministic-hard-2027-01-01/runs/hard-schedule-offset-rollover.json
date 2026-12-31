@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-schedule-offset-rollover",
+  "task_id": "hard-schedule-offset-rollover",
+  "title": "Schedule timezone offset",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 256,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-time.js",
+      "cmd": "node --check src/time.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-schedule.js",
+      "cmd": "node --check src/schedule.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/time.js\n+++ b/src/time.js\n@@ +1 -1 @@\n export function localToUtcIso(localIso, offsetMinutes) {\n   const local = new Date(localIso + 'Z');\n-  return new Date(local.getTime() + offsetMinutes * 60000).toISOString();\n+  return new Date(local.getTime() - offsetMinutes * 60000).toISOString();\n }\n \n export function addDaysUtc(iso, days) {\n   const date = new Date(iso);\n   date.setUTCDate(date.getUTCDate() + days);\n   return date.toISOString();\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-schedule-offset-rollover",
+  "event_log": "runs/hard-schedule-offset-rollover.events.jsonl",
+  "started_at": "2026-12-31T20:42:46.166Z",
+  "finished_at": "2026-12-31T20:42:46.424Z",
+  "failure_taxonomy": "none"
+}

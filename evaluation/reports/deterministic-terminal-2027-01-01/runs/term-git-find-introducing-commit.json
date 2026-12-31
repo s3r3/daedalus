@@ -1,0 +1,53 @@
+{
+  "run_id": "eval-deterministic-term-git-find-introducing-commit",
+  "task_id": "term-git-find-introducing-commit",
+  "title": "Find introducing commit",
+  "suite": "terminal",
+  "category": "terminal",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "run_command": 2
+  },
+  "wall_clock_ms": 262,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 22,
+  "files_changed": 0,
+  "commands": 2,
+  "validation": [
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 1,
+  "checks_failed": 0,
+  "final_diff": "",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-git-find-introducing-commit",
+  "event_log": "runs/term-git-find-introducing-commit.events.jsonl",
+  "started_at": "2026-12-31T20:42:52.923Z",
+  "finished_at": "2026-12-31T20:42:53.186Z",
+  "failure_taxonomy": "none"
+}

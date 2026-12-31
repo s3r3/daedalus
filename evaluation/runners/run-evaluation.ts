@@ -1,14 +1,20 @@
 import { resolve } from 'node:path';
-import { aggregateEvaluation, loadEvaluationTasks, readRecords, runEvaluation, selectTasks, writeDataset, type EvaluationMode, type ModelStrategy, type TaskCategory } from './evaluation-core.ts';
+import { aggregateEvaluation, loadEvaluationTasks, readRecords, runEvaluation, selectTasks, suiteOf, writeDataset, type EvaluationMode, type ModelStrategy, type SuiteSelection, type TaskCategory } from './evaluation-core.ts';
 
 function usage(): string {
   return `Usage:
-  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic [--task <id> ...] [--category bug_fix|feature_addition|refactor] [--limit <n>] [--output <dir>] [--validate-suite]
-  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live [--provider-id <id>] [--model <model>] [--models <a,b,c>] [--model-strategy failover|round-robin] [--task <id> ...] [--output <dir>]
+  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic [--suite core|hard|terminal|all] [--task <id> ...] [--category bug_fix|feature_addition|refactor|multi_file_bug|terminal] [--limit <n>] [--output <dir>] [--validate-suite]
+  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live [--suite core|hard|terminal|all] [--provider-id <id>] [--model <model>] [--models <a,b,c>] [--model-strategy failover|round-robin] [--task <id> ...] [--output <dir>]
 
 Modes:
   deterministic  Scripted-provider harness validation. Never label this as live.
   live           Uses LLM_* env settings and/or <DAEDALUS_HOME>/providers.json provider registry.
+
+Suites:
+  core      Original 12 tasks (default when no --suite/--task/--category is given).
+  hard      Multi-file synthesized-bug tasks with held-out validators.
+  terminal  Shell/file/git final-state tasks with held-out validators.
+  all       Every suite. Implied when --task or --category is given without --suite.
 `;
 }
 
@@ -55,13 +61,18 @@ async function main(): Promise<void> {
 
   const tasks = await loadEvaluationTasks(typeof args.tasks === 'string' ? args.tasks : undefined);
   if (args.validateSuite) {
-    console.log(`suite ok: ${tasks.length} tasks (${tasks.filter((task) => task.category === 'bug_fix').length} bug_fix, ${tasks.filter((task) => task.category === 'feature_addition').length} feature_addition, ${tasks.filter((task) => task.category === 'refactor').length} refactor)`);
+    const count = (suite: string) => tasks.filter((task) => suiteOf(task) === suite).length;
+    console.log(`suite ok: ${tasks.length} tasks (core ${count('core')}: ${tasks.filter((task) => task.category === 'bug_fix').length} bug_fix, ${tasks.filter((task) => task.category === 'feature_addition').length} feature_addition, ${tasks.filter((task) => task.category === 'refactor').length} refactor; hard ${count('hard')} multi_file_bug; terminal ${count('terminal')} terminal)`);
     return;
   }
 
   const mode = (typeof args.mode === 'string' ? args.mode : 'deterministic') as EvaluationMode;
   if (mode !== 'deterministic' && mode !== 'live') throw new Error(`--mode must be deterministic or live, got ${mode}`);
+  const suiteArg = typeof args.suite === 'string' ? args.suite as SuiteSelection : undefined;
+  if (suiteArg !== undefined && !['core', 'hard', 'terminal', 'all'].includes(suiteArg)) throw new Error(`--suite must be core, hard, terminal, or all, got ${suiteArg}`);
+  const suite: SuiteSelection = suiteArg ?? (Array.isArray(args.task) || typeof args.category === 'string' ? 'all' : 'core');
   const selected = selectTasks(tasks, {
+    suite,
     taskIds: Array.isArray(args.task) ? args.task : undefined,
     category: typeof args.category === 'string' ? args.category as TaskCategory : undefined,
     limit: typeof args.limit === 'string' ? Number(args.limit) : undefined,
@@ -70,6 +81,7 @@ async function main(): Promise<void> {
   const outputRoot = resolve(typeof args.output === 'string' ? args.output : `evaluation/reports/${mode}-${stamp}`);
   const { records } = await runEvaluation({
     mode,
+    suite,
     outputRoot,
     taskIds: selected.map((task) => task.id),
     providerId: typeof args['provider-id'] === 'string' ? args['provider-id'] : undefined,

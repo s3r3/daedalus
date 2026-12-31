@@ -1,0 +1,931 @@
+[
+  {
+    "id": "hard-cart-discount-rounding",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Cart discount rounding",
+    "goal": "Customers report the charged total is sometimes a cent higher than the sum of the discounted line totals shown on the receipt, especially when buying several units of a discounted item. The discount is meant to apply to each line total (unit price times quantity), rounded once per line. Find and fix the cause; do not change the public function signatures.",
+    "doneCriteria": [
+      "Inspect the pricing, cart, and receipt modules",
+      "Discount is applied once per line total and the charged total equals the sum of receipt lines"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/pricing.js": "export function discountedUnitCents(priceCents, discountPct) {\n  return Math.round(priceCents * (1 - discountPct / 100));\n}\n\nexport function discountedLineCents(priceCents, quantity, discountPct) {\n  return discountedUnitCents(priceCents, discountPct) * quantity;\n}\n",
+      "src/cart.js": "import { discountedLineCents } from './pricing.js';\n\nexport function totalCents(items) {\n  return items.reduce((sum, item) => sum + discountedLineCents(item.priceCents, item.quantity, item.discountPct ?? 0), 0);\n}\n",
+      "src/receipt.js": "import { discountedLineCents } from './pricing.js';\n\nexport function receiptLines(items) {\n  return items.map((item) => ({ name: item.name, lineCents: discountedLineCents(item.priceCents, item.quantity, item.discountPct ?? 0) }));\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-pricing.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/pricing.js"
+        ]
+      },
+      {
+        "name": "syntax-cart.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/cart.js"
+        ]
+      },
+      {
+        "name": "syntax-receipt.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/receipt.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-cart-discount-rounding.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/pricing.js"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/pricing.js",
+          "old_string": "export function discountedLineCents(priceCents, quantity, discountPct) {\n  return discountedUnitCents(priceCents, discountPct) * quantity;\n}",
+          "new_string": "export function discountedLineCents(priceCents, quantity, discountPct) {\n  return Math.round(priceCents * quantity * (1 - discountPct / 100));\n}"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/pricing.js",
+          "old_string": "return Math.round(priceCents * (1 - discountPct / 100));",
+          "new_string": "return Math.floor(priceCents * (1 - discountPct / 100));"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-async-cache-race",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Async cache stale refill",
+    "goal": "A data layer caches async loads. Symptoms: concurrent readers of the same key each trigger their own load instead of sharing one; and if a key is invalidated while a load is still in flight, the stale in-flight result quietly becomes the cached value, so the next reader gets old data instead of loading fresh data. A failed load must not be cached, so the next reader retries. Fix the cache; keep its public API.",
+    "doneCriteria": [
+      "Inspect the cache and its caller",
+      "Failed loads are not cached, invalidation during a load prevents stale refill, and concurrent readers share one load"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/cache.js": "export class AsyncCache {\n  #entries = new Map();\n\n  async get(key, loader) {\n    if (this.#entries.has(key)) return this.#entries.get(key);\n    const value = await loader();\n    this.#entries.set(key, value);\n    return value;\n  }\n\n  invalidate(key) {\n    this.#entries.delete(key);\n  }\n}\n",
+      "src/fetcher.js": "import { AsyncCache } from './cache.js';\n\nconst cache = new AsyncCache();\nexport function fetchUser(id, loader) {\n  return cache.get(`user:${id}`, loader);\n}\nexport function invalidateUser(id) {\n  cache.invalidate(`user:${id}`);\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-cache.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/cache.js"
+        ]
+      },
+      {
+        "name": "syntax-fetcher.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/fetcher.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-async-cache-race.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/cache.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/cache.js",
+          "content": "export class AsyncCache {\n  #entries = new Map();\n  #generations = new Map();\n\n  async get(key, loader) {\n    if (this.#entries.has(key)) return this.#entries.get(key);\n    const generation = this.#generations.get(key) ?? 0;\n    const promise = (async () => loader())();\n    this.#entries.set(key, promise);\n    try {\n      const value = await promise;\n      if ((this.#generations.get(key) ?? 0) !== generation && this.#entries.get(key) === promise) {\n        this.#entries.delete(key);\n      }\n      return value;\n    } catch (error) {\n      if (this.#entries.get(key) === promise) this.#entries.delete(key);\n      throw error;\n    }\n  }\n\n  invalidate(key) {\n    this.#generations.set(key, (this.#generations.get(key) ?? 0) + 1);\n    this.#entries.delete(key);\n  }\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/cache.js",
+          "content": "export class AsyncCache {\n  #entries = new Map();\n  #inflight = new Map();\n\n  async get(key, loader) {\n    if (this.#entries.has(key)) return this.#entries.get(key);\n    if (this.#inflight.has(key)) return this.#inflight.get(key);\n    const promise = (async () => {\n      const value = await loader();\n      this.#entries.set(key, value);\n      this.#inflight.delete(key);\n      return value;\n    })();\n    this.#inflight.set(key, promise);\n    return promise;\n  }\n\n  invalidate(key) {\n    this.#entries.delete(key);\n  }\n}\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-config-merge-precedence",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Config merge precedence",
+    "goal": "Application config is built by merging defaults with a user config object, then applying environment overrides. Reports: a user list setting ends up containing the defaults plus their entries instead of replacing them; setting a value to null in user config does not clear the default; and numeric/boolean settings overridden from the environment arrive as strings, breaking comparisons. Environment values should be coerced to the type of the existing default when that default is a number or boolean. Fix the config modules; keep exported names.",
+    "doneCriteria": [
+      "Inspect the merge and environment-override modules",
+      "Apply the related part of the fix in the other module",
+      "Arrays replace, null clears, nested objects merge, and env overrides are coerced to the default type"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/config.js": "export function mergeConfig(base, override) {\n  const out = { ...base };\n  for (const [key, value] of Object.entries(override ?? {})) {\n    if (value === undefined || value === null) continue;\n    if (Array.isArray(value) && Array.isArray(out[key])) out[key] = [...out[key], ...value];\n    else if (value && typeof value === 'object' && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) out[key] = mergeConfig(out[key], value);\n    else out[key] = value;\n  }\n  return out;\n}\n",
+      "src/load.js": "import { mergeConfig } from './config.js';\n\nexport function loadConfig(defaults, userConfig, env) {\n  const merged = mergeConfig(defaults, userConfig);\n  for (const [key, value] of Object.entries(env ?? {})) {\n    if (key in merged) merged[key] = value;\n  }\n  return merged;\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-config.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/config.js"
+        ]
+      },
+      {
+        "name": "syntax-load.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/load.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-config-merge-precedence.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/config.js"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/config.js",
+          "old_string": "    if (value === undefined || value === null) continue;\n    if (Array.isArray(value) && Array.isArray(out[key])) out[key] = [...out[key], ...value];",
+          "new_string": "    if (value === undefined) continue;\n    if (Array.isArray(value)) out[key] = [...value];"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/load.js",
+          "old_string": "    if (key in merged) merged[key] = value;",
+          "new_string": "    if (!(key in merged)) continue;\n    const current = merged[key];\n    if (typeof current === 'number') merged[key] = Number(value);\n    else if (typeof current === 'boolean') merged[key] = value === 'true' || value === '1';\n    else merged[key] = value;"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/config.js",
+          "old_string": "out[key] = [...out[key], ...value];",
+          "new_string": "out[key] = [...value];"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-csv-quoted-fields",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "CSV quoted fields",
+    "goal": "Importing CSV files from spreadsheets corrupts some rows: fields containing escaped double quotes come back with stray quote characters, files with Windows line endings leave a trailing carriage return on the last field of each row, and a trailing newline at end of file produces a phantom empty record. Quoted fields may contain commas. Fix the parser so imported records are clean; keep exported names.",
+    "doneCriteria": [
+      "Inspect the CSV parser and record mapping",
+      "Escaped quotes, CRLF, quoted commas, and trailing newline are handled without phantom records"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/parser.js": "export function parseCsv(text) {\n  const rows = [];\n  for (const line of text.split('\\n')) {\n    if (line === '' && rows.length > 0) { rows.push(['']); continue; }\n    const fields = [];\n    let field = '';\n    let inQuotes = false;\n    for (let i = 0; i < line.length; i++) {\n      const ch = line[i];\n      if (ch === '\"') { inQuotes = !inQuotes; continue; }\n      if (ch === ',' && !inQuotes) { fields.push(field); field = ''; continue; }\n      field += ch;\n    }\n    fields.push(field);\n    rows.push(fields);\n  }\n  return rows;\n}\n",
+      "src/rows.js": "import { parseCsv } from './parser.js';\n\nexport function toRecords(text) {\n  const [header, ...rows] = parseCsv(text);\n  return rows.map((row) => Object.fromEntries(header.map((name, i) => [name, row[i] ?? ''])));\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-parser.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/parser.js"
+        ]
+      },
+      {
+        "name": "syntax-rows.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/rows.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-csv-quoted-fields.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/parser.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/parser.js",
+          "content": "export function parseCsv(text) {\n  const rows = [];\n  let row = [];\n  let field = '';\n  let inQuotes = false;\n  const src = text.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');\n  for (let i = 0; i < src.length; i++) {\n    const ch = src[i];\n    if (inQuotes) {\n      if (ch === '\"') {\n        if (src[i + 1] === '\"') { field += '\"'; i++; }\n        else inQuotes = false;\n      } else field += ch;\n    } else if (ch === '\"') inQuotes = true;\n    else if (ch === ',') { row.push(field); field = ''; }\n    else if (ch === '\\n') { row.push(field); rows.push(row); row = []; field = ''; }\n    else field += ch;\n  }\n  if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }\n  return rows;\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/parser.js",
+          "old_string": "for (const line of text.split('\\n')) {",
+          "new_string": "for (const line of text.replace(/\\r\\n/g, '\\n').split('\\n')) {"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-pagination-cursor",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Pagination cursor repeats",
+    "goal": "A list API pages through records with a cursor. Clients see the last record of each page repeated as the first record of the next page, and after the final page the API still hands out a next cursor, so clients loop forever fetching empty pages. The cursor is the id of the last record already seen; a null next cursor means no more pages. Fix paging; keep exported names.",
+    "doneCriteria": [
+      "Inspect the store and API paging modules",
+      "Pages never repeat records and the final page reports a null next cursor"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/store.js": "export function createStore(records) {\n  return {\n    list(cursor, limit) {\n      const start = cursor == null ? 0 : records.findIndex((r) => r.id === cursor);\n      const items = records.slice(start, start + limit);\n      const nextCursor = items.length > 0 ? items[items.length - 1].id : null;\n      return { items, nextCursor };\n    },\n  };\n}\n",
+      "src/api.js": "export function page(store, cursor, limit) {\n  const { items, nextCursor } = store.list(cursor, limit);\n  return { data: items, next: nextCursor };\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-store.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/store.js"
+        ]
+      },
+      {
+        "name": "syntax-api.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/api.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-pagination-cursor.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/store.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/store.js",
+          "content": "export function createStore(records) {\n  return {\n    list(cursor, limit) {\n      const start = cursor == null ? 0 : records.findIndex((r) => r.id === cursor) + 1;\n      const items = records.slice(start, start + limit);\n      const hasMore = start + items.length < records.length;\n      const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;\n      return { items, nextCursor };\n    },\n  };\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/store.js",
+          "old_string": "records.findIndex((r) => r.id === cursor);",
+          "new_string": "records.findIndex((r) => r.id === cursor) + 1;"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-emitter-once-off",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Event emitter once/off",
+    "goal": "An event emitter misbehaves: unsubscribing a handler that was registered with once() does not stop it from firing; a handler registered during emit() fires within that same emit; and a once handler that re-emits the same event recurses into itself. Fix the emitter so off() works for once handlers, emit() works on a snapshot, and once handlers are removed before they run. Keep the public API.",
+    "doneCriteria": [
+      "Inspect the emitter and its bus wrapper",
+      "off removes once handlers, emit uses a snapshot, and once handlers cannot re-enter themselves"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/emitter.js": "export class Emitter {\n  #handlers = new Map();\n\n  on(event, handler) {\n    if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n    this.#handlers.get(event).push(handler);\n  }\n\n  once(event, handler) {\n    const wrapper = (...args) => {\n      this.off(event, wrapper);\n      handler(...args);\n    };\n    this.on(event, wrapper);\n  }\n\n  off(event, handler) {\n    const list = this.#handlers.get(event);\n    if (!list) return;\n    this.#handlers.set(event, list.filter((h) => h !== handler));\n  }\n\n  emit(event, ...args) {\n    const list = this.#handlers.get(event) ?? [];\n    for (const handler of list) handler(...args);\n  }\n}\n",
+      "src/bus.js": "import { Emitter } from './emitter.js';\n\nexport const bus = new Emitter();\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-emitter.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/emitter.js"
+        ]
+      },
+      {
+        "name": "syntax-bus.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/bus.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-emitter-once-off.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/emitter.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/emitter.js",
+          "content": "export class Emitter {\n  #handlers = new Map();\n\n  on(event, handler) {\n    if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n    this.#handlers.get(event).push({ handler, once: false });\n  }\n\n  once(event, handler) {\n    if (!this.#handlers.has(event)) this.#handlers.set(event, []);\n    this.#handlers.get(event).push({ handler, once: true });\n  }\n\n  off(event, handler) {\n    const list = this.#handlers.get(event);\n    if (!list) return;\n    this.#handlers.set(event, list.filter((entry) => entry.handler !== handler));\n  }\n\n  emit(event, ...args) {\n    const list = [...(this.#handlers.get(event) ?? [])];\n    for (const entry of list) {\n      if (entry.once) this.off(event, entry.handler);\n      entry.handler(...args);\n    }\n  }\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/emitter.js",
+          "old_string": "const list = this.#handlers.get(event) ?? [];",
+          "new_string": "const list = [...(this.#handlers.get(event) ?? [])];"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-retry-policy-backoff",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Retry policy and backoff",
+    "goal": "An HTTP client retries failed requests. It currently retries permanent client errors (such as 400 and 404), gives up immediately on 429 and 503, and its delay grows linearly without any cap, ignoring a server-provided Retry-After hint. Retryable statuses are 408, 429, and 5xx. The delay should double each attempt starting from the base delay, never exceed the max delay, and a Retry-After value (seconds) should win when it is larger than the computed delay. Fix the retry modules; keep exported names.",
+    "doneCriteria": [
+      "Inspect the retry policy and backoff modules",
+      "Apply the related part of the fix in the other module",
+      "Only 408/429/5xx retry, delay doubles with a cap, and Retry-After wins when larger"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/retry.js": "export function shouldRetry(status, attempt, maxAttempts) {\n  if (attempt >= maxAttempts) return false;\n  return status >= 400 && status < 500;\n}\n",
+      "src/backoff.js": "export function nextDelayMs(attempt, baseMs, maxMs, retryAfterSeconds) {\n  return baseMs * attempt;\n}\n",
+      "src/client.js": "import { shouldRetry } from './retry.js';\nimport { nextDelayMs } from './backoff.js';\n\nexport function planRetry(status, attempt, options) {\n  if (!shouldRetry(status, attempt, options.maxAttempts)) return null;\n  return nextDelayMs(attempt, options.baseMs, options.maxMs, options.retryAfterSeconds);\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-retry.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/retry.js"
+        ]
+      },
+      {
+        "name": "syntax-backoff.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/backoff.js"
+        ]
+      },
+      {
+        "name": "syntax-client.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/client.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-retry-policy-backoff.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/retry.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/retry.js",
+          "content": "export function shouldRetry(status, attempt, maxAttempts) {\n  if (attempt >= maxAttempts) return false;\n  return status === 408 || status === 429 || status >= 500;\n}\n"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/backoff.js",
+          "content": "export function nextDelayMs(attempt, baseMs, maxMs, retryAfterSeconds) {\n  const computed = Math.min(maxMs, baseMs * 2 ** (attempt - 1));\n  const hinted = retryAfterSeconds ? retryAfterSeconds * 1000 : 0;\n  return Math.max(computed, hinted);\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/retry.js",
+          "content": "export function shouldRetry(status, attempt, maxAttempts) {\n  if (attempt >= maxAttempts) return false;\n  return status === 408 || status === 429 || status >= 500;\n}\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-schedule-offset-rollover",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Schedule timezone offset",
+    "goal": "A scheduler stores a local wall-clock time plus the timezone offset in minutes east of UTC (for example 420 for UTC+7, -300 for UTC-5) and must produce the UTC instant. Jobs fire hours off in the wrong direction, and jobs near midnight land on the wrong day. There is also a helper that adds whole days to a UTC instant and formats it; month and year boundaries must roll over correctly. Fix the time modules; keep exported names and return ISO strings.",
+    "doneCriteria": [
+      "Inspect the time conversion and schedule modules",
+      "Offset sign is correct, midnight rollover works, and day addition crosses month/year boundaries"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/time.js": "export function localToUtcIso(localIso, offsetMinutes) {\n  const local = new Date(localIso + 'Z');\n  return new Date(local.getTime() + offsetMinutes * 60000).toISOString();\n}\n\nexport function addDaysUtc(iso, days) {\n  const date = new Date(iso);\n  date.setUTCDate(date.getUTCDate() + days);\n  return date.toISOString();\n}\n",
+      "src/schedule.js": "import { localToUtcIso, addDaysUtc } from './time.js';\n\nexport function nextRunUtc(localIso, offsetMinutes) {\n  return localToUtcIso(localIso, offsetMinutes);\n}\n\nexport function runAfterDays(iso, days) {\n  return addDaysUtc(iso, days);\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-time.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/time.js"
+        ]
+      },
+      {
+        "name": "syntax-schedule.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/schedule.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-schedule-offset-rollover.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/time.js"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/time.js",
+          "old_string": "local.getTime() + offsetMinutes * 60000",
+          "new_string": "local.getTime() - offsetMinutes * 60000"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/time.js",
+          "old_string": "date.setUTCDate(date.getUTCDate() + days);",
+          "new_string": "date.setUTCDate(date.getUTCDate() - days);"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-inventory-double-release",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Inventory double release",
+    "goal": "Stock reservations leak: after an order is cancelled and also expires, the reserved units are returned twice, so available stock grows beyond the real total. Releasing the same reservation more than once must be a no-op, and cancelling an already-cancelled order must not release again. Reserving more than available must fail without changing stock. Fix the inventory and order modules; keep exported names.",
+    "doneCriteria": [
+      "Inspect the inventory and order modules",
+      "Apply the related part of the fix in the other module",
+      "Release and cancel are idempotent and over-reservation changes nothing"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/inventory.js": "export class Inventory {\n  #available;\n  #reservations = new Map();\n\n  constructor(total) {\n    this.#available = total;\n  }\n\n  get available() {\n    return this.#available;\n  }\n\n  reserve(id, quantity) {\n    if (quantity > this.#available) return false;\n    this.#available -= quantity;\n    this.#reservations.set(id, quantity);\n    return true;\n  }\n\n  release(id) {\n    const quantity = this.#reservations.get(id) ?? 0;\n    this.#available += quantity;\n  }\n}\n",
+      "src/orders.js": "export class Order {\n  constructor(inventory, id, quantity) {\n    this.inventory = inventory;\n    this.id = id;\n    this.quantity = quantity;\n    this.state = inventory.reserve(id, quantity) ? 'reserved' : 'rejected';\n  }\n\n  cancel() {\n    this.inventory.release(this.id);\n    this.state = 'cancelled';\n  }\n\n  expire() {\n    this.inventory.release(this.id);\n    this.state = 'expired';\n  }\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-inventory.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/inventory.js"
+        ]
+      },
+      {
+        "name": "syntax-orders.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/orders.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-inventory-double-release.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/inventory.js"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/inventory.js",
+          "old_string": "    const quantity = this.#reservations.get(id) ?? 0;\n    this.#available += quantity;",
+          "new_string": "    if (!this.#reservations.has(id)) return;\n    const quantity = this.#reservations.get(id);\n    this.#reservations.delete(id);\n    this.#available += quantity;"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/orders.js",
+          "content": "export class Order {\n  constructor(inventory, id, quantity) {\n    this.inventory = inventory;\n    this.id = id;\n    this.quantity = quantity;\n    this.state = inventory.reserve(id, quantity) ? 'reserved' : 'rejected';\n  }\n\n  cancel() {\n    if (this.state !== 'reserved') return;\n    this.inventory.release(this.id);\n    this.state = 'cancelled';\n  }\n\n  expire() {\n    if (this.state !== 'reserved') return;\n    this.inventory.release(this.id);\n    this.state = 'expired';\n  }\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/orders.js",
+          "old_string": "  cancel() {\n    this.inventory.release(this.id);",
+          "new_string": "  cancel() {\n    if (this.state !== 'reserved') return;\n    this.inventory.release(this.id);"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-search-ranking-ties",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Search ranking and ties",
+    "goal": "Site search misses obvious matches: queries with accents or punctuation do not match plain text (searching for the accented or punctuated form should still find documents), repeated words in the query inflate scores, and equal-scoring documents come back in reverse order instead of their original order. Fix tokenization and ranking; keep exported names. Matching is case- and accent-insensitive, each distinct query term counts once per document occurrence, and ties keep input order.",
+    "doneCriteria": [
+      "Inspect the indexing and search modules",
+      "Apply the related part of the fix in the other module",
+      "Apply the related part of the fix in the other module",
+      "Accent/punctuation-insensitive matching, distinct query terms, and stable tie order"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/index.js": "export function tokenize(text) {\n  return text.toLowerCase().split(/\\s+/).filter(Boolean);\n}\n",
+      "src/search.js": "import { tokenize } from './index.js';\n\nexport function search(documents, query) {\n  const terms = tokenize(query);\n  return documents\n    .map((doc, index) => {\n      const words = tokenize(doc.text);\n      const score = terms.reduce((sum, term) => sum + words.filter((w) => w === term).length, 0);\n      return { id: doc.id, score, index };\n    })\n    .filter((entry) => entry.score > 0)\n    .sort((a, b) => b.score - a.score || b.index - a.index)\n    .map((entry) => entry.id);\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-index.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/index.js"
+        ]
+      },
+      {
+        "name": "syntax-search.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/search.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-search-ranking-ties.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/index.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/index.js",
+          "content": "export function tokenize(text) {\n  return text\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n    .split(/[^a-z0-9]+/)\n    .filter(Boolean);\n}\n"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/search.js",
+          "old_string": "const terms = tokenize(query);",
+          "new_string": "const terms = [...new Set(tokenize(query))];"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/search.js",
+          "old_string": "b.score - a.score || b.index - a.index",
+          "new_string": "b.score - a.score || a.index - b.index"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/index.js",
+          "content": "export function tokenize(text) {\n  return text\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n    .split(/[^a-z0-9]+/)\n    .filter(Boolean);\n}\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-session-sliding-expiry",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Session sliding expiry",
+    "goal": "Login sessions expire at the wrong time: activity is supposed to extend a session by the full TTL from the moment of activity (sliding expiry), but active users are still logged out at the original deadline. A session is valid strictly before its expiry instant. Also, when a session is rotated to a new id, the old id must stop working immediately. Fix the session and auth modules; keep exported names. Times are milliseconds since epoch passed in by callers.",
+    "doneCriteria": [
+      "Inspect the session store and auth rotation",
+      "Apply the related part of the fix in the other module",
+      "Apply the related part of the fix in the other module",
+      "Activity slides expiry by the full TTL, the expiry instant itself is invalid, and rotated-away ids are dead"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/session.js": "export class SessionStore {\n  #sessions = new Map();\n\n  constructor(ttlMs) {\n    this.ttlMs = ttlMs;\n  }\n\n  create(id, now) {\n    const session = { id, createdAt: now, expiresAt: now + this.ttlMs };\n    this.#sessions.set(id, session);\n    return session;\n  }\n\n  validate(id, now) {\n    const session = this.#sessions.get(id);\n    if (!session) return null;\n    if (now > session.expiresAt) return null;\n    return session;\n  }\n\n  touch(id, now) {\n    const session = this.#sessions.get(id);\n    if (!session) return null;\n    session.expiresAt = session.createdAt + this.ttlMs;\n    return session;\n  }\n\n  destroy(id) {\n    this.#sessions.delete(id);\n  }\n}\n",
+      "src/auth.js": "export function rotateSession(store, oldId, newId, now) {\n  const session = store.validate(oldId, now);\n  if (!session) return null;\n  return store.create(newId, now);\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-session.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/session.js"
+        ]
+      },
+      {
+        "name": "syntax-auth.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/auth.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-session-sliding-expiry.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/session.js"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/session.js",
+          "old_string": "if (now > session.expiresAt) return null;",
+          "new_string": "if (now >= session.expiresAt) return null;"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/session.js",
+          "old_string": "session.expiresAt = session.createdAt + this.ttlMs;",
+          "new_string": "session.expiresAt = now + this.ttlMs;"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/auth.js",
+          "old_string": "  return store.create(newId, now);",
+          "new_string": "  store.destroy(oldId);\n  return store.create(newId, now);"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/session.js",
+          "old_string": "session.expiresAt = session.createdAt + this.ttlMs;",
+          "new_string": "session.expiresAt = now + this.ttlMs;"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-money-split-remainder",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Money split remainder",
+    "goal": "Splitting a bill by weights loses cents: the recorded shares add up to less than the total whenever the division is not exact. Shares must be whole cents, sum exactly to the total, and leftover cents go one each to the shares with the largest fractional remainders (earliest share wins ties). Fix the split and ledger modules; keep exported names.",
+    "doneCriteria": [
+      "Inspect the split and ledger modules",
+      "Shares are whole cents, sum to the total, and leftovers follow largest remainders"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/split.js": "export function splitAmount(totalCents, weights) {\n  const weightSum = weights.reduce((a, b) => a + b, 0);\n  return weights.map((weight) => Math.floor((totalCents * weight) / weightSum));\n}\n",
+      "src/ledger.js": "import { splitAmount } from './split.js';\n\nexport function recordSplit(totalCents, weights) {\n  const shares = splitAmount(totalCents, weights);\n  return { shares, recordedTotal: shares.reduce((a, b) => a + b, 0) };\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-split.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/split.js"
+        ]
+      },
+      {
+        "name": "syntax-ledger.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/ledger.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-money-split-remainder.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/split.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/split.js",
+          "content": "export function splitAmount(totalCents, weights) {\n  const weightSum = weights.reduce((a, b) => a + b, 0);\n  const exact = weights.map((weight) => (totalCents * weight) / weightSum);\n  const shares = exact.map((value) => Math.floor(value));\n  let leftover = totalCents - shares.reduce((a, b) => a + b, 0);\n  const order = exact\n    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))\n    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);\n  for (const entry of order) {\n    if (leftover <= 0) break;\n    shares[entry.index] += 1;\n    leftover -= 1;\n  }\n  return shares;\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/split.js",
+          "content": "export function splitAmount(totalCents, weights) {\n  const weightSum = weights.reduce((a, b) => a + b, 0);\n  const shares = weights.map((weight) => Math.floor((totalCents * weight) / weightSum));\n  shares[0] += totalCents - shares.reduce((a, b) => a + b, 0);\n  return shares;\n}\n"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-template-escape-contexts",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Template escaping contexts",
+    "goal": "Rendered HTML has two problems: user text containing quotes breaks out of attribute values, and already-escaped text in attributes is escaped a second time so users see literal entity text. Text content must escape &, <, >; attribute values must additionally escape double quotes; and escaping must be idempotent for the entities this module itself produces (&amp; &lt; &gt; &quot;). Fix the escape and render modules; keep exported names.",
+    "doneCriteria": [
+      "Inspect the escape and render modules",
+      "Apply the related part of the fix in the other module",
+      "Text and attribute contexts escape correctly and escaping is idempotent for own entities"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/escape.js": "export function escapeHtml(text) {\n  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nexport function escapeAttr(text) {\n  return escapeHtml(text);\n}\n",
+      "src/render.js": "import { escapeHtml, escapeAttr } from './escape.js';\n\nexport function renderText(text) {\n  return `<p>${text}</p>`;\n}\n\nexport function renderLink(href, label) {\n  return `<a href=\"${escapeAttr(escapeHtml(href))}\">${escapeHtml(label)}</a>`;\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-escape.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/escape.js"
+        ]
+      },
+      {
+        "name": "syntax-render.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/render.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-template-escape-contexts.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/escape.js"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/escape.js",
+          "content": "const ENTITY = /&(?!(amp|lt|gt|quot);)/g;\n\nexport function escapeHtml(text) {\n  return String(text).replace(ENTITY, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nexport function escapeAttr(text) {\n  return escapeHtml(text).replace(/\"/g, '&quot;');\n}\n"
+        }
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "path": "src/render.js",
+          "content": "import { escapeHtml, escapeAttr } from './escape.js';\n\nexport function renderText(text) {\n  return `<p>${escapeHtml(text)}</p>`;\n}\n\nexport function renderLink(href, label) {\n  return `<a href=\"${escapeAttr(href)}\">${escapeHtml(label)}</a>`;\n}\n"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/escape.js",
+          "old_string": "export function escapeAttr(text) {\n  return escapeHtml(text);\n}",
+          "new_string": "export function escapeAttr(text) {\n  return escapeHtml(text).replace(/\"/g, '&quot;');\n}"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hard-queue-priority-aging",
+    "suite": "hard",
+    "category": "multi_file_bug",
+    "title": "Queue priority aging",
+    "goal": "A job queue picks the highest priority job, but low-priority jobs starve forever under a stream of high-priority work, and jobs with equal priority run in reverse arrival order. Effective priority grows by 1 for every full aging interval waited; ties go to the earliest arrival. The queue is constructed with an aging interval in milliseconds and dequeue receives the current time. Fix the queue and worker modules; keep exported names.",
+    "doneCriteria": [
+      "Inspect the queue and worker modules",
+      "Aging prevents starvation and equal effective priorities run in arrival order"
+    ],
+    "setupFiles": {
+      "package.json": "{\n  \"type\": \"module\"\n}\n",
+      "src/queue.js": "export class JobQueue {\n  #jobs = [];\n\n  constructor(agingIntervalMs) {\n    this.agingIntervalMs = agingIntervalMs;\n  }\n\n  enqueue(job, now) {\n    this.#jobs.push({ ...job, enqueuedAt: now });\n  }\n\n  dequeue(now) {\n    if (this.#jobs.length === 0) return null;\n    let best = 0;\n    for (let i = 1; i < this.#jobs.length; i++) {\n      if (this.#jobs[i].priority >= this.#jobs[best].priority) best = i;\n    }\n    return this.#jobs.splice(best, 1)[0];\n  }\n\n  get size() {\n    return this.#jobs.length;\n  }\n}\n",
+      "src/worker.js": "export function nextJob(queue, now) {\n  const job = queue.dequeue(now);\n  return job ? job.id : null;\n}\n"
+    },
+    "validationCommands": [
+      {
+        "name": "syntax-queue.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/queue.js"
+        ]
+      },
+      {
+        "name": "syntax-worker.js",
+        "cmd": "node",
+        "args": [
+          "--check",
+          "src/worker.js"
+        ]
+      }
+    ],
+    "heldOutValidator": "held-out/hard-queue-priority-aging.mjs",
+    "deterministicScript": [
+      {
+        "tool": "read_file",
+        "args": {
+          "path": "src/queue.js"
+        }
+      },
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/queue.js",
+          "old_string": "    let best = 0;\n    for (let i = 1; i < this.#jobs.length; i++) {\n      if (this.#jobs[i].priority >= this.#jobs[best].priority) best = i;\n    }",
+          "new_string": "    const effective = (job) => job.priority + Math.floor((now - job.enqueuedAt) / this.agingIntervalMs);\n    let best = 0;\n    for (let i = 1; i < this.#jobs.length; i++) {\n      if (effective(this.#jobs[i]) > effective(this.#jobs[best])) best = i;\n    }"
+        }
+      }
+    ],
+    "mutationScript": [
+      {
+        "tool": "edit_file",
+        "args": {
+          "path": "src/queue.js",
+          "old_string": "if (this.#jobs[i].priority >= this.#jobs[best].priority) best = i;",
+          "new_string": "if (this.#jobs[i].priority > this.#jobs[best].priority) best = i;"
+        }
+      }
+    ]
+  }
+]

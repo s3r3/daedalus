@@ -1,0 +1,54 @@
+{
+  "run_id": "eval-deterministic-term-python-report-script",
+  "task_id": "term-python-report-script",
+  "title": "Fix and run Python report",
+  "suite": "terminal",
+  "category": "terminal",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 3,
+  "iterations": 3,
+  "tool_calls": 3,
+  "tool_calls_by_name": {
+    "run_command": 2,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 223,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 23,
+  "files_changed": 1,
+  "commands": 2,
+  "validation": [
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 1,
+  "checks_failed": 0,
+  "final_diff": "--- a/process.py\n+++ b/process.py\n@@ +2 -2 @@\n numbers = []\n with open(\"numbers.txt\") as f:\n     for line in f:\n         line = line.strip()\n         if line:\n             numbers.append(int(line))\n \n-count = len(numbers) - 1\n-total = sum(numbers[:-1])\n+count = len(numbers)\n+total = sum(numbers)\n maximum = max(numbers) if numbers else 0\n \n with open(\"result.txt\", \"w\") as f:\n     f.write(f\"count={count} sum={total} max={maximum}\\n\")\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-terminal-2027-01-01/workspaces/term-python-report-script",
+  "event_log": "runs/term-python-report-script.events.jsonl",
+  "started_at": "2026-12-31T20:42:54.232Z",
+  "finished_at": "2026-12-31T20:42:54.456Z",
+  "failure_taxonomy": "none"
+}

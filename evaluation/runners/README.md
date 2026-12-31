@@ -52,3 +52,26 @@ node --experimental-strip-types evaluation/runners/aggregate.ts \
 ```
 
 Multiple `--input` flags can combine deterministic and live datasets; the report keeps the modes separate and marks a mode `not run` when no records exist for it.
+
+## Suites (Fase 2.1)
+
+`--suite core|hard|terminal|all` selects the task suite (default:
+`core`, the original 12 tasks; `--task`/`--category` imply `all`).
+Hard (14 multi-file bugs) and terminal (18 shell/file/git tasks) use
+held-out validators in `evaluation/held-out/` that are never copied
+into the fixture or named in the prompt.
+
+```bash
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic --suite hard --output evaluation/reports/deterministic-hard-<date>
+node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic --suite terminal --output evaluation/reports/deterministic-terminal-<date>
+```
+
+## Mutation check
+
+Proves every held-out validator fails on the untouched fixture and on
+a deliberately wrong/partial fix (`mutationScript`), and passes on the
+reference solution. Also runs inside `scripts/check.sh`.
+
+```bash
+node --experimental-strip-types evaluation/runners/mutation-check.ts [--suite hard|terminal|all] [--task <id> ...] [--json]
+```

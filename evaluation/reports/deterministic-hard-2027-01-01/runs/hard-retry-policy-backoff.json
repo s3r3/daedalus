@@ -1,0 +1,75 @@
+{
+  "run_id": "eval-deterministic-hard-retry-policy-backoff",
+  "task_id": "hard-retry-policy-backoff",
+  "title": "Retry policy and backoff",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 3,
+  "iterations": 3,
+  "tool_calls": 3,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "write_file": 2
+  },
+  "wall_clock_ms": 330,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 19,
+  "files_changed": 2,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-retry.js",
+      "cmd": "node --check src/retry.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-backoff.js",
+      "cmd": "node --check src/backoff.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-client.js",
+      "cmd": "node --check src/client.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 4,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/retry.js\n+++ b/src/retry.js\n@@ +1 -1 @@\n export function shouldRetry(status, attempt, maxAttempts) {\n   if (attempt >= maxAttempts) return false;\n-  return status >= 400 && status < 500;\n+  return status === 408 || status === 429 || status >= 500;\n }\n--- a/src/backoff.js\n+++ b/src/backoff.js\n@@ +3 -1 @@\n export function nextDelayMs(attempt, baseMs, maxMs, retryAfterSeconds) {\n-  return baseMs * attempt;\n+  const computed = Math.min(maxMs, baseMs * 2 ** (attempt - 1));\n+  const hinted = retryAfterSeconds ? retryAfterSeconds * 1000 : 0;\n+  return Math.max(computed, hinted);\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-retry-policy-backoff",
+  "event_log": "runs/hard-retry-policy-backoff.events.jsonl",
+  "started_at": "2026-12-31T20:42:45.833Z",
+  "finished_at": "2026-12-31T20:42:46.164Z",
+  "failure_taxonomy": "none"
+}

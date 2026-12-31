@@ -1,0 +1,68 @@
+{
+  "run_id": "eval-deterministic-hard-queue-priority-aging",
+  "task_id": "hard-queue-priority-aging",
+  "title": "Queue priority aging",
+  "suite": "hard",
+  "category": "multi_file_bug",
+  "mode": "deterministic",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 226,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 14,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax-queue.js",
+      "cmd": "node --check src/queue.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "syntax-worker.js",
+      "cmd": "node --check src/worker.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "held-out",
+      "cmd": "node <held-out-validator> <workspace>",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 3,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/queue.js\n+++ b/src/queue.js\n@@ +2 -1 @@\n export class JobQueue {\n   #jobs = [];\n \n   constructor(agingIntervalMs) {\n     this.agingIntervalMs = agingIntervalMs;\n   }\n \n   enqueue(job, now) {\n     this.#jobs.push({ ...job, enqueuedAt: now });\n   }\n \n   dequeue(now) {\n     if (this.#jobs.length === 0) return null;\n+    const effective = (job) => job.priority + Math.floor((now - job.enqueuedAt) / this.agingIntervalMs);\n     let best = 0;\n     for (let i = 1; i < this.#jobs.length; i++) {\n-      if (this.#jobs[i].priority >= this.#jobs[best].priority) best = i;\n+      if (effective(this.#jobs[i]) > effective(this.#jobs[best])) best = i;\n     }\n     return this.#jobs.splice(best, 1)[0];\n   }\n \n   get size() {\n     return this.#jobs.length;\n   }\n }\n",
+  "provider": {
+    "name": "deterministic-scripted",
+    "model": "scripted"
+  },
+  "config": {
+    "mode": "deterministic",
+    "providerName": "deterministic-scripted",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 40,
+    "maxErrors": 3
+  },
+  "workspace": "/home/hatch/workspace/daedalus-auth-11/evaluation/reports/deterministic-hard-2027-01-01/workspaces/hard-queue-priority-aging",
+  "event_log": "runs/hard-queue-priority-aging.events.jsonl",
+  "started_at": "2026-12-31T20:42:47.995Z",
+  "finished_at": "2026-12-31T20:42:48.222Z",
+  "failure_taxonomy": "none"
+}
