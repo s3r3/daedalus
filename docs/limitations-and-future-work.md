@@ -38,7 +38,7 @@ Core and server path checks reject absolute/relative paths that resolve outside 
 
 ### Command execution is allowlisted, not an OS sandbox
 
-`run_command` uses an executable allowlist, blocks known dangerous/interactive patterns, sets timeouts and output caps, supports cancellation, and kills process groups. It is not a container/VM sandbox. Commands run with the local user's operating-system authority inside the selected working directory. The harness sandbox flag defaults off in the core configuration; when off, child processes inherit the parent environment. Do not run untrusted tasks or repositories without enabling and verifying stronger isolation.
+`run_command` uses an executable allowlist, blocks known dangerous/interactive patterns, sets timeouts and output caps, supports cancellation, and kills process groups. It is not a container/VM sandbox. Commands run with the local user's operating-system authority inside the selected working directory. Since Fase 1.2 (2026-12-31), agent-spawned child processes receive only an environment allowlist (PATH/HOME/LANG/TERM/TMPDIR plus user-approved names via `DAEDALUS_CHILD_ENV_ALLOW`), and registered secret values plus known credential shapes are redacted from tool results, the event log, and structured logs; the human's own Web terminal shell deliberately keeps the full user environment. Do not run untrusted tasks or repositories without enabling and verifying stronger isolation.
 
 ### Provider and model variability
 

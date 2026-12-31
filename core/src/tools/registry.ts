@@ -1,4 +1,5 @@
 import type { ToolCall, ToolResult } from '../contracts.ts';
+import { redactText, redactValue } from '../secrets.ts';
 import type { BackgroundJobManager } from './terminal/jobs.ts';
 
 export type JsonSchema = Record<string, unknown>;
@@ -86,8 +87,11 @@ export class ToolRegistry {
 
   async execute(call: ToolCall, context: ToolExecutionContext): Promise<ToolResult> {
     const tool = this.get(call.tool);
-    const result = await tool.execute(call.args, { ...context, timeoutMs: context.timeoutMs ?? tool.timeoutMs });
-    return { ...result, call_id: result.call_id || call.id, meta: { ...result.meta, tool: tool.name, mutating: tool.mutating } };
+    // Fase 1.2 choke point: streamed output and the final result are
+    // secret-redacted before they can reach the model, event log, or UI.
+    const onOutput = context.onOutput ? (chunk: string) => context.onOutput?.(redactText(chunk)) : undefined;
+    const result = await tool.execute(call.args, { ...context, onOutput, timeoutMs: context.timeoutMs ?? tool.timeoutMs });
+    return { ...result, output: redactText(result.output), call_id: result.call_id || call.id, meta: redactValue({ ...result.meta, tool: tool.name, mutating: tool.mutating }) };
   }
 }
 

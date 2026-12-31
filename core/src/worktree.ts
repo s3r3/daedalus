@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { childEnv } from './secrets.ts';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -35,7 +36,7 @@ type GitResult = { code: number; stdout: string; stderr: string };
 
 function runGit(cwd: string, args: string[]): Promise<GitResult> {
   return new Promise((resolvePromise) => {
-    execFile('git', args, { cwd, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile('git', args, { cwd, env: childEnv(), maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       const code = error ? (typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : 1) : 0;
       resolvePromise({ code, stdout: String(stdout), stderr: String(stderr) });
     });
@@ -140,7 +141,7 @@ export async function applyTaskWorktree(options: {
 
 function gitWithInput(cwd: string, args: string[], input: string): Promise<{ ok: boolean; stderr: string }> {
   return new Promise((resolvePromise) => {
-    const child = execFile('git', args, { cwd, maxBuffer: 32 * 1024 * 1024 }, (error, _stdout, stderr) => {
+    const child = execFile('git', args, { cwd, env: childEnv(), maxBuffer: 32 * 1024 * 1024 }, (error, _stdout, stderr) => {
       resolvePromise({ ok: !error, stderr: String(stderr) });
     });
     child.stdin?.end(input);

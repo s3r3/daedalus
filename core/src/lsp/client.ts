@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { childEnv } from '../secrets.ts';
 import { pathToFileURL } from 'node:url';
 
 export type LspServerConfig = {
@@ -87,7 +88,7 @@ export class LspClient {
 
   async #start(rootPath: string): Promise<void> {
     const child = spawn(this.#config.command, this.#config.args ?? [], {
-      env: { ...process.env, ...(this.#config.env ?? {}) },
+      env: childEnv({ explicit: this.#config.env ?? {} }),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.#process = child;

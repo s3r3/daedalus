@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { childEnv } from '../secrets.ts';
 import { accessSync, constants, existsSync } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -376,7 +377,7 @@ function spawnCapture(
   opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
 ): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolvePromise) => {
-    const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], ...(opts.cwd ? { cwd: opts.cwd } : {}), ...(opts.env ? { env: opts.env } : {}) });
+    const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], env: opts.env ?? childEnv(), ...(opts.cwd ? { cwd: opts.cwd } : {}) });
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
@@ -499,7 +500,10 @@ export async function resolveSheetSidecar(seams: SidecarResolveSeams = {}): Prom
   const startBuild = (): Promise<{ ok: true } | { ok: false; error: string }> => {
     const builder = seams.build ?? ((input: { sourceDir: string; outPath: string; goPath: string; env: NodeJS.ProcessEnv }) =>
       defaultBuildSidecar(input, seams.buildTimeoutMs ?? SIDECAR_BUILD_TIMEOUT_MS));
-    const build = Promise.resolve().then(() => builder({ sourceDir, outPath, goPath, env }));
+    // An explicitly provided seam env is the caller's own contract (tests);
+    // the production path (daemon process.env) gets the allowlist + Go vars.
+    const goEnv = seams.env ? env : childEnv({ source: env, explicit: Object.fromEntries(['GOPATH', 'GOCACHE', 'GOMODCACHE', 'GOPROXY', 'GOFLAGS'].filter((n) => env[n]).map((n) => [n, env[n] as string])) });
+    const build = Promise.resolve().then(() => builder({ sourceDir, outPath, goPath, env: goEnv }));
     sidecarBuilds.set(outPath, build);
     return build;
   };

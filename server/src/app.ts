@@ -166,6 +166,8 @@ import {
   resolveReferences,
   routeByRules,
   translateArtifacts,
+  registerSecret,
+  registerSecretsFromEnv,
   updateTurn,
 } from "@daedalus/core";
 import { collectRoots, listDirectory, listFilesFlat, listPlanDocuments, listRecentFiles, buildTree, resolveInside, MAX_FILE_BYTES, IMAGE_MEDIA_TYPES, MAX_IMAGE_FILE_BYTES } from "./workspace.ts";
@@ -3748,6 +3750,10 @@ export function ensureDaemonToken(daedalusHome: string): string {
     /* missing or invalid — sidecar fields start empty */
   }
   const token = randomBytes(32).toString("hex");
+  // Fase 1.2: the daemon token itself must never surface in tool output,
+  // the event log, or logs — register it for redaction.
+  registerSecret(token);
+  registerSecretsFromEnv();
   try {
     mkdirSync(daedalusHome, { recursive: true });
     writeFileSync(path, JSON.stringify({ ...previous, token }, null, 2) + "\n", { mode: 0o600 });

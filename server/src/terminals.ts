@@ -136,6 +136,10 @@ export class TerminalManager {
     const shell = shellCommand();
     const child = spawn(shell, [], {
       cwd: input.root,
+      // Fase 1.2 exception, deliberate: this is the HUMAN's own shell,
+      // spawned and written to only by the human (the agent cannot write
+      // into it), so it keeps the user's full environment. Agent-spawned
+      // processes use the childEnv allowlist in @daedalus/core.
       env: { ...process.env, TERM: "xterm-256color", FORCE_COLOR: "1" },
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,

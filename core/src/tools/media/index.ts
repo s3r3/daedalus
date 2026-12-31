@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { childEnv } from '../../secrets.ts';
 import { access, mkdir, readFile, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -174,7 +175,7 @@ export type ScreenshotRunner = (binary: string, args: string[]) => Promise<{ cod
 
 const defaultRunner: ScreenshotRunner = (binary, args) =>
   new Promise((resolvePromise) => {
-    execFile(binary, args, { timeout: SCREENSHOT_TIMEOUT_MS, maxBuffer: 4_000_000, windowsHide: true }, (error, _stdout, stderr) => {
+    execFile(binary, args, { timeout: SCREENSHOT_TIMEOUT_MS, maxBuffer: 4_000_000, windowsHide: true, env: childEnv() }, (error, _stdout, stderr) => {
       if (!error) resolvePromise({ code: 0, stderr: '' });
       else resolvePromise({ code: typeof (error as { code?: unknown }).code === 'number' ? ((error as { code: number }).code) : 1, stderr: String(stderr ?? error.message ?? '') });
     });

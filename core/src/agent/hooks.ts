@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ToolResult } from '../contracts.ts';
 import { killGroup } from '../tools/terminal/index.ts';
+import { childEnv } from '../secrets.ts';
 
 /**
  * Project hooks: shell commands a workspace ships in `.daedalus/hooks.json`
@@ -158,7 +159,7 @@ async function hookEnv(base: {
   await writeFile(argsFile, JSON.stringify(base.args ?? null, null, 2), 'utf8');
   const argsJson = JSON.stringify(base.args ?? null);
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...childEnv(),
     DAEDALUS_HOOK_PHASE: base.phase,
     DAEDALUS_HOOK_TOOL: base.tool,
     DAEDALUS_HOOK_COMMAND: base.command,

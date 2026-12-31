@@ -1,3 +1,5 @@
+import { redactText, redactValue } from "./secrets.ts";
+
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 const LEVELS: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
@@ -30,13 +32,13 @@ export function createLogger(
   const emit = (level: LogLevel, msg: string, fields?: Record<string, unknown>): void => {
     if (LEVELS[level] < threshold) return;
     write(
-      JSON.stringify({
+      JSON.stringify(redactValue({
         ts: now().toISOString(),
         level,
-        msg,
+        msg: redactText(msg),
         ...base,
         ...fields,
-      }),
+      })),
     );
   };
 

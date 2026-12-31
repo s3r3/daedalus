@@ -83,6 +83,7 @@ import {
 } from './skills/index.ts';
 import type { ChatOptions, LLMProvider } from './providers/llm/types.ts';
 import { loadSettings, resolveDaedalusHome, resolveThinkingLevel, type Settings } from './settings.ts';
+import { registerSecret, registerSecretsFromEnv } from './secrets.ts';
 
 /**
  * Runtime facade (PLAN.md §3.0): the single entry point both thin clients —
@@ -494,6 +495,11 @@ export class TaskRunner {
   constructor(options: TaskRunnerOptions) {
     this.#options = options;
     this.#settings = options.settings ?? loadSettings();
+    // Fase 1.2: register known secret values so redaction choke points
+    // (tool results, event log, logs) can scrub them from any output.
+    registerSecretsFromEnv();
+    registerSecret(this.#settings.llm.apiKey);
+    for (const provider of options.providerRegistry?.listInternal() ?? []) registerSecret(provider.apiKey);
     this.#workspaceRoot = options.workspaceRoot;
     this.bus = options.bus ?? new EventBus();
     this.store = options.store ?? new TaskStore(resolveDaedalusHome(this.#settings.daedalusHome, options.workspaceRoot));

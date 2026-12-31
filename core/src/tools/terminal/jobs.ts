@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { ToolResult } from '../../contracts.ts';
 import type { ToolDefinition } from '../registry.ts';
 import { killGroup } from './index.ts';
+import { childEnv } from '../../secrets.ts';
 
 /**
  * Background jobs: the agent-side answer to long installs and dev
@@ -84,15 +85,13 @@ export class BackgroundJobManager {
    * layer) has already applied the sandbox allowlist and cwd confinement;
    * this manager only enforces the per-task concurrency cap.
    */
-  start(input: { taskId: string; command: string; args: string[]; cwd: string; sandbox?: boolean }): StartJobResult {
+  start(input: { taskId: string; command: string; args: string[]; cwd: string; sandbox?: boolean; envNames?: string[] }): StartJobResult {
     const running = this.runningCount(input.taskId);
     if (running >= this.#maxPerTask) {
       return { ok: false, reason: 'job_limit', running, max: this.#maxPerTask };
     }
     const id = `job-${++this.#counter}`;
-    const env = input.sandbox
-      ? { PATH: process.env.PATH ?? '/usr/bin:/usr/local/bin', HOME: process.env.HOME ?? '', LANG: process.env.LANG ?? 'C.UTF-8', TERM: process.env.TERM ?? 'dumb' }
-      : process.env;
+    const env = childEnv({ requestedNames: input.envNames });
     const child = spawn(input.command, input.args, { cwd: input.cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const job: BackgroundJob = {
       id,
