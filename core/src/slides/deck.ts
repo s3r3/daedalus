@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { resolveConfinedPathSync } from '../path-confinement.ts';
+import { slugifyAscii } from '../text-safety.ts';
 
 export type DeckTheme = {
   accent?: string;
@@ -138,13 +139,5 @@ export function deckRelativePaths(): { dir: string; file: string; assetsDir: str
 }
 
 export function slugifyTitle(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80)
-    .replace(/-+$/g, '');
-  return slug.length > 0 ? slug : 'deck';
+  return slugifyAscii(title, 'deck', { maxLength: 80, stripDiacritics: true });
 }

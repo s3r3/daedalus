@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import { documentPaths, type DocumentState, type StyleOp } from './document.ts';
 import { newStyleOpId } from './store.ts';
 import { readConfinedFile, writeConfinedFile } from '../path-confinement.ts';
+import { escapeXmlAttribute } from '../text-safety.ts';
 
 /**
  * DOCX re-layout (design decision 5): deterministic style operations,
@@ -48,8 +49,8 @@ async function loadZipBytes(bytes: Buffer): Promise<JSZip> {
 }
 
 function numAttr(xml: string, tag: string, attr: string): number | null {
-  const match = xml.match(new RegExp(`<w:${tag}[^>]*w:${attr}="([0-9.-]+)"`));
-  return match ? Number(match[1]) : null;
+  const value = xmlAttrValue(xml, tag, attr);
+  return value !== null && /^[0-9.-]{1,32}$/.test(value) ? Number(value) : null;
 }
 
 export async function inspectDocxStyles(absPath: string): Promise<DocxStyleState> {
@@ -57,7 +58,13 @@ export async function inspectDocxStyles(absPath: string): Promise<DocxStyleState
   const documentXml = (await zip.file('word/document.xml')?.async('string')) ?? '';
   const stylesXml = (await zip.file('word/styles.xml')?.async('string')) ?? '';
 
-  const pgMarBlocks = documentXml.match(/<w:pgMar[^>]*\/>/g) ?? [];
+  const pgMarBlocks: string[] = [];
+  for (let cursor = 0;;) {
+    const tag = findXmlTag(documentXml, 'pgMar', cursor);
+    if (!tag) break;
+    pgMarBlocks.push(tag.raw);
+    cursor = tag.end;
+  }
   const first = pgMarBlocks[0] ?? '';
   const marginsCm: [number, number, number, number] = [
     Math.round(((numAttr(first, 'pgMar', 'top') ?? 1440) / TWIPS_PER_CM) * 100) / 100,
@@ -66,21 +73,21 @@ export async function inspectDocxStyles(absPath: string): Promise<DocxStyleState
     Math.round(((numAttr(first, 'pgMar', 'left') ?? 1440) / TWIPS_PER_CM) * 100) / 100,
   ];
 
-  const docDefaults = stylesXml.match(/<w:docDefaults>([\s\S]*?)<\/w:docDefaults>/)?.[1] ?? '';
-  const font = docDefaults.match(/<w:rFonts[^>]*w:ascii="([^"]+)"/)?.[1] ?? 'Calibri';
-  const szVal = docDefaults.match(/<w:sz[^>]*w:val="([0-9]+)"/)?.[1];
-  const fontSizePt = szVal ? Number(szVal) / 2 : 11;
-  const lineVal = docDefaults.match(/<w:spacing[^>]*w:line="([0-9]+)"/)?.[1];
-  const lineSpacing = lineVal ? Number(lineVal) / 240 : 1;
-  const headingBlock = stylesXml.match(/<w:style[^>]*w:styleId="Heading1"[^>]*>([\s\S]*?)<\/w:style>/)?.[1] ?? '';
-  const headingFont = headingBlock.match(/<w:rFonts[^>]*w:ascii="([^"]+)"/)?.[1] ?? font;
+  const docDefaults = elementRange(stylesXml, 'docDefaults')?.inner ?? '';
+  const font = xmlAttrValue(docDefaults, 'rFonts', 'ascii') || 'Calibri';
+  const szVal = xmlAttrValue(docDefaults, 'sz', 'val');
+  const fontSizePt = szVal && /^\d{1,9}$/.test(szVal) ? Number(szVal) / 2 : 11;
+  const lineVal = xmlAttrValue(docDefaults, 'spacing', 'line');
+  const lineSpacing = lineVal && /^\d{1,9}$/.test(lineVal) ? Number(lineVal) / 240 : 1;
+  const headingBlock = headingStyleRange(stylesXml)?.block ?? '';
+  const headingFont = xmlAttrValue(headingBlock, 'rFonts', 'ascii') || font;
 
   return {
     marginsCm,
     font,
     fontSizePt,
     lineSpacing: Math.round(lineSpacing * 100) / 100,
-    headingNumbered: /<w:numPr>/.test(headingBlock),
+    headingNumbered: headingBlock.includes('<w:numPr>'),
     headingFont,
     sections: Math.max(1, pgMarBlocks.length),
   };
@@ -112,23 +119,101 @@ export function proposeStyleOps(current: DocxStyleState, target: StyleTarget): S
  */
 export function parseStyleInstruction(text: string): StyleTarget | null {
   const target: StyleTarget = {};
-  const margin = text.match(/margin\s*:?\s*(\d+(?:[.,]\d+)?)\s*[-/]\s*(\d+(?:[.,]\d+)?)\s*[-/]\s*(\d+(?:[.,]\d+)?)\s*[-/]\s*(\d+(?:[.,]\d+)?)/i);
+  const margin = text.match(/margin[ \t]{0,8}:?[ \t]{0,8}(\d{1,9}(?:[.,]\d{1,9})?)[ \t]{0,8}[-/][ \t]{0,8}(\d{1,9}(?:[.,]\d{1,9})?)[ \t]{0,8}[-/][ \t]{0,8}(\d{1,9}(?:[.,]\d{1,9})?)[ \t]{0,8}[-/][ \t]{0,8}(\d{1,9}(?:[.,]\d{1,9})?)/i);
   if (margin) {
     target.marginsCm = [margin[1], margin[2], margin[3], margin[4]].map((v) => Number(v!.replace(',', '.'))) as [number, number, number, number];
   }
-  const spasi = text.match(/spasi\s*:?\s*(\d+(?:[.,]\d+)?)/i);
+  const spasi = text.match(/spasi[ \t]{0,8}:?[ \t]{0,8}(\d{1,9}(?:[.,]\d{1,9})?)/i);
   if (spasi) target.lineSpacing = Number(spasi[1]!.replace(',', '.'));
-  if (/heading\s*(bernomor|ber-number|dinomori|numbered)/i.test(text)) target.headingNumbered = true;
-  if (/heading\s*(tanpa nomor|tidak bernomor|unnumbered)/i.test(text)) target.headingNumbered = false;
-  const font = text.match(/(?:font|huruf)\s*:?\s*([A-Za-z][A-Za-z0-9 ]{1,30}?)(?:\s*,|\s+\d+\s*(?:pt)?\b|$)/i);
+  if (/heading[ \t]{0,8}(bernomor|ber-number|dinomori|numbered)/i.test(text)) target.headingNumbered = true;
+  if (/heading[ \t]{0,8}(tanpa nomor|tidak bernomor|unnumbered)/i.test(text)) target.headingNumbered = false;
+  const font = text.match(/(?:font|huruf)[ \t]{0,8}:?[ \t]{0,8}([A-Za-z][A-Za-z0-9 ]{1,30}?)(?:[ \t]{0,8},|[ \t]{1,8}\d{1,9}[ \t]{0,8}(?:pt)?\b|$)/i);
   if (font) target.font = font[1]!.trim();
   const size = text.match(/(\d{1,2}(?:[.,]\d)?)\s*(?:pt|point)\b/i) ?? text.match(/(?:font|huruf)[^0-9]{0,20}(\d{1,2})\b/i);
   if (size) target.fontSizePt = Number(size[1]!.replace(',', '.'));
   return Object.keys(target).length > 0 ? target : null;
 }
 
-function setAttr(xml: string, tagPattern: RegExp, attr: string, value: string): string {
-  return xml.replace(tagPattern, (tag) => (new RegExp(`w:${attr}="[^"]*"`).test(tag) ? tag.replace(new RegExp(`w:${attr}="[^"]*"`), `w:${attr}="${value}"`) : tag.replace(/\/>$/, ` w:${attr}="${value}"/>`)));
+type XmlTag = { start: number; end: number; raw: string; selfClosing: boolean };
+
+/** Find the next `<w:name ...>` tag by scanning (quote-aware), never regex. */
+function findXmlTag(xml: string, name: string, from = 0): XmlTag | null {
+  const needle = `<w:${name}`;
+  let at = xml.indexOf(needle, from);
+  while (at >= 0) {
+    const after = xml[at + needle.length];
+    if (after === '>' || after === '/' || after === ' ' || after === '\t' || after === '\n' || after === '\r') {
+      let quote: string | undefined;
+      for (let i = at + needle.length; i < xml.length; i += 1) {
+        const c = xml[i]!;
+        if (quote) {
+          if (c === quote) quote = undefined;
+        } else if (c === '"' || c === "'") quote = c;
+        else if (c === '>') {
+          const raw = xml.slice(at, i + 1);
+          return { start: at, end: i + 1, raw, selfClosing: raw.endsWith('/>') };
+        }
+      }
+      return null;
+    }
+    at = xml.indexOf(needle, at + needle.length);
+  }
+  return null;
+}
+
+function xmlAttrValue(xml: string, name: string, attr: string): string | null {
+  const tag = findXmlTag(xml, name);
+  if (!tag) return null;
+  const needle = `w:${attr}="`;
+  const at = tag.raw.indexOf(needle);
+  if (at < 0) return null;
+  const valueStart = at + needle.length;
+  const valueEnd = tag.raw.indexOf('"', valueStart);
+  return valueEnd < 0 ? null : tag.raw.slice(valueStart, valueEnd);
+}
+
+function setAttrInTag(raw: string, attr: string, value: string, extraIfMissing = ''): string {
+  const needle = `w:${attr}="`;
+  const at = raw.indexOf(needle);
+  const escaped = escapeXmlAttribute(value);
+  if (at >= 0) {
+    const valueStart = at + needle.length;
+    const valueEnd = raw.indexOf('"', valueStart);
+    if (valueEnd >= 0) return `${raw.slice(0, valueStart)}${escaped}${raw.slice(valueEnd)}`;
+  }
+  if (raw.endsWith('/>')) return `${raw.slice(0, -2)} w:${attr}="${escaped}"${extraIfMissing}/>`;
+  return `${raw.slice(0, -1)} w:${attr}="${escaped}"${extraIfMissing}>`;
+}
+
+function setFirstTagAttr(xml: string, name: string, attr: string, value: string, extraIfMissing = ''): string | null {
+  const tag = findXmlTag(xml, name);
+  if (!tag) return null;
+  return xml.slice(0, tag.start) + setAttrInTag(tag.raw, attr, value, extraIfMissing) + xml.slice(tag.end);
+}
+
+/** Inner XML + range of the first `<w:name>...</w:name>` element. */
+function elementRange(xml: string, name: string): { start: number; end: number; inner: string } | null {
+  const open = findXmlTag(xml, name);
+  if (!open || open.selfClosing) return null;
+  const close = xml.indexOf(`</w:${name}>`, open.end);
+  if (close < 0) return null;
+  return { start: open.start, end: close + `</w:${name}>`.length, inner: xml.slice(open.end, close) };
+}
+
+/** Range of the Heading1 style element, located by its styleId attribute. */
+function headingStyleRange(xml: string): { start: number; end: number; block: string } | null {
+  let from = 0;
+  for (;;) {
+    const tag = findXmlTag(xml, 'style', from);
+    if (!tag) return null;
+    if (tag.raw.includes('w:styleId="Heading1"')) {
+      const close = xml.indexOf('</w:style>', tag.end);
+      if (close < 0) return null;
+      const end = close + '</w:style>'.length;
+      return { start: tag.start, end, block: xml.slice(tag.start, end) };
+    }
+    from = tag.end;
+  }
 }
 
 async function ensureNumbering(zip: JSZip): Promise<void> {
@@ -150,7 +235,7 @@ async function ensureNumbering(zip: JSZip): Promise<void> {
       zip.file('word/_rels/document.xml.rels', rels);
     }
   }
-  if (!/<w:abstractNum[^>]*w:abstractNumId="9871"/.test(xml)) {
+  if (!xml.includes('w:abstractNumId="9871"')) {
     const abstract = `<w:abstractNum w:abstractNumId="9871"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="0" w:hanging="0"/></w:pPr></w:lvl></w:abstractNum>`;
     const num = `<w:num w:numId="9871"><w:abstractNumId w:val="9871"/></w:num>`;
     xml = xml.replace('</w:numbering>', `${abstract}${num}</w:numbering>`);
@@ -172,12 +257,12 @@ export async function applyStyleOps(
   const target: StyleTarget = {};
   for (const op of ops) {
     if (op.target === 'margin') {
-      const nums = op.after.match(/(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)/);
+      const nums = op.after.match(/(\d{1,9}(?:\.\d{1,9})?)\/(\d{1,9}(?:\.\d{1,9})?)\/(\d{1,9}(?:\.\d{1,9})?)\/(\d{1,9}(?:\.\d{1,9})?)/);
       if (nums) target.marginsCm = [nums[1], nums[2], nums[3], nums[4]].map(Number) as [number, number, number, number];
-    } else if (op.target === 'font') target.font = op.after.replace(/^font\s+/, '');
-    else if (op.target === 'headingFont') target.headingFont = op.after.replace(/^font heading\s+/, '');
-    else if (op.target === 'fontSize') target.fontSizePt = Number(op.after.match(/(\d+(?:\.\d+)?)/)?.[1]);
-    else if (op.target === 'lineSpacing') target.lineSpacing = Number(op.after.match(/(\d+(?:\.\d+)?)/)?.[1]);
+    } else if (op.target === 'font') target.font = op.after.replace(/^font[ \t]{1,8}/, '');
+    else if (op.target === 'headingFont') target.headingFont = op.after.replace(/^font heading[ \t]{1,8}/, '');
+    else if (op.target === 'fontSize') target.fontSizePt = Number(op.after.match(/(\d{1,9}(?:\.\d{1,9})?)/)?.[1]);
+    else if (op.target === 'lineSpacing') target.lineSpacing = Number(op.after.match(/(\d{1,9}(?:\.\d{1,9})?)/)?.[1]);
     else if (op.target === 'headingNumbering') target.headingNumbered = op.after.includes('bernomor') && !op.after.includes('tanpa');
   }
 
@@ -186,25 +271,35 @@ export async function applyStyleOps(
 
   if (target.marginsCm) {
     const [top, right, bottom, left] = target.marginsCm.map((cm) => String(Math.round(cm * TWIPS_PER_CM)));
-    documentXml = documentXml.replace(/<w:pgMar[^>]*\/>/g, (tag) => {
-      let next = tag;
+    let out = '';
+    let cursor = 0;
+    for (;;) {
+      const tag = findXmlTag(documentXml, 'pgMar', cursor);
+      if (!tag) break;
+      out += documentXml.slice(cursor, tag.start);
+      let next = tag.raw;
       for (const [attr, val] of [['top', top], ['right', right], ['bottom', bottom], ['left', left]] as const) {
-        next = setAttr(next, /<w:pgMar[^>]*\/>/, attr, val!);
+        next = setAttrInTag(next, attr, val!);
       }
-      return next;
-    });
+      out += next;
+      cursor = tag.end;
+    }
+    documentXml = out + documentXml.slice(cursor);
   }
 
   const applyToDefaults = (xml: string): string => {
-    const match = xml.match(/<w:docDefaults>([\s\S]*?)<\/w:docDefaults>/);
-    if (!match) return xml;
-    let defaults = match[1]!;
+    const range = elementRange(xml, 'docDefaults');
+    if (!range) return xml;
+    let defaults = range.inner;
     // docDefaults children may be empty self-closed elements (the docx
     // library writes <w:rPrDefault/>) — expand them so properties can
     // be CREATED, not only rewritten.
     const ensureChild = (defaultsXml: string, tag: string, inner: string): string => {
-      if (new RegExp(`<w:${tag}>`).test(defaultsXml)) return defaultsXml;
-      if (new RegExp(`<w:${tag}\\/>`).test(defaultsXml)) return defaultsXml.replace(new RegExp(`<w:${tag}\\/>`), `<w:${tag}>${inner}</w:${tag}>`);
+      if (defaultsXml.includes(`<w:${tag}>`)) return defaultsXml;
+      const selfClosed = findXmlTag(defaultsXml, tag);
+      if (selfClosed?.selfClosing) {
+        return defaultsXml.slice(0, selfClosed.start) + `<w:${tag}>${inner}</w:${tag}>` + defaultsXml.slice(selfClosed.end);
+      }
       return `<w:${tag}>${inner}</w:${tag}>${defaultsXml}`;
     };
     if (target.font || target.fontSizePt) {
@@ -214,56 +309,60 @@ export async function applyStyleOps(
       defaults = ensureChild(defaults, 'pPrDefault', '<w:pPr></w:pPr>');
     }
     if (target.font) {
-      if (/<w:rFonts[^>]*\/>/.test(defaults)) {
-        defaults = defaults.replace(/<w:rFonts[^>]*\/>/, (tag) => {
-          let next = tag;
-          for (const attr of ['ascii', 'hAnsi', 'cs']) {
-            next = new RegExp(`w:${attr}="[^"]*"`).test(next) ? next.replace(new RegExp(`w:${attr}="[^"]*"`), `w:${attr}="${target.font}"`) : next.replace(/\/>$/, ` w:${attr}="${target.font}"/>`);
-          }
-          return next;
-        });
+      const rFonts = findXmlTag(defaults, 'rFonts');
+      if (rFonts) {
+        let next = rFonts.raw;
+        for (const attr of ['ascii', 'hAnsi', 'cs']) next = setAttrInTag(next, attr, target.font);
+        defaults = defaults.slice(0, rFonts.start) + next + defaults.slice(rFonts.end);
       } else {
-        defaults = defaults.replace('<w:rPr>', `<w:rPr><w:rFonts w:ascii="${target.font}" w:hAnsi="${target.font}" w:cs="${target.font}"/>`);
+        const font = escapeXmlAttribute(target.font);
+        defaults = defaults.replace('<w:rPr>', `<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>`);
       }
     }
     if (target.fontSizePt) {
       const half = String(Math.round(target.fontSizePt * 2));
-      defaults = /<w:sz[^>]*\/>/.test(defaults)
-        ? defaults.replace(/<w:sz[^>]*\/>/, (tag) => tag.replace(/w:val="[^"]*"/, `w:val="${half}"`))
-        : defaults.replace('</w:rPr>', `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/></w:rPr>`);
+      defaults = setFirstTagAttr(defaults, 'sz', 'val', half)
+        ?? defaults.replace('</w:rPr>', `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/></w:rPr>`);
     }
     if (target.lineSpacing) {
       const line = String(Math.round(target.lineSpacing * 240));
-      defaults = /<w:spacing[^>]*\/>/.test(defaults)
-        ? defaults.replace(/<w:spacing[^>]*\/>/, (tag) => (new RegExp('w:line="[^"]*"').test(tag) ? tag.replace(/w:line="[^"]*"/, `w:line="${line}"`) : tag.replace(/\/>$/, ` w:line="${line}" w:lineRule="auto"/>`)))
-        : defaults.replace('</w:pPr>', `<w:spacing w:line="${line}" w:lineRule="auto"/></w:pPr>`);
+      defaults = setFirstTagAttr(defaults, 'spacing', 'line', line, ' w:lineRule="auto"')
+        ?? defaults.replace('</w:pPr>', `<w:spacing w:line="${line}" w:lineRule="auto"/></w:pPr>`);
     }
-    return xml.replace(match[0], `<w:docDefaults>${defaults}</w:docDefaults>`);
+    return xml.slice(0, range.start) + `<w:docDefaults>${defaults}</w:docDefaults>` + xml.slice(range.end);
   };
   stylesXml = applyToDefaults(stylesXml);
 
   if (target.headingFont) {
-    stylesXml = stylesXml.replace(/(<w:style[^>]*w:styleId="Heading1"[^>]*>[\s\S]*?<w:rFonts[^>]*?)w:ascii="[^"]*"/, `$1w:ascii="${target.headingFont}"`);
+    const range = headingStyleRange(stylesXml);
+    if (range) {
+      const updated = setFirstTagAttr(range.block, 'rFonts', 'ascii', target.headingFont);
+      if (updated) stylesXml = stylesXml.slice(0, range.start) + updated + stylesXml.slice(range.end);
+    }
   }
 
   if (target.headingNumbered === true) {
     await ensureNumbering(zip);
-    const blockMatch = stylesXml.match(/<w:style[^>]*w:styleId="Heading1"[^>]*>[\s\S]*?<\/w:style>/);
-    if (blockMatch && !/<w:numPr>/.test(blockMatch[0])) {
-      let block = blockMatch[0];
-      if (/<w:pPr>/.test(block)) {
+    const range = headingStyleRange(stylesXml);
+    if (range && !range.block.includes('<w:numPr>')) {
+      let block = range.block;
+      if (block.includes('<w:pPr>')) {
         block = block.replace('<w:pPr>', '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="9871"/></w:numPr>');
-      } else if (/<w:rPr>/.test(block)) {
+      } else if (block.includes('<w:rPr>')) {
         block = block.replace('<w:rPr>', '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="9871"/></w:numPr></w:pPr><w:rPr>');
       } else {
-        block = block.replace(/<\/w:style>$/, '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="9871"/></w:numPr></w:pPr></w:style>');
+        block = block.replace('</w:style>', '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="9871"/></w:numPr></w:pPr></w:style>');
       }
-      stylesXml = stylesXml.replace(blockMatch[0], block);
+      stylesXml = stylesXml.slice(0, range.start) + block + stylesXml.slice(range.end);
     }
   } else if (target.headingNumbered === false) {
-    const blockMatch = stylesXml.match(/<w:style[^>]*w:styleId="Heading1"[^>]*>[\s\S]*?<\/w:style>/);
-    if (blockMatch && /<w:numPr>/.test(blockMatch[0])) {
-      stylesXml = stylesXml.replace(blockMatch[0], blockMatch[0].replace(/<w:numPr>[\s\S]*?<\/w:numPr>/, ''));
+    const range = headingStyleRange(stylesXml);
+    if (range && range.block.includes('<w:numPr>')) {
+      const numPr = elementRange(range.block, 'numPr');
+      if (numPr) {
+        const block = range.block.slice(0, numPr.start) + range.block.slice(numPr.end);
+        stylesXml = stylesXml.slice(0, range.start) + block + stylesXml.slice(range.end);
+      }
     }
   }
 

@@ -23,6 +23,7 @@
  */
 
 import { relative, resolve } from 'node:path';
+import { trimChars } from '../text-safety.ts';
 
 export type LoopGuardDecision = 'execute' | 'warn' | 'suppress';
 
@@ -105,7 +106,7 @@ export function normalizeExplorationPath(rawPath: unknown, workspaceRoot?: strin
     if (!rel.startsWith('..')) return rel.split('\\').join('/');
     return resolved;
   }
-  const stripped = raw.replace(/\/+$/, '');
+  const stripped = trimChars(raw, '/', 'end');
   return stripped === '' ? '.' : stripped;
 }
 

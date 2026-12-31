@@ -7,6 +7,7 @@ import { walkTreeLines } from '../tools/filesystem/index.ts';
 import { readConfinedFile, resolveConfinedPath } from '../path-confinement.ts';
 import { promptFamilyFragment } from './prompt-dialects.ts';
 import { resolveMentionSection } from './mentions.ts';
+import { trimChars } from '../text-safety.ts';
 import type { ContextManager, Observation } from './types.ts';
 
 export type ContextManagerOptions = {
@@ -124,8 +125,23 @@ export const CODING_SLIDE_GOAL_CONTRACT = [
   'A markdown/text draft, or slides assembled by a script, does not satisfy this goal. The task is complete only after export_deck succeeds and the .pptx exists.',
 ].join('\n');
 
-const DIRECT_FILE_URL = /https?:\/\/[^\s)"']+\.(?:png|jpe?g|gif|webp|svg|pdf|zip|tar\.gz|mp3|mp4)(?:\?[^\s)"']*)?/i;
+const DIRECT_FILE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf', '.zip', '.tar.gz', '.mp3', '.mp4'];
 const SAVE_INTENT = /\b(download|save|simpan|unduh|ambil|fetch|copy|put|get)\b/i;
+
+function hasDirectFileUrl(goal: string): boolean {
+  for (const rawToken of goal.split(/\s+/)) {
+    const token = trimChars(rawToken, ')"\'`([{<', 'start');
+    const candidate = trimChars(token, ')"\'`.,;:!?]}>', 'end');
+    if (!candidate.toLowerCase().startsWith('http://') && !candidate.toLowerCase().startsWith('https://')) continue;
+    try {
+      const pathname = new URL(candidate).pathname.toLowerCase();
+      if (DIRECT_FILE_EXTENSIONS.some((ext) => pathname.endsWith(ext))) return true;
+    } catch {
+      // Not a URL token; keep scanning the goal.
+    }
+  }
+  return false;
+}
 
 /**
  * The user's prompt pastes a direct file URL and asks for it to be
@@ -135,7 +151,7 @@ const SAVE_INTENT = /\b(download|save|simpan|unduh|ambil|fetch|copy|put|get)\b/i
  * cat-image run spent its first call searching with the URL in hand).
  */
 export function directUrlSaveGoal(goal: string): boolean {
-  return DIRECT_FILE_URL.test(goal) && SAVE_INTENT.test(goal);
+  return hasDirectFileUrl(goal) && SAVE_INTENT.test(goal);
 }
 
 /** Fast-path contract for a pasted direct file URL: fetch first, never search first. */

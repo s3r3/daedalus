@@ -523,7 +523,7 @@ describe('download_file', () => {
 
   test('redirect chains are reported in the result', async () => {
     const root = temp('daedalus-dl-ws-');
-    const { impl } = stubDownload((url) => (url.includes('cdn.example.org')
+    const { impl } = stubDownload((url) => (new URL(url).hostname === 'cdn.example.org'
       ? bodyResponse(301, null, { location: 'https://images.example.org/final.png' })
       : bodyResponse(200, chunked(PNG_BYTES), { 'content-type': 'image/png' })));
     const tool = createDownloadFileTool({ fetchImpl: impl });

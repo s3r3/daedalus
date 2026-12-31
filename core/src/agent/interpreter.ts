@@ -10,11 +10,23 @@ export async function interpretTask(input: string, options: Partial<Omit<TaskSpe
   const doneCriteria = [...(options.done_criteria ?? [])];
   const constraints = [...(options.constraints ?? [])];
   const goalLines: string[] = [];
+  const labeled = (line: string, labels: string[]): string | undefined => {
+    const lower = line.toLowerCase();
+    for (const label of labels) {
+      if (!lower.startsWith(label)) continue;
+      let i = label.length;
+      while (i < line.length && /\s/.test(line[i]!)) i += 1;
+      if (line[i] !== ':') continue;
+      const value = line.slice(i + 1).trim();
+      if (value) return value;
+    }
+    return undefined;
+  };
   for (const line of lines) {
-    const done = /^done\s*:\s*(.+)$/i.exec(line);
-    if (done?.[1]) { doneCriteria.push(done[1].trim()); continue; }
-    const constraint = /^(?:constraint|must)\s*:\s*(.+)$/i.exec(line);
-    if (constraint?.[1]) { constraints.push(constraint[1].trim()); continue; }
+    const done = labeled(line, ['done']);
+    if (done) { doneCriteria.push(done); continue; }
+    const constraint = labeled(line, ['constraint', 'must']);
+    if (constraint) { constraints.push(constraint); continue; }
     goalLines.push(line);
   }
   const goal = goalLines.join('\n') || input.trim();

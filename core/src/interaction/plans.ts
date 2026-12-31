@@ -7,6 +7,7 @@ import {
   isPlanDocumentPath,
 } from './modes.ts';
 import type { Event, Plan } from '../contracts.ts';
+import { slugifyAscii } from '../text-safety.ts';
 
 /**
  * Plan-document guarantee (Plan mode).
@@ -40,14 +41,7 @@ const MAX_SLUG_CHARS = 40;
 
 /** Deterministic kebab-case slug from the goal, for the harness-assembled path. */
 export function planSlugFromGoal(goal: string): string {
-  const slug = goal
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_SLUG_CHARS)
-    .replace(/-+$/g, '');
-  return slug || 'plan';
+  return slugifyAscii(goal, 'plan', { maxLength: MAX_SLUG_CHARS });
 }
 
 /** Relative path of the harness-assembled plan document for a goal. */
@@ -90,14 +84,15 @@ export function parseTasksDocument(content: string): string[] {
   const items: string[] = [];
   let sawCheckbox = false;
   for (const rawLine of content.split(/\r?\n/)) {
-    const checkbox = /^\s*[-*]\s+\[[ xX]\]\s+(.+)$/.exec(rawLine);
+    const line = rawLine.trimStart();
+    const checkbox = /^[-*][ \t]{1,8}\[[ xX]\][ \t]{1,8}(.+)$/.exec(line);
     if (checkbox?.[1]) {
       sawCheckbox = true;
       items.push(checkbox[1].trim());
       continue;
     }
     if (!sawCheckbox) {
-      const plain = /^\s*(?:\d+[.)]|[-*])\s+(.+)$/.exec(rawLine);
+      const plain = /^(?:\d{1,9}[.)]|[-*])[ \t]{1,8}(.+)$/.exec(line);
       if (plain?.[1] && !/^\[[ xX]\]/.test(plain[1].trim())) items.push(plain[1].trim());
     }
   }

@@ -9,6 +9,7 @@ import {
   type WorkbookSpec,
 } from './workbook.ts';
 import { newSheet } from './store.ts';
+import { slugifyAscii } from '../text-safety.ts';
 
 /**
  * Native Excel dashboard composition (the video-proven pattern:
@@ -29,12 +30,7 @@ export const DEFAULT_TILE_ACCENT = '#6B50FF';
 export const TILE_VALUE_FILL = '#FFFFFF';
 
 export function tileSlug(label: string, taken: Set<string>): string {
-  const base = label
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'kpi';
+  const base = slugifyAscii(label, 'kpi', { stripDiacritics: true });
   let slug = `tile-${base}`;
   let n = 2;
   while (taken.has(slug)) {

@@ -78,8 +78,12 @@ export function tokenMatches(provided: string | undefined | null, expected: stri
 /** Ambil token dari header `Authorization: Bearer <token>`; undefined bila tidak ada/format salah. */
 export function bearerToken(authorization: string | undefined): string | undefined {
   if (!authorization) return undefined;
-  const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
-  return match?.[1]?.trim() || undefined;
+  const value = authorization.trim();
+  if (value.length <= 7 || value.slice(0, 6).toLowerCase() !== "bearer") return undefined;
+  let i = 6;
+  if (!/\s/.test(value[i]!)) return undefined;
+  while (i < value.length && /\s/.test(value[i]!)) i += 1;
+  return value.slice(i).trim() || undefined;
 }
 
 /** Ambil token daemon dari header Cookie; undefined bila tidak ada. */

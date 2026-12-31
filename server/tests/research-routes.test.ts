@@ -416,8 +416,10 @@ describe('defaultSearchWeb (keyless)', () => {
       const u = String(url)
       // Semua backend keyless tebus kosong: kembalikan respons yang sah
       // tapi tanpa item APA PUN, sehingga rantai berlanjut sampai [].
-      if (u.includes('bing.com') || u.includes('openalex.org') || u.includes('crossref.org') || u.includes('arxiv.org')) {
-        if (u.includes('arxiv.org')) return new Response('<feed xmlns="http://www.w3.org/2005/Atom"></feed>', { status: 200, headers: { 'content-type': 'application/atom+xml' } })
+      const host = new URL(u).hostname
+      const hostIs = (domain: string) => host === domain || host.endsWith('.' + domain)
+      if (hostIs('bing.com') || hostIs('openalex.org') || hostIs('crossref.org') || hostIs('arxiv.org')) {
+        if (hostIs('arxiv.org')) return new Response('<feed xmlns="http://www.w3.org/2005/Atom"></feed>', { status: 200, headers: { 'content-type': 'application/atom+xml' } })
         return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
       }
       throw new Error('tidak boleh dipanggil: ' + u)

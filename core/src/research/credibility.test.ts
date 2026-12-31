@@ -156,7 +156,7 @@ describe('assessCredibility', () => {
   test('tanpa API key -> Elsevier tidak pernah dipanggil', async () => {
     let elsevierHit = false;
     const fetch: CredibilityFetcher = async (url: string) => {
-      if (url.includes('api.elsevier.com')) elsevierHit = true;
+      if (new URL(url).hostname === 'api.elsevier.com') elsevierHit = true;
       return null;
     };
     const c = await assessCredibility(
