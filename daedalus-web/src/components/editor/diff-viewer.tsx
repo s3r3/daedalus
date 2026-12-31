@@ -181,7 +181,7 @@ export function DiffViewer() {
             <button
               type="button"
               onClick={() => setSelected(change.path)}
-              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+              className={`rounded border px-1.5 py-0.5 text-xs ${
                 change.path === active?.path ? 'border-primary text-primary' : 'border-line text-muted'
               }`}
               data-testid="diff-file"
@@ -209,13 +209,13 @@ export function DiffViewer() {
       ) : null}
 
       {openError ? (
-        <p role="alert" className="text-[11px] text-error">
+        <p role="alert" className="text-xs text-error">
           {openError}
         </p>
       ) : null}
 
       {revertNote ? (
-        <p className="text-[10px] text-muted" data-testid="diff-revert-note">
+        <p className="text-xs text-muted" data-testid="diff-revert-note">
           {revertNote}
         </p>
       ) : null}
@@ -223,12 +223,12 @@ export function DiffViewer() {
       {checkpoints.length > 0 ? (
         <div className="border-t border-line pt-2" data-testid="changes-checkpoints">
           <div className="mb-1 flex items-center gap-1.5">
-            <p className="text-[10px] uppercase tracking-wider text-muted">checkpoints</p>
+            <p className="text-xs uppercase tracking-wider text-muted">checkpoints</p>
             <Badge tone="neutral">{checkpoints.length}</Badge>
             <span className="ml-auto">
               {restoreArmed ? (
                 <span className="flex items-center gap-1">
-                  <span className="text-[10px] text-warning">rewind {checkpoints.length} file(s)?</span>
+                  <span className="text-xs text-warning">rewind {checkpoints.length} file(s)?</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -251,14 +251,14 @@ export function DiffViewer() {
           </div>
           <ul className="flex flex-col gap-0.5">
             {checkpoints.map((checkpoint) => (
-              <li key={checkpoint.path} className="flex items-center gap-1.5 text-[11px]" data-testid="checkpoint-file">
+              <li key={checkpoint.path} className="flex items-center gap-1.5 text-xs" data-testid="checkpoint-file">
                 <Badge tone={checkpoint.created ? 'info' : 'neutral'}>{checkpoint.created ? 'created' : 'backed up'}</Badge>
                 <span className="min-w-0 flex-1 truncate text-foreground">{checkpoint.path}</span>
               </li>
             ))}
           </ul>
           {restoreNote ? (
-            <p className="mt-1 text-[10px] text-muted" data-testid="changes-restore-note">
+            <p className="mt-1 text-xs text-muted" data-testid="changes-restore-note">
               {restoreNote}
             </p>
           ) : null}
@@ -293,7 +293,7 @@ function GitOnlyRow({
 }) {
   const [revertArmed, setRevertArmed] = useState(false)
   return (
-    <li className="flex items-center gap-1.5 text-[11px]" data-testid="git-file" data-status={status}>
+    <li className="flex items-center gap-1.5 text-xs" data-testid="git-file" data-status={status}>
       <Badge tone={STATUS_TONE[status]}>{status}</Badge>
       <span className="min-w-0 flex-1 truncate text-foreground">{path}</span>
       <Button type="button" variant="outline" size="sm" onClick={onOpen} aria-label={`open changed file ${path}`}>
@@ -302,7 +302,7 @@ function GitOnlyRow({
       {onRevert ? (
         revertArmed ? (
           <span className="flex items-center gap-1">
-            <span className="text-[10px] text-warning">discard edits?</span>
+            <span className="text-xs text-warning">discard edits?</span>
             <Button
               type="button"
               variant="outline"
@@ -333,7 +333,7 @@ export function FileDiff({ change, onOpen, onRevert }: { change: FileChange; onO
   const [revertArmed, setRevertArmed] = useState(false)
   return (
     <div className="min-h-0 flex-1 overflow-auto" data-testid="diff-body">
-      <div className="flex items-center gap-2 py-1 text-[10px] text-muted">
+      <div className="flex items-center gap-2 py-1 text-xs text-muted">
         <Badge tone={change.operation === 'created' ? 'success' : 'warning'}>{change.operation}</Badge>
         <span>{change.path}</span>
         {onOpen ? (
@@ -377,7 +377,7 @@ export function FileDiff({ change, onOpen, onRevert }: { change: FileChange; onO
           +{change.added} / -{change.removed}
         </span>
       </div>
-      <pre className="rounded border border-line bg-surface p-1.5 text-[10px] leading-4">
+      <pre className="rounded border border-line bg-surface p-1.5 text-xs leading-4">
         {change.lines.map((line, index) => (
           <span
             key={`${index}-${line.kind}`}

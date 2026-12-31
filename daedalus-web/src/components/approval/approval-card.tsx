@@ -107,7 +107,7 @@ export function ApprovalCard() {
           row below stay put, so the buttons remain visible however large the
           untruncated preview is. */}
       <div className="min-h-0 overflow-y-auto" data-testid="approval-card-scroll">
-        <p className="mt-1 text-[11px] text-muted" data-testid="approval-requester">
+        <p className="mt-1 text-xs text-muted" data-testid="approval-requester">
           {fromChild
             ? `requested by child task ${requester?.taskId} (child of ${requester?.parentTaskId})`
             : `requested by task ${requester?.taskId ?? current.key.taskId}`}
@@ -115,7 +115,7 @@ export function ApprovalCard() {
 
         {preview ? <ApprovalPreviewView preview={preview} /> : null}
 
-        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px]">
+        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
           <dt className="text-muted">action</dt>
           <dd className="text-foreground">{current.key.action}</dd>
           <dt className="text-muted">target</dt>
@@ -125,13 +125,13 @@ export function ApprovalCard() {
 
       {editing && preview?.kind === 'command' ? (
         <div className="mt-2 flex flex-col gap-1">
-          <label className="text-[10px] uppercase tracking-wider text-muted" htmlFor="approval-edit-input">
+          <label className="text-xs uppercase tracking-wider text-muted" htmlFor="approval-edit-input">
             edited command (split on whitespace when it runs)
           </label>
           <input
             id="approval-edit-input"
             data-testid="approval-edit-input"
-            className="h-7 rounded border border-line bg-surface px-2 font-mono text-[11px] text-foreground"
+            className="h-7 rounded border border-line bg-surface px-2 font-mono text-xs text-foreground"
             value={editedCommand}
             onChange={(event) => setEditedCommand(event.target.value)}
           />
@@ -152,14 +152,14 @@ export function ApprovalCard() {
         </div>
       ) : declining ? (
         <div className="mt-2 flex flex-col gap-1">
-          <label className="text-[10px] uppercase tracking-wider text-muted" htmlFor="approval-note">
+          <label className="text-xs uppercase tracking-wider text-muted" htmlFor="approval-note">
             note for the agent (sent verbatim — tell it what to do instead)
           </label>
           <textarea
             id="approval-note"
             data-testid="approval-note"
             rows={2}
-            className="rounded border border-line bg-surface px-2 py-1 text-[11px] text-foreground"
+            className="rounded border border-line bg-surface px-2 py-1 text-xs text-foreground"
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="e.g. run the tests for the server package only"
@@ -214,20 +214,20 @@ export function ApprovalCard() {
       )}
 
       {rememberPattern ? (
-        <p className="mt-1 text-[10px] text-muted">
+        <p className="mt-1 text-xs text-muted">
           “allow &amp; remember” re-allows only future <strong>{rememberPattern.label}</strong> requests — for this server
           session only; restarting the server forgets it.
         </p>
       ) : null}
 
       {approval?.chain ? (
-        <p className="mt-1 text-[10px] text-muted" data-testid="approval-chain-note">
+        <p className="mt-1 text-xs text-muted" data-testid="approval-chain-note">
           scaffold chain ({approval.chain.id}): approving this covers the rest of the recipe chain for this task (
           {approval.chain.covers.join(' → ')}). Declining still declines only this call.
         </p>
       ) : null}
 
-      {failure ? <p className="mt-1 text-[10px] text-error">{failure}</p> : null}
+      {failure ? <p className="mt-1 text-xs text-error">{failure}</p> : null}
     </section>
   )
 }
@@ -258,10 +258,10 @@ function ApprovalPreviewView({ preview }: { preview: ApprovalPreview }) {
           : 'arguments'
   return (
     <figure className="mt-2">
-      <figcaption className="text-[10px] uppercase tracking-wider text-muted">{label}</figcaption>
+      <figcaption className="text-xs uppercase tracking-wider text-muted">{label}</figcaption>
       <pre
         data-testid="approval-preview"
-        className="mt-0.5 max-h-64 overflow-auto whitespace-pre rounded border border-line bg-surface px-2 py-1 font-mono text-[11px] text-foreground"
+        className="mt-0.5 max-h-64 overflow-auto whitespace-pre rounded border border-line bg-surface px-2 py-1 font-mono text-xs text-foreground"
       >
         {text}
       </pre>

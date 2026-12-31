@@ -48,7 +48,7 @@ export function DomainSwitch() {
             aria-pressed={active}
             onClick={() => choose(value)}
             className={cn(
-              'inline-flex h-6 items-center gap-1 rounded px-2 text-[11px] font-semibold transition-colors',
+              'inline-flex h-6 items-center gap-1 rounded px-2 text-xs font-semibold transition-colors',
               active ? 'bg-primary text-on-primary' : 'text-muted hover:text-foreground',
             )}
           >

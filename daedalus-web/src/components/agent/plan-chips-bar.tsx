@@ -110,7 +110,7 @@ export function PlanChipsBar() {
       className="flex flex-col gap-1 border-b border-line bg-surface px-3 py-1.5"
     >
       <div className="flex items-center gap-2 overflow-x-auto">
-        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+        <span className="flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted">
           <ListChecks className="size-3.5" /> plans
         </span>
         <ul className="flex min-w-0 items-center gap-1.5" data-testid="plan-chips">
@@ -119,7 +119,7 @@ export function PlanChipsBar() {
             return (
               <li key={plan.slug} className="shrink-0">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
                     active ? 'border-primary bg-primary/10 font-semibold text-foreground' : 'border-line text-muted'
                   }`}
                 >
@@ -166,7 +166,7 @@ export function PlanChipsBar() {
         ) : null}
       </div>
       {failure ? (
-        <p className="text-[10px] text-error" data-testid="plan-chip-error">
+        <p className="text-xs text-error" data-testid="plan-chip-error">
           {failure}
         </p>
       ) : null}

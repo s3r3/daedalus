@@ -1,0 +1,78 @@
+{
+  "id": "eval-live-feature-unique-array",
+  "goal": "Add a unique(values) helper that removes duplicates while preserving first-seen order.",
+  "repo_path": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-kimi-k2.6-2026-12-31/workspaces/feature-unique-array",
+  "constraints": [],
+  "done_criteria": [
+    "Inspect the current array helpers",
+    "unique() is exported, removes duplicates, and preserves first-seen order"
+  ],
+  "created_at": "2026-12-31T09:49:46.774Z",
+  "mode": "auto",
+  "provider_id": "9router",
+  "model": "cbai/kimi-k2.6",
+  "thinking": true,
+  "turns": 2,
+  "plan": {
+    "id": "e1aafe06-7fe3-46a7-9aea-181268e1fbcf",
+    "task_id": "eval-live-feature-unique-array",
+    "steps": [
+      {
+        "id": "eval-live-feature-unique-array-step-1",
+        "intent": "Satisfy: Inspect the current array helpers",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file src/arrays.js — lines 1–2 of 2]\n1: export function first(values) { return values[0]; }\n2: "
+        ]
+      },
+      {
+        "id": "eval-live-feature-unique-array-step-2",
+        "intent": "Satisfy: unique() is exported, removes duplicates, and preserves first-seen order",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file validate.mjs — lines 1–7 of 7]\n1: import assert from 'node:assert/strict';\n2: import { first, unique } from './src/arrays.js';\n3: assert.equal(first(['a', 'b']), 'a');\n4: assert.deepEqual(unique(['a', 'b', 'a', 'c', 'b']), ['a', 'b', 'c']);\n5: assert.deepEqual(unique([]), []);\n6: console.log('unique validation passed');\n7: ",
+          "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+          "ok: edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+export function unique(values) {\n+  const seen = new Set();\n+  const result = [];\n+  for (const v of values) {\n+    if (!seen.has(v)) {\n+      seen.add(v);\n+      result.push(v);\n+    }\n+  }\n+  return result;\n+}\nedit guard: ok"
+        ]
+      }
+    ],
+    "version": 1,
+    "status": "complete"
+  },
+  "steps": [
+    {
+      "id": "eval-live-feature-unique-array-step-1",
+      "intent": "Satisfy: Inspect the current array helpers",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file src/arrays.js — lines 1–2 of 2]\n1: export function first(values) { return values[0]; }\n2: "
+      ]
+    },
+    {
+      "id": "eval-live-feature-unique-array-step-2",
+      "intent": "Satisfy: unique() is exported, removes duplicates, and preserves first-seen order",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file validate.mjs — lines 1–7 of 7]\n1: import assert from 'node:assert/strict';\n2: import { first, unique } from './src/arrays.js';\n3: assert.equal(first(['a', 'b']), 'a');\n4: assert.deepEqual(unique(['a', 'b', 'a', 'c', 'b']), ['a', 'b', 'c']);\n5: assert.deepEqual(unique([]), []);\n6: console.log('unique validation passed');\n7: ",
+        "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+        "ok: edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+export function unique(values) {\n+  const seen = new Set();\n+  const result = [];\n+  for (const v of values) {\n+    if (!seen.has(v)) {\n+      seen.add(v);\n+      result.push(v);\n+    }\n+  }\n+  return result;\n+}\nedit guard: ok"
+      ]
+    }
+  ],
+  "status": "done",
+  "last_observation": "ok: edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+export function unique(values) {\n+  const seen = new Set();\n+  const result = [];\n+  for (const v of values) {\n+    if (!seen.has(v)) {\n+      seen.add(v);\n+      result.push(v);\n+    }\n+  }\n+  return result;\n+}\nedit guard: ok",
+  "last_tool_call_id": "edit_file_2_1eeced70",
+  "tool_result": {
+    "call_id": "edit_file_2_1eeced70",
+    "status": "ok",
+    "output": "edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+export function unique(values) {\n+  const seen = new Set();\n+  const result = [];\n+  for (const v of values) {\n+    if (!seen.has(v)) {\n+      seen.add(v);\n+      result.push(v);\n+    }\n+  }\n+  return result;\n+}\nedit guard: ok",
+    "truncated": false,
+    "meta": {
+      "path": "src/arrays.js",
+      "replacements": 1,
+      "edits": 1,
+      "tool": "edit_file",
+      "mutating": true
+    }
+  }
+}

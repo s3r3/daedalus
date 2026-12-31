@@ -13,6 +13,11 @@ dist/
 
 # local test workspace
 tesvite/
+test-workspace/
+
+# Rust build output (island + tauri)
+dae-island/target/
+dae-captain/src-tauri/target/
 
 # environment — never commit real env files
 .env

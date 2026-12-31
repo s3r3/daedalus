@@ -147,7 +147,7 @@ export function TopBar() {
     <header className="flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-line bg-surface-base px-3 py-2" data-testid="top-bar">
       <div className="flex shrink-0 items-center gap-2">
         <strong className="text-sm tracking-[0.2em] text-primary">DAEDALUS</strong>
-        <span className="hidden text-[10px] uppercase tracking-wider text-muted sm:inline">agentic coding framework</span>
+        <span className="hidden text-xs uppercase tracking-wider text-muted sm:inline">agentic coding framework</span>
       </div>
 
       <DomainSwitch />
@@ -164,17 +164,17 @@ export function TopBar() {
       </Badge>
 
       <span
-        className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+        className="inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide"
         style={{ borderColor: modeCssVar(composer.mode), color: modeCssVar(composer.mode) }}
         data-testid="topbar-mode-badge"
         data-mode={composer.mode}
-        title="Agent mode (Shift+Tab in the composer cycles modes)"
+        title="Mode agen (Shift+Tab pada composer untuk berputar mode)"
       >
         {MODE_LABELS[composer.mode]}
       </span>
 
-      <span className="hidden max-w-[260px] truncate text-[10px] text-muted xl:inline" data-testid="topbar-model-summary">
-        {composer.providerId || composer.model ? `${composer.providerId ? `${composer.providerId}/` : ''}${composer.model || 'default model'}` : 'default provider/model'}
+      <span className="hidden max-w-[260px] truncate text-xs text-muted xl:inline" data-testid="topbar-model-summary">
+        {composer.providerId || composer.model ? `${composer.providerId ? `${composer.providerId}/` : ''}${composer.model || 'model default'}` : 'penyedia/model default'}
         {composer.autoApprove ? ' · auto-approve' : ''}
         {` · thinking ${thinkingLevelLabel}`}
       </span>
@@ -226,10 +226,10 @@ export function TopBar() {
                   placeholder="filter by title, goal, or id…"
                   value={historyFilter}
                   onChange={(event) => setHistoryFilter(event.target.value)}
-                  className="mb-1 h-7 w-full rounded border border-line bg-surface-base px-1.5 text-[11px] text-foreground"
+                  className="mb-1 h-7 w-full rounded border border-line bg-surface-base px-1.5 text-xs text-foreground"
                 />
                 {historyTasks.length === 0 ? (
-                  <p className="px-1 py-2 text-[11px] text-muted">{tasks.length === 0 ? 'no tasks recorded yet' : 'no tasks match'}</p>
+                  <p className="px-1 py-2 text-xs text-muted">{tasks.length === 0 ? 'belum ada task tercatat' : 'tidak ada task yang cocok'}</p>
                 ) : (
                   <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
                     {historyTasks.map((task) => (
@@ -242,14 +242,14 @@ export function TopBar() {
                             setHistoryOpen(false)
                             void selectTask(task.id)
                           }}
-                          className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] hover:bg-surface-base ${
+                          className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs hover:bg-surface-base ${
                             task.id === taskId ? 'border border-primary' : 'border border-transparent'
                           }`}
                         >
                           <Badge tone={task.running ? 'info' : summaryTone(task.status)}>{task.running ? 'running' : task.status}</Badge>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-foreground">{task.title ?? task.goal ?? task.id.slice(0, 8)}</span>
-                            <span className="block truncate text-[10px] text-muted">
+                            <span className="block truncate text-xs text-muted">
                               {task.id.slice(0, 8)}
                               {task.mode ? ` · ${task.mode}` : ''}
                               {` · ${task.event_count} events`}

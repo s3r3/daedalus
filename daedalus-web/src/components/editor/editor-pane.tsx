@@ -134,16 +134,16 @@ export function EditorPane({
       }}
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="truncate text-[11px] text-foreground">{path}</span>
+        <span className="truncate text-xs text-foreground">{path}</span>
         {dirty ? (
-          <span className="inline-flex items-center gap-1 text-[10px] text-warning" data-testid="editor-dirty">
+          <span className="inline-flex items-center gap-1 text-xs text-warning" data-testid="editor-dirty">
             <span aria-hidden="true">●</span> modified
           </span>
         ) : (
           <Badge tone="success">saved</Badge>
         )}
         <Badge tone="neutral">{language}</Badge>
-        <span className="ml-auto text-[10px] text-muted">
+        <span className="ml-auto text-xs text-muted">
           {size > 0 ? `${size} bytes` : `${draft.split('\n').length} lines`}
         </span>
         <Button type="button" size="sm" onClick={() => void save()} disabled={!dirty || saving} data-testid="editor-save">
@@ -152,7 +152,7 @@ export function EditorPane({
       </div>
 
       {diskChanged ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-1.5 text-[11px] text-warning" data-testid="editor-disk-changed" role="status">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-1.5 text-xs text-warning" data-testid="editor-disk-changed" role="status">
           <span>This file changed on disk while you have unsaved edits. Your draft is kept.</span>
           <Button type="button" variant="outline" size="sm" onClick={reloadFromDisk}>
             reload disk version
@@ -164,7 +164,7 @@ export function EditorPane({
       ) : null}
 
       {saveError ? (
-        <p role="alert" className="border-b border-line px-3 py-1.5 text-[11px] text-error">
+        <p role="alert" className="border-b border-line px-3 py-1.5 text-xs text-error">
           {saveError}
         </p>
       ) : null}
@@ -174,7 +174,7 @@ export function EditorPane({
           <textarea
             aria-label={`edit ${path}`}
             data-testid="editor-fallback"
-            className="h-full w-full resize-none bg-surface-base p-3 font-mono text-[11px] text-foreground outline-none"
+            className="h-full w-full resize-none bg-surface-base p-3 font-mono text-xs text-foreground outline-none"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
           />
@@ -185,7 +185,7 @@ export function EditorPane({
                 <textarea
                   aria-label={`edit ${path}`}
                   data-testid="editor-fallback"
-                  className="h-full w-full resize-none bg-surface-base p-3 font-mono text-[11px] text-foreground outline-none"
+                  className="h-full w-full resize-none bg-surface-base p-3 font-mono text-xs text-foreground outline-none"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                 />

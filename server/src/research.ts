@@ -95,7 +95,7 @@ function reportSsrfBlocked(url: string, error: unknown): void {
 
 /**
  * `guard: true` = URL milik SUMBER/LAPORAN (dikendalikan pihak luar): wajib lolos guard SSRF di setiap hop redirect.
- * Panggilan ke API pencarian yang di-hardcode (Bing RSS, DuckDuckGo, arXiv, OpenAlex, Crossref) tetap tanpa guard.
+ * Panggilan ke API pencarian yang di-hardcode (Bing RSS, arXiv, OpenAlex, Crossref) tetap tanpa guard.
  */
 async function fetchWithTimeout(url: string, accept: string, userAgent?: string, guard = false): Promise<Response | null> {
   try {
@@ -400,44 +400,10 @@ export async function probeFrameable(url: string): Promise<boolean> {
 }
 
 /**
- * Backend pencarian gratis (permintaan Farid 2026-10-12: "semuanya aja").
- * Urutan: Brave (2rb/bln gratis) -> Tavily (1rb/bln gratis) -> Google CSE
- * (100/hari gratis) -> DuckDuckGo (tanpa key, best-effort). Backend yang
- * tidak punya key di-skip diam-diam; yang gagal dilempar ke berikutnya.
- * Tanpa key sama sekali = perilaku DDG lama (tidak berubah).
+ * Backend pencarian: keyless without API key (Bing RSS untuk web umum,
+ * OpenAlex/Crossref/arXiv untuk karya ilmiah). Tanpa key sama sekali pun
+ * pencarian tetap jalan.
  */
-
-/**
- * Parse hasil DuckDuckGo (dipakai lite + html endpoint — keduanya
- * memakai pola /l/?uddg=<url> atau link http langsung).
- * Exported untuk test.
- */
-export function parseDdgHits(html: string): ResearchSearchHit[] {
-  const hits: ResearchSearchHit[] = [];
-  const seen = new Set<string>();
-  // DDG lite: <a href="/l/?uddg=<url>&rut=...">title</a>
-  for (const m of html.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]{1,200}?)<\/a>/gi)) {
-    const href = m[1] ?? "";
-    let url = "";
-    const uddg = /[?&]uddg=([^&"]+)/.exec(href);
-    if (uddg) {
-      try { url = decodeURIComponent(uddg[1] ?? ""); } catch { url = ""; }
-    } else if (/^https?:\/\//i.test(href)) {
-      url = href;
-    }
-    if (!url || !/^https?:\/\//i.test(url)) continue;
-    if (url.includes("duckduckgo.com")) continue;
-    const key = url.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const title = (m[2] ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
-    hits.push({ url, title: title || url });
-    if (hits.length >= 10) break;
-  }
-  return hits;
-}
-
-interface SearchBackendHit { url: string; title: string }
 
 /** Decode entitas HTML/XML umum (dipakai parser RSS/Atom). */
 function decodeEntities(s: string): string {
@@ -449,7 +415,7 @@ function decodeEntities(s: string): string {
 }
 
 /**
- * Bing RSS (tanpa key, tanpa daftar): pengganti DuckDuckGo untuk web umum.
+ * Bing RSS (tanpa key, tanpa daftar): backend web umum.
  * Exported untuk test.
  */
 export async function bingRssSearchWeb(query: string): Promise<ResearchSearchHit[]> {
@@ -564,117 +530,10 @@ export async function arxivSearchWeb(query: string): Promise<ResearchSearchHit[]
   return hits;
 }
 
-async function braveSearchWeb(query: string, apiKey: string): Promise<SearchBackendHit[]> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=10`, {
-      signal: ctrl.signal,
-      headers: { 'X-Subscription-Token': apiKey, Accept: 'application/json' },
-    });
-    if (!res.ok) return [];
-    const data = await res.json() as { web?: { results?: Array<{ url?: string; title?: string }> } };
-    const out: SearchBackendHit[] = [];
-    for (const r of data.web?.results ?? []) {
-      if (r.url && /^https?:\/\//i.test(r.url)) out.push({ url: r.url, title: r.title ?? r.url });
-    }
-    return out;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function tavilySearchWeb(query: string, apiKey: string): Promise<SearchBackendHit[]> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch('https://api.tavily.com/search', {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: apiKey, query, max_results: 10, search_depth: 'basic' }),
-    });
-    if (!res.ok) return [];
-    const data = await res.json() as { results?: Array<{ url?: string; title?: string }> };
-    const out: SearchBackendHit[] = [];
-    for (const r of data.results ?? []) {
-      if (r.url && /^https?:\/\//i.test(r.url)) out.push({ url: r.url, title: r.title ?? r.url });
-    }
-    return out;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function googleCseSearchWeb(query: string, apiKey: string, cx: string): Promise<SearchBackendHit[]> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch(
-      `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(apiKey)}&cx=${encodeURIComponent(cx)}&q=${encodeURIComponent(query)}&num=10`,
-      { signal: ctrl.signal, headers: { Accept: 'application/json' } },
-    );
-    if (!res.ok) return [];
-    const data = await res.json() as { items?: Array<{ link?: string; title?: string }> };
-    const out: SearchBackendHit[] = [];
-    for (const r of data.items ?? []) {
-      if (r.link && /^https?:\/\//i.test(r.link)) out.push({ url: r.link, title: r.title ?? r.link });
-    }
-    return out;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Default searchWeb: rantai backend gratis.
- * Brave -> Tavily -> Google CSE -> DuckDuckGo (tanpa key, best-effort) ->
- * rantai keyless tanpa daftar: Bing RSS (web umum) -> OpenAlex ->
- * Crossref -> arXiv (ilmiah). Backend tanpa key di-skip; yang gagal
- * dilempar ke berikutnya.
- * Env: BRAVE_SEARCH_API_KEY, TAVILY_API_KEY, GOOGLE_CSE_API_KEY +
- * GOOGLE_CSE_CX. Tetap [] bila semua gagal (bukan crash).
- */
 async function defaultSearchWeb(query: string): Promise<ResearchSearchHit[]> {
-  const braveKey = process.env.BRAVE_SEARCH_API_KEY || "";
-  if (braveKey) {
-    const hits = await braveSearchWeb(query, braveKey);
-    if (hits.length > 0) return hits;
-  }
-  const tavilyKey = process.env.TAVILY_API_KEY || "";
-  if (tavilyKey) {
-    const hits = await tavilySearchWeb(query, tavilyKey);
-    if (hits.length > 0) return hits;
-  }
-  const cseKey = process.env.GOOGLE_CSE_API_KEY || "";
-  const cseCx = process.env.GOOGLE_CSE_CX || "";
-  if (cseKey && cseCx) {
-    const hits = await googleCseSearchWeb(query, cseKey, cseCx);
-    if (hits.length > 0) return hits;
-  }
-  // DuckDuckGo tanpa key: retry sekali, fallback html endpoint.
-  const urls = [
-    `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`,
-    `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
-  ];
-  for (const url of urls) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetchWithTimeout(url, "text/html");
-      if (!res || !res.ok) continue;
-      const html = await res.text();
-      if (!html || html.length < 1000) continue; // challenge/block page
-      const hits = parseDdgHits(html);
-      if (hits.length > 0) return hits;
-      break; // HTML valid tapi 0 hits — coba endpoint lain, bukan retry sia-sia
-    }
-  }
-  // Rantai keyless tanpa daftar — untuk kasus DDG diblokir jaringan.
+  // Keyless only (tanpa API key, tanpa daftar). Urutan: web umum dulu
+  // (Bing RSS), lalu ilmiah (OpenAlex -> Crossref -> arXiv) sebagai
+  // pelengkap bila kata kunci akademik.
   const bingHits = await bingRssSearchWeb(query);
   if (bingHits.length > 0) return bingHits;
   const openAlexHits = await openAlexSearchWeb(query);

@@ -16,7 +16,7 @@ export function CardHeader({ className, ...props }: ComponentProps<'header'>) {
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<'h2'>) {
-  return <h2 data-slot="card-title" className={cn('text-[11px] font-bold uppercase tracking-wider text-muted', className)} {...props} />
+  return <h2 data-slot="card-title" className={cn('text-sm font-bold uppercase tracking-wider text-muted', className)} {...props} />
 }
 
 export function CardBody({ className, ...props }: ComponentProps<'div'>) {

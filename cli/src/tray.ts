@@ -98,13 +98,15 @@ export class TrayManager {
   readonly #backend?: TrayBackend;
   readonly #env: NodeJS.ProcessEnv;
   readonly #platform: NodeJS.Platform;
+  readonly #probe?: AppIndicatorProbe;
   #active = false;
 
-  constructor(handlers: TrayHandlers = {}, backend?: TrayBackend, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) {
+  constructor(handlers: TrayHandlers = {}, backend?: TrayBackend, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, probe?: AppIndicatorProbe) {
     this.#handlers = handlers;
     this.#backend = backend;
     this.#env = env;
     this.#platform = platform;
+    this.#probe = probe;
   }
 
   items(): TrayMenuItem[] {
@@ -112,7 +114,7 @@ export class TrayManager {
   }
 
   status(): TrayStatus {
-    const detected = detectTray(this.#env, this.#platform);
+    const detected = detectTray(this.#env, this.#platform, this.#probe);
     if (this.#active && this.#backend) {
       return { available: true, desktopSession: true, reason: 'tray active', backend: this.#backend.name, icon: TRAY_ICON_PATH };
     }
@@ -123,7 +125,7 @@ export class TrayManager {
   }
 
   async start(): Promise<TrayStatus> {
-    const detected = detectTray(this.#env, this.#platform);
+    const detected = detectTray(this.#env, this.#platform, this.#probe);
     if (!detected.desktopSession || !this.#backend) return this.status();
     await this.#backend.show(this.items(), (action) => this.handleAction(action));
     this.#active = true;

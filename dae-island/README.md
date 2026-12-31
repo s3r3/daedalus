@@ -48,6 +48,13 @@ biasa. dae-island adalah satu-satunya island.
   best-effort), dan **posisi pill** (Tengah/Kiri/Kanan via anchor
   layer-shell). Preferensi lain (notifikasi/DND/posisi) juga di file
   prefs yang sama.
+- **Politur isle (2026-11-19)**: pill kini menampilkan **jam `HH:MM`**
+  (jam sistem lokal, refresh tiap 30 dtk — isle "shows the time"); spring
+  di-upgrade dari semi-implicit Euler ke **RK4 fixed-timestep** (1/240 dt)
+  sehingga overshoot ≈3.5%/settle ≈0.8s deterministik di 60Hz maupun
+  144Hz; lebar pill **dinamis** mengikuti label status (idle "Siap"
+  kompak, antrean panjang melebar; clamp 160–520px); idle label kini
+  "Siap" (sebelumnya "Dae Captain", tidak konsisten dengan README).
 - Follow-up (bukan port ini): streaming WebSocket, hormat
   `gtk-enable-animations` (saat ini spring selalu jalan), hotkey global
   (dulu Ctrl+Shift+D di Tauri; GTK saja tidak bisa grab hotkey global —
@@ -134,6 +141,24 @@ Port konsep (baru):
     approval/selesai/error; DND aktif → approval tidak memunculkan
     peek dan pill tidak berbunyi/berdenyut; Posisi Kiri/Kanan
     memindahkan pill ke sudut atas.
+
+- **Redesign Dynamic Island (2026-12-20)**: pill minimal (dot+jam+status,
+  lebar spring dinamis 180–340px, 48px), panel expanded 440px dengan
+  area maskot besar di atas, baris status/tugas + progress, peek approval
+  amber, tab Chat/Antrean ringan + tab pengaturan (⚙) untuk notifikasi/DND/
+  posisi/dekor/kostum/engine. Maskot kini **beranimasi native**: 20 kelas
+  keyframe `mascot.js` (float/blink/twinkle/fall/spin/dll.) dievaluasi di
+  Cairo per frame via `add_tick_callback` (frame-clock, non-blocking),
+  pose berganti ikut status+engine, tidur setelah 120 dtk idle, mata
+  mengikuti kursor. Tinggi panel dinamis mengikuti konten terukur.
+
+- **Koneksi agent (2026-12-20)**: Settings (⚙) kini punya bagian **Agent
+  (provider LLM)** — Base URL (mis. `http://localhost:20128/v1`), API key
+  opsional, Model opsional, tombol **Hubungkan**. Island tidak memanggil
+  LLM langsung; ia mengatur server Daedalus `:3080`: `POST
+  /providers/test-input` (tes + daftar model), `POST /providers` (upsert
+  provider `local-agent`), `POST /settings {providerId, model}` (set
+  session aktif). Status koneksi tampil di bawah judul bagian.
 
 ## Struktur
 

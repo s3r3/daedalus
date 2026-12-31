@@ -47,24 +47,24 @@ export function ValidationPanel() {
                 key={check.name}
                 data-testid="validation-check"
                 data-status={check.status}
-                className={`rounded border border-line px-1.5 py-1 text-[11px] ${
+                className={`rounded border border-line px-1.5 py-1 text-xs ${
                   check.status === 'pass' ? 'motion-pass-flash' : check.status === 'fail' || check.status === 'error' ? 'motion-fail-shake' : ''
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span className="font-semibold text-foreground">{check.name}</span>
                   <Badge tone={toneForResult(check.status)}>{check.status}</Badge>
-                  <span className="ml-auto text-[10px] text-muted">{check.exit_code === null ? '—' : `exit ${check.exit_code}`}</span>
+                  <span className="ml-auto text-xs text-muted">{check.exit_code === null ? '—' : `exit ${check.exit_code}`}</span>
                 </div>
-                <p className="mt-0.5 truncate text-[10px] text-muted">{check.cmd}</p>
-                {check.summary ? <p className="text-[10px] text-foreground">{check.summary}</p> : null}
+                <p className="mt-0.5 truncate text-xs text-muted">{check.cmd}</p>
+                {check.summary ? <p className="text-xs text-foreground">{check.summary}</p> : null}
                 {check.diagnostics.length > 0 ? <DiagnosticsList checkName={check.name} diagnostics={check.diagnostics} /> : null}
               </li>
             ))}
           </ul>
 
           {running ? (
-            <p className="motion-validation-shimmer rounded border border-line px-1.5 py-1 text-[10px] text-muted" data-testid="validation-shimmer">
+            <p className="motion-validation-shimmer rounded border border-line px-1.5 py-1 text-xs text-muted" data-testid="validation-shimmer">
               checks running…
             </p>
           ) : null}
@@ -85,7 +85,7 @@ export function DiagnosticsList({
   return (
     <ul className="mt-1 flex flex-col gap-0.5 border-l border-line pl-2" data-testid={checkName ? `diagnostics-${checkName}` : 'diagnostics'}>
       {diagnostics.map((diagnostic, index) => (
-        <li key={`${diagnostic.file ?? ''}:${diagnostic.line ?? index}`} className="text-[10px] text-foreground" data-testid="diagnostic">
+        <li key={`${diagnostic.file ?? ''}:${diagnostic.line ?? index}`} className="text-xs text-foreground" data-testid="diagnostic">
           {diagnostic.file ? (
             <span className="text-muted">
               {diagnostic.file}

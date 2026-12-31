@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { DeckSpec, Slide } from '@daedalus/core'
-import { useDaedalusStore } from '../../state/taskStore'
+import { useDaedalusStore, __flushWorkspaceRevisionBump } from '../../state/taskStore'
 import { DOMAIN_PREFS_KEY, loadDomain } from '../../state/prefs'
 import { DomainSwitch } from '../layout/domain-switch'
 import { SlideRenderer } from './slide-renderer'
@@ -775,6 +775,7 @@ describe('DeckOutlinePanel staged refresh (2026-10-09 hang regression)', () => {
         payload: { text: 'Outline selesai dan tersimpan sebagai kerangka deck' },
         ts: new Date().toISOString(),
       } as never)
+      __flushWorkspaceRevisionBump()
     })
 
     expect(await screen.findByTestId('deck-generate')).toBeTruthy()

@@ -88,16 +88,16 @@ export function ExtensionsPanel() {
       bodyClassName="flex flex-col gap-2"
     >
       {!effectiveRoot ? <EmptyState title="No workspace selected" hint="Choose the shared workspace to inspect its MCP servers, skills, and language servers." /> : null}
-      {effectiveRoot && loading && !status ? <p className="text-[11px] text-muted">checking extensions…</p> : null}
+      {effectiveRoot && loading && !status ? <p className="text-xs text-muted">checking extensions…</p> : null}
       {error ? (
-        <p role="alert" className="text-[11px] text-error">
+        <p role="alert" className="text-xs text-error">
           {error}
         </p>
       ) : null}
       {status ? (
-        <div className="flex flex-col gap-2 text-[11px]">
+        <div className="flex flex-col gap-2 text-xs">
           <section data-testid="extensions-mcp">
-            <p className="mb-1 text-[10px] uppercase tracking-wider text-muted">MCP servers</p>
+            <p className="mb-1 text-xs uppercase tracking-wider text-muted">MCP servers</p>
             {status.mcp.length === 0 ? (
               <p className="text-muted">none configured (.daedalus/mcp.json)</p>
             ) : (
@@ -114,7 +114,7 @@ export function ExtensionsPanel() {
           </section>
 
           <section data-testid="extensions-skills">
-            <p className="mb-1 flex items-baseline justify-between text-[10px] uppercase tracking-wider text-muted">
+            <p className="mb-1 flex items-baseline justify-between text-xs uppercase tracking-wider text-muted">
               <span>Skills</span>
               {status.skills.length > 0 ? (
                 <span className="normal-case tracking-normal" data-testid="extension-skills-count">
@@ -125,7 +125,7 @@ export function ExtensionsPanel() {
               ) : null}
             </p>
             {skillToggleError ? (
-              <p role="alert" className="mb-1 text-[10px] text-error" data-testid="extension-skills-error">
+              <p role="alert" className="mb-1 text-xs text-error" data-testid="extension-skills-error">
                 Could not update skill state: {skillToggleError}
               </p>
             ) : null}
@@ -142,7 +142,7 @@ export function ExtensionsPanel() {
                     placeholder="Search skills by name or description…"
                     aria-label="Search skills"
                     data-testid="extension-skills-search"
-                    className="h-7 pl-7 text-[11px]"
+                    className="h-7 pl-7 text-xs"
                   />
                 </div>
                 {visibleSkills.length === 0 ? (
@@ -153,7 +153,7 @@ export function ExtensionsPanel() {
                   <div className="max-h-80 overflow-y-auto pr-1" data-testid="extension-skills-scroll">
                     {skillGroupsVisible.map((group) => (
                 <div key={group.origin} className="mb-2" data-testid="extension-skill-group" data-origin={group.origin}>
-                  <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                     <Badge tone="info">{formatSkillOrigin(group.origin as SkillOrigin)}</Badge>
                     <span>{group.origin}</span>
                   </p>
@@ -166,9 +166,9 @@ export function ExtensionsPanel() {
                           {skill.disabled ? (
                             <span className="text-warning" data-testid="extension-skill-disabled-note"> · disabled for this workspace</span>
                           ) : null}
-                          {skill.description ? <span className="block truncate text-[10px] text-muted">{skill.description}</span> : null}
+                          {skill.description ? <span className="block truncate text-xs text-muted">{skill.description}</span> : null}
                           {skill.shadowedBy ? (
-                            <span className="block text-[10px] text-muted" data-testid="extension-skill-shadowed">
+                            <span className="block text-xs text-muted" data-testid="extension-skill-shadowed">
                               shadowed by {formatSkillOrigin(skill.shadowedBy as SkillOrigin)} — not used; that copy wins
                             </span>
                           ) : null}
@@ -181,7 +181,7 @@ export function ExtensionsPanel() {
                           data-testid="extension-skill-toggle"
                           data-skill={skill.name}
                           disabled={skillToggling === skill.name}
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold disabled:opacity-60 ${
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold disabled:opacity-60 ${
                             skill.disabled ? 'border-warning bg-warning/10 text-warning' : 'border-line bg-surface text-foreground hover:border-primary'
                           }`}
                           onClick={() => void toggleSkill(skill.name, !(skill.disabled ?? false))}
@@ -198,7 +198,7 @@ export function ExtensionsPanel() {
               </>
             )}
             {skillIndexOverflow(status.skills) > 0 ? (
-              <p className="text-[10px] text-warning" data-testid="extension-skills-overflow">
+              <p className="text-xs text-warning" data-testid="extension-skills-overflow">
                 {skillIndexOverflow(status.skills)} more skill{skillIndexOverflow(status.skills) === 1 ? '' : 's'} not shown to the model —
                 the prompt index caps at {SKILL_INDEX_CAP} enabled skills. Disable some above to free index slots; read_skill by name still
                 reaches them.
@@ -207,7 +207,7 @@ export function ExtensionsPanel() {
           </section>
 
           <section data-testid="extensions-agents">
-            <p className="mb-1 text-[10px] uppercase tracking-wider text-muted">Subagents</p>
+            <p className="mb-1 text-xs uppercase tracking-wider text-muted">Subagents</p>
             {!status.agents?.length ? (
               <p className="text-muted">none defined (.daedalus/agents)</p>
             ) : (
@@ -216,7 +216,7 @@ export function ExtensionsPanel() {
                   <li key={agent.name} data-testid="extension-agent-entry">
                     <span className="text-foreground">{agent.name}</span>
                     <span className="text-muted">{agent.mode ? ` · ${agent.mode}` : ''}{agent.model ? ` · ${agent.model}` : ''}{agent.tools ? ` · tools: ${agent.tools.join(', ')}` : ''}</span>
-                    {agent.description ? <span className="block truncate text-[10px] text-muted">{agent.description}</span> : null}
+                    {agent.description ? <span className="block truncate text-xs text-muted">{agent.description}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -224,7 +224,7 @@ export function ExtensionsPanel() {
           </section>
 
           <section data-testid="extensions-lsp">
-            <p className="mb-1 text-[10px] uppercase tracking-wider text-muted">Language servers</p>
+            <p className="mb-1 text-xs uppercase tracking-wider text-muted">Language servers</p>
             {status.lsp.length === 0 ? (
               <p className="text-muted">none configured (.daedalus/lsp.json)</p>
             ) : (
@@ -242,7 +242,7 @@ export function ExtensionsPanel() {
           </section>
 
           {status.problems.length > 0 ? (
-            <p className="text-[10px] text-warning" data-testid="extensions-problems">
+            <p className="text-xs text-warning" data-testid="extensions-problems">
               {status.problems.join(' · ')}
             </p>
           ) : null}

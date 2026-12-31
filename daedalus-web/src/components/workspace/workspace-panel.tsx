@@ -342,13 +342,13 @@ export function WorkspacePanel({ className, style }: { className?: string; style
       {/* The `uppercase` must stay on the label text only: text-transform is
           inherited, so putting it on this <label> uppercased the paths
           inside the native <select> (/tmp/… rendered as /TMP/…). */}
-      <label className="flex items-center gap-1.5 text-[10px] tracking-wider text-muted">
+      <label className="flex items-center gap-1.5 text-xs tracking-wider text-muted">
         <span className="uppercase">repository</span>
         <select
           aria-label="workspace root"
           data-testid="workspace-root"
           title={root || undefined}
-          className="h-7 w-full rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+          className="h-7 w-full rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
           value={workspace.root}
           onChange={(event) => {
             const nextRoot = event.target.value
@@ -391,7 +391,7 @@ export function WorkspacePanel({ className, style }: { className?: string; style
           </div>
           <textarea
             aria-label="new file content"
-            className="min-h-12 w-full rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-foreground placeholder:text-muted"
+            className="min-h-12 w-full rounded-md border border-line bg-surface px-2 py-1 text-xs text-foreground placeholder:text-muted"
             placeholder="initial file content (optional)"
             value={fileContent}
             onChange={(event) => setFileContent(event.target.value)}
@@ -421,9 +421,9 @@ export function WorkspacePanel({ className, style }: { className?: string; style
         <input ref={fileInputRef} type="file" multiple className="hidden" data-testid="workspace-file-input" onChange={(event) => void uploadFiles(event.target.files ?? [], 'file')} />
         <input ref={folderInputRef} type="file" multiple className="hidden" data-testid="workspace-folder-input" onChange={(event) => void uploadFiles(event.target.files ?? [], 'folder')} />
         <input ref={imageInputRef} type="file" multiple accept="image/*" className="hidden" data-testid="workspace-image-input" onChange={(event) => void uploadFiles(event.target.files ?? [], 'image')} />
-        {mutationStatus ? <p className="text-[11px] text-success" data-testid="workspace-status">{mutationStatus}</p> : null}
+        {mutationStatus ? <p className="text-xs text-success" data-testid="workspace-status">{mutationStatus}</p> : null}
         {mutationError ? (
-          <p role="alert" className="text-[11px] text-error">
+          <p role="alert" className="text-xs text-error">
             {mutationError}
           </p>
         ) : null}
@@ -434,7 +434,7 @@ export function WorkspacePanel({ className, style }: { className?: string; style
       {readingRoot ? <LoadingState label="reading workspace" /> : null}
 
       {visibleTree ? (
-        <ul className="flex flex-col gap-0.5 text-[11px]" data-testid="file-tree">
+        <ul className="flex flex-col gap-0.5 text-xs" data-testid="file-tree">
           {(children['.'] ?? []).map((entry) => (
             <TreeRow
               key={entry.path}
@@ -453,7 +453,7 @@ export function WorkspacePanel({ className, style }: { className?: string; style
         </ul>
       ) : null}
 
-      {visibleTree && (children['.'] ?? []).length === 0 ? <p className="text-[11px] text-muted">workspace is empty</p> : null}
+      {visibleTree && (children['.'] ?? []).length === 0 ? <p className="text-xs text-muted">workspace is empty</p> : null}
 
       {openFilePath ? (
         <Button variant="ghost" size="sm" className="self-start" onClick={() => setOpenFile(null)}>
@@ -554,7 +554,7 @@ function TreeRow({
       {isOpen ? (
         <ul>
           {grandchildren.length === 0 && loadingPath !== entry.path ? (
-            <li style={{ paddingLeft: `${(depth + 1) * 12 + 4}px` }} className="text-[10px] text-muted">
+            <li style={{ paddingLeft: `${(depth + 1) * 12 + 4}px` }} className="text-xs text-muted">
               empty
             </li>
           ) : null}

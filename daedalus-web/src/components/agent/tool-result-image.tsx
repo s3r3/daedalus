@@ -37,10 +37,10 @@ export function ToolResultImage({ path, thumb = false }: { path: string; thumb?:
   }, [root, path])
 
   if (failed) {
-    return <p className="mt-1 text-[10px] text-muted">image at {path} could not be loaded</p>
+    return <p className="mt-1 text-xs text-muted">image at {path} could not be loaded</p>
   }
   if (!src) {
-    return <p className="mt-1 text-[10px] text-muted">loading image…</p>
+    return <p className="mt-1 text-xs text-muted">loading image…</p>
   }
   if (thumb) {
     return <img data-testid="tool-result-image" src={src} alt={path} className="size-10 shrink-0 rounded border border-line object-cover" />
@@ -55,7 +55,7 @@ export function ToolResultImage({ path, thumb = false }: { path: string; thumb?:
           className={expanded ? 'max-w-full rounded border border-line' : 'max-h-60 w-auto max-w-full rounded border border-line object-contain'}
         />
       </button>
-      <figcaption className="mt-0.5 truncate text-[10px] text-muted">{path} — click to {expanded ? 'shrink' : 'expand'}</figcaption>
+      <figcaption className="mt-0.5 truncate text-xs text-muted">{path} — click to {expanded ? 'shrink' : 'expand'}</figcaption>
     </figure>
   )
 }

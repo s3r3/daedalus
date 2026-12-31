@@ -75,19 +75,19 @@ export function ResearchSourcePreview() {
           type="button"
           onClick={() => setPreviewSourceId(null)}
           data-testid="research-preview-back"
-          className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-xs text-muted hover:text-foreground"
           title="Kembali ke laporan"
         >
           <ArrowLeft className="size-3" aria-hidden />
           Kembali ke laporan
         </button>
-        <span className="font-mono text-[11px] text-muted">[{source.id}]</span>
+        <span className="font-mono text-xs text-muted">[{source.id}]</span>
         <span className="min-w-0 flex-1 truncate text-[12px] font-semibold" title={source.title}>
           {source.title}
         </span>
         <span
           className={cn(
-            'rounded border px-1 text-[10px]',
+            'rounded border px-1 text-xs',
             source.credibility.tier === 'scopus' || source.credibility.tier.startsWith('scopus-q')
               ? 'border-purple-500/60 text-purple-300'
               : 'border-line text-muted',
@@ -102,7 +102,7 @@ export function ResearchSourcePreview() {
           target="_blank"
           rel="noreferrer"
           data-testid="research-preview-external"
-          className="inline-flex items-center gap-1 text-[11px] text-primary hover:opacity-80"
+          className="inline-flex items-center gap-1 text-xs text-primary hover:opacity-80"
           title="Buka di tab baru"
         >
           <ExternalLink className="size-3" aria-hidden />
@@ -123,7 +123,7 @@ export function ResearchSourcePreview() {
         />
       ) : paragraphs.length > 0 ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="research-preview-reader">
-          <p className="mb-3 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+          <p className="mb-3 flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
             <FileText className="size-3" aria-hidden />
             Mode baca — dokumen tidak bisa disiapkan sebagai PDF
           </p>
@@ -141,7 +141,7 @@ export function ResearchSourcePreview() {
             target="_blank"
             rel="noreferrer"
             data-testid="research-preview-external-fallback"
-            className="text-[11px] text-primary underline"
+            className="text-xs text-primary underline"
           >
             Buka di tab baru
           </a>

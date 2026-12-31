@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Daedalus — Agentic Coding Framework</title>
+<meta name="description" content="Daedalus: satu kalimat, agen coding merencanakan, bertindak, memvalidasi, melaporkan. Lima mesin domain di atas satu core." />
+<meta name="color-scheme" content="dark" />
+<meta property="og:title" content="Daedalus — Agentic Coding Framework" />
+<meta property="og:description" content="Kirim satu tugas. Agen merencanakan, bertindak, memvalidasi, melapor." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236b50ff'/%3E%3Cpath d='M9 8h7a8 8 0 0 1 0 16H9z' fill='%23fffaf1'/%3E%3C/svg%3E" />
+<style>
+:root{
+  --primary:#6b50ff; --secondary:#ff60ff; --accent:#68ffd6;
+  --fg:#ecebf0; --fg-sub:#b8b6c4; --muted:#858392;
+  --bg:#14131a; --surface:#1e1d26; --raised:#2a2933; --border:#333242;
+  --success:#00ffb2; --warning:#f5ef34; --error:#ff577d; --info:#00a4ff;
+  --radius:14px; --max:1120px;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-20% -10% auto -10%;height:70vh;background:
+  radial-gradient(45% 55% at 22% 0%,color-mix(in srgb,var(--primary) 28%,transparent),transparent 70%),
+  radial-gradient(40% 50% at 82% 8%,color-mix(in srgb,var(--secondary) 14%,transparent),transparent 72%);
+  pointer-events:none;z-index:0}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-0.02em;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{width:100%;max-width:var(--max);margin-inline:auto;padding-inline:24px;position:relative;z-index:1}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--surface) 80%,transparent);font-size:13px;color:var(--fg-sub);letter-spacing:.02em}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:var(--success);box-shadow:0 0 10px var(--success)}
+/* nav */
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);background:color-mix(in srgb,var(--bg) 78%,transparent);border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+nav{display:flex;align-items:center;gap:28px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-0.01em}
+.brand svg{flex:none}
+.nav-links{display:flex;gap:22px;margin-left:auto}
+.nav-links a{font-size:14px;color:var(--fg-sub);transition:color .15s}
+.nav-links a:hover{color:var(--fg)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 22px;border-radius:10px;font-size:15px;font-weight:600;transition:transform .15s,box-shadow .15s,border-color .15s;cursor:pointer;border:none;font-family:inherit}
+.btn-primary{background:var(--primary);color:#fff;box-shadow:0 4px 24px color-mix(in srgb,var(--primary) 40%,transparent)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 32px color-mix(in srgb,var(--primary) 55%,transparent)}
+.btn-ghost{background:transparent;color:var(--fg-sub);border:1px solid var(--border)}
+.btn-ghost:hover{border-color:var(--muted);color:var(--fg)}
+.btn-sm{padding:7px 16px;font-size:13px}
+/* hero */
+.hero{padding:96px 0 72px;text-align:center}
+.hero h1{font-size:clamp(2.5rem,6vw,4.25rem);font-weight:700;margin-bottom:20px}
+.hero h1 .grad{background:linear-gradient(120deg,var(--primary),var(--secondary) 55%,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .sub{font-size:18px;color:var(--fg-sub);max-width:580px;margin:0 auto 36px}
+.hero-cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+/* console mock */
+.console{margin:56px auto 0;max-width:640px;border-radius:var(--radius);border:1px solid var(--border);background:color-mix(in srgb,var(--surface) 70%,transparent);backdrop-filter:blur(8px);overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.45);text-align:left}
+.console-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--raised) 60%,transparent)}
+.console-bar span{width:11px;height:11px;border-radius:50%}
+.console-bar .r{background:var(--error)}.console-bar .y{background:var(--warning)}.console-bar .g{background:var(--success)}
+.console-bar .title{margin-left:10px;font-size:12px;color:var(--muted);font-family:var(--mono)}
+.console-body{padding:20px 24px;font-family:var(--mono);font-size:13.5px;line-height:2}
+.console-body .line{display:flex;gap:10px}
+.console-body .tag{flex:none;width:64px;font-weight:600}
+.console-body .tag.plan{color:var(--info)}.console-body .tag.act{color:var(--primary)}
+.console-body .tag.val{color:var(--success)}.console-body .tag.rep{color:var(--accent)}
+.console-body .txt{color:var(--fg-sub)}
+.console-body .txt.dim{color:var(--muted)}
+/* sections */
+section{padding:88px 0}
+.sec-label{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+.sec-title{font-size:clamp(1.75rem,3.5vw,2.5rem);font-weight:700;margin-bottom:14px}
+.sec-sub{color:var(--fg-sub);max-width:560px;font-size:16px}
+.center{text-align:center}.center .sec-sub{margin-inline:auto}
+/* engines */
+.engines{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:48px}
+.engine{border:1px solid var(--border);border-radius:var(--radius);background:color-mix(in srgb,var(--surface) 60%,transparent);padding:28px;transition:border-color .2s,transform .2s}
+.engine:hover{border-color:color-mix(in srgb,var(--primary) 50%,var(--border));transform:translateY(-2px)}
+.engine .num{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.engine h3{font-size:19px;margin-bottom:8px}
+.engine p{font-size:14.5px;color:var(--fg-sub)}
+.engine .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.engine .tags span{font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--border);color:var(--muted);font-family:var(--mono)}
+/* features */
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:48px}
+.feature{border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--surface) 50%,transparent);padding:24px}
+.feature .icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;margin-bottom:16px;background:color-mix(in srgb,var(--primary) 18%,transparent);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent)}
+.feature h3{font-size:16px;margin-bottom:8px}
+.feature p{font-size:14px;color:var(--fg-sub)}
+/* install */
+.install{margin-top:40px}
+.install pre{background:#0d0c12;border:1px solid var(--border);border-radius:var(--radius);padding:24px 28px;font-family:var(--mono);font-size:14px;line-height:2.1;color:var(--fg-sub);overflow-x:auto}
+.install pre .c{color:var(--muted)}
+.install pre .k{color:var(--accent)}
+.install pre .s{color:var(--secondary)}
+.copy-row{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--border);border-bottom:none;border-radius:var(--radius) var(--radius) 0 0;padding:10px 18px;background:color-mix(in srgb,var(--raised) 40%,transparent)}
+.copy-row .lbl{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.copy-btn{font-family:var(--mono);font-size:12px;color:var(--accent);cursor:pointer;transition:color .15s}
+.copy-btn:hover{color:var(--fg)}
+/* screenshots */
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:48px}
+.shot{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.shot img{display:block;width:100%;height:auto}
+.shot figcaption{padding:12px 16px;font-size:13px;color:var(--muted);border-top:1px solid var(--border)}
+/* modes */
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:40px}
+.mode{border:1px solid var(--border);border-radius:12px;padding:20px 22px;background:color-mix(in srgb,var(--surface) 50%,transparent)}
+.mode h3{font-size:15px;font-family:var(--mono);margin-bottom:6px}
+.mode p{font-size:13.5px;color:var(--fg-sub)}
+/* cta */
+.cta{border:1px solid color-mix(in srgb,var(--primary) 35%,var(--border));border-radius:20px;padding:64px 32px;text-align:center;background:
+  radial-gradient(60% 120% at 50% 0%,color-mix(in srgb,var(--primary) 18%,transparent),transparent 70%),
+  color-mix(in srgb,var(--surface) 70%,transparent)}
+.cta h2{font-size:clamp(1.75rem,4vw,2.75rem);margin-bottom:14px}
+.cta p{color:var(--fg-sub);margin-bottom:32px}
+/* footer */
+footer{border-top:1px solid var(--border);padding:40px 0;margin-top:40px}
+.footer-grid{display:flex;flex-wrap:wrap;gap:32px;align-items:center;justify-content:space-between}
+.footer-grid .col{display:flex;flex-direction:column;gap:8px}
+.footer-grid a{font-size:14px;color:var(--fg-sub);transition:color .15s}
+.footer-grid a:hover{color:var(--fg)}
+.copy{font-size:12.5px;color:var(--muted)}
+@media(max-width:640px){.nav-links{display:none}.hero{padding:64px 0 48px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#top" aria-label="Daedalus beranda">
+        <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#6b50ff"/><path d="M9 8h7a8 8 0 0 1 0 16H9z" fill="#fffaf1"/></svg>
+        Daedalus
+      </a>
+      <div class="nav-links">
+        <a href="#mesin">Mesin</a>
+        <a href="#fitur">Fitur</a>
+        <a href="#pasang">Pemasangan</a>
+        <a href="#dok">Dokumentasi</a>
+      </div>
+      <a class="btn btn-primary btn-sm" href="#pasang">Mulai</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero wrap">
+  <div class="badge"><span class="dot"></span> TypeScript · Node.js · OpenAI-compatible</div>
+  <h1 style="margin-top:28px">Satu kalimat.<br /><span class="grad">Agen kerjakan sisanya.</span></h1>
+  <p class="sub">Daedalus membaca tujuan, menyusun rencana, memanggil tool, memvalidasi lewat build &amp; test &amp; lint — lalu melapor dari event log yang bisa di-replay.</p>
+  <div class="hero-cta">
+    <a class="btn btn-primary" href="#pasang">npm i -g @s3r3/daedalus</a>
+    <a class="btn btn-ghost" href="#mesin">Lihat mesin</a>
+  </div>
+
+  <div class="console" role="img" aria-label="Demo alur kerja agen Daedalus: plan, act, validate, report">
+    <div class="console-bar">
+      <span class="r"></span><span class="y"></span><span class="g"></span>
+      <span class="title">daedalus run "Add input validation"</span>
+    </div>
+    <div class="console-body">
+      <div class="line"><span class="tag plan">PLAN</span><span class="txt">baca repo → identifikasi trust boundary → susun 4 langkah</span></div>
+      <div class="line"><span class="tag act">ACT</span><span class="txt">edit <span class="dim">src/api/client.ts</span> · tambah guard schema · tulis test</span></div>
+      <div class="line"><span class="tag val">VAL</span><span class="txt" style="color:var(--success)">vitest run — 42 passed, 0 failed · eslint clean</span></div>
+      <div class="line"><span class="tag rep">REP</span><span class="txt">laporan + diff + event log · <span class="dim" style="color:var(--muted)">3 langkah, 94 detik</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section id="mesin" class="wrap">
+  <div class="center">
+    <span class="sec-label">Lima mesin, satu core</span>
+    <h2 class="sec-title">Setiap domain punya pipeline sendiri.</h2>
+    <p class="sec-sub">Tanpa routing silang. CLI, Web UI, dan Dae Captain semuanya tipis — semua di atas @s3r3/core yang sama.</p>
+  </div>
+  <div class="engines">
+    <div class="engine">
+      <div class="num">01 / CODING</div>
+      <h3>Coding</h3>
+      <p>Agentic software engineering. Empat mode: ask (read-only), manual, auto, plan. Tool gating per mode, recovery terbatas, event log replayable.</p>
+      <div class="tags"><span>.ts</span><span>.tsx</span><span>vitest</span><span>eslint</span><span>git diff</span></div>
+    </div>
+    <div class="engine">
+      <div class="num">02 / SLIDE</div>
+      <h3>Slide</h3>
+      <p>Outline → template → .pptx. Pipeline presentasi dari teks atau dokumen, dengan layout yang konsisten dan bisa diedit di PowerPoint.</p>
+      <div class="tags"><span>.pptx</span><span>outline</span><span>template</span></div>
+    </div>
+    <div class="engine">
+      <div class="num">03 / DOKUMEN</div>
+      <h3>Dokumen</h3>
+      <p>7 tahap pemahaman &amp; generasi .docx. Dari brief menjadi dokumen terstruktur: heading, tabel, lampiran, format konsisten.</p>
+      <div class="tags"><span>.docx</span><span>7-stage</span><span>structured</span></div>
+    </div>
+    <div class="engine">
+      <div class="num">04 / SPREADSHEET</div>
+      <h3>Spreadsheet</h3>
+      <p>Susun workbook .xlsx dan Analisa data. Formula, pivot, chart — semua lewat satu mesin, dua sub-pipeline.</p>
+      <div class="tags"><span>.xlsx</span><span>susun</span><span>analisa</span></div>
+    </div>
+    <div class="engine">
+      <div class="num">05 / RESEARCH</div>
+      <h3>Research</h3>
+      <p>8 tahap riset mendalam dengan gerbang verifikasi deterministik 7 aturan. Tidak ada klaim tanpa sumber.</p>
+      <div class="tags"><span>8-stage</span><span>7-rule gate</span><span>cited</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="fitur" class="wrap">
+  <div class="center">
+    <span class="sec-label">Kenapa Daedalus</span>
+    <h2 class="sec-title">Validasi bukan bonus.</h2>
+    <p class="sec-sub">Semua hasil dicek build, test, lint — dalam batas yang ditentukan. Kalau gagal, agen recover. Kalau tidak bisa, laporkan apa yang salah.</p>
+  </div>
+  <div class="features">
+    <div class="feature">
+      <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--info)"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <h3>Event Log Replayable</h3>
+      <p>Setiap langkah terekam. Audit apa yang agen lakukan, kapan, dan kenapa — tanpa menjalankan ulang.</p>
+    </div>
+    <div class="feature">
+      <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primary)"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg></div>
+      <h3>Recovery Terbatas</h3>
+      <p>Build gagal? Agen retry dalam batas. Tidak ada loop tanpa hujung — ada laporan, bukan guesswork.</p>
+    </div>
+    <div class="feature">
+      <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--secondary)"><path d="M8 6l-4 6 4 6M16 6l4 6-4 6"/><line x1="12" y1="18" x2="12" y2="12"/></svg></div>
+      <h3>Provider Agnostic</h3>
+      <p>Setiap endpoint OpenAI-compatible. LLM_BASE_URL, LLM_API_KEY, LLM_MODEL — ganti model tanpa ubah code.</p>
+    </div>
+    <div class="feature">
+      <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg></div>
+      <h3>Tiga Permukaan</h3>
+      <p>CLI untuk cepat, Web UI untuk interaktif, Dae Captain untuk always-on. Satu core, tiga cara kerja.</p>
+    </div>
+    <div class="feature">
+      <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--success)"><path d="M12 3v18M3 12h18"/></svg></div>
+      <h3>Mode per Tugas</h3>
+      <p>Ask untuk tanya, Auto untuk selesaikan, Plan untuk review dulu. Pilih sesuai tingkat kepercayaan.</p>
+    </div>
+    <div class="feature">
+      <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--warning)"><path d="M4 17l6-6 4 4 6-8"/></svg></div>
+      <h3>Skripsi-ready</h3>
+      <p>Framing ML berbasis LLM, arsitektur jelas, pipeline terukur. Dirancang untuk diteliti, bukan cuma dipakai.</p>
+    </div>
+  </div>
+</section>
+
+<section id="pasang" class="wrap">
+  <div>
+    <span class="sec-label">Pemasangan</span>
+    <h2 class="sec-title" style="margin-bottom:4px">Mulai dalam 30 detik.</h2>
+  </div>
+  <div class="install">
+    <div class="copy-row">
+      <span class="lbl">terminal</span>
+      <span class="copy-btn" id="copyBtn">salin</span>
+    </div>
+    <pre><span class="c"># instal global</span>
+npm install -g <span class="k">@s3r3/daedalus</span>@latest
+daedalus --version
+
+<span class="c"># atur provider</span>
+export LLM_BASE_URL=<span class="s">"https://llm.ayid.cc.cd/v1"</span>
+export LLM_API_KEY=<span class="s">"&lt;your-key&gt;"</span>
+export LLM_MODEL=<span class="s">"&lt;model-id&gt;"</span>
+
+<span class="c"># jalankan</span>
+daedalus run <span class="s">"Add input validation"</span> --cwd /path/to/workspace</pre>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="center">
+    <span class="sec-label">Bukti</span>
+    <h2 class="sec-title">Web UI &amp; Dae Captain.</h2>
+    <p class="sec-sub">Dua permukaan resmi. Web untuk sesi panjang, Captain untuk asisten melayang yang bisa memicu semua mesin.</p>
+  </div>
+  <div class="shots">
+    <figure class="shot" style="margin:48px 0 0">
+      <img src="docs/images/web-ui-coding.png" alt="Daedalus Web UI — Coding engine" loading="lazy" />
+      <figcaption>Web UI — mesin Coding, mode auto</figcaption>
+    </figure>
+    <figure class="shot" style="margin:48px 0 0">
+      <img src="docs/images/dae-captain-pill-v2.png" alt="Dae Captain pill" loading="lazy" />
+      <figcaption>Dae Captain — pill melayang, selalu di depan</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="center">
+    <span class="sec-label">Mode agen</span>
+    <h2 class="sec-title" style="font-size:1.5rem">Shift+Tab untuk ganti mode.</h2>
+  </div>
+  <div class="modes">
+    <div class="mode">
+      <h3>ask</h3>
+      <p>Read-only. Menjawab tanpa mengubah apapun. Aman untuk eksplorasi.</p>
+    </div>
+    <div class="mode">
+      <h3>manual</h3>
+      <p>Tool terlihat, tetapi semua aksi butuh konfirmasi. Kontrol penuh.</p>
+    </div>
+    <div class="mode">
+      <h3>auto</h3>
+      <p>Agen jalani penuh: rencana, eksekusi, validasi, recover. Default.</p>
+    </div>
+    <div class="mode">
+      <h3>plan</h3>
+      <p>Hasilkan rencana detail dulu. Review, edit, lalu eksekusi.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="cta">
+    <h2>Siap kirim tugas pertama?</h2>
+    <p>Satu kalimat. Satu agen. Laporan yang bisa diaudit.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="#pasang">Pasang Daedalus</a>
+      <a class="btn btn-ghost" href="https://github.com/s3r3/daedalus" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="brand" style="font-size:15px">
+        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#6b50ff"/><path d="M9 8h7a8 8 0 0 1 0 16H9z" fill="#fffaf1"/></svg>
+        Daedalus
+      </div>
+      <div class="col">
+        <a href="#mesin">Mesin</a>
+        <a href="#fitur">Fitur</a>
+        <a href="#pasang">Pemasangan</a>
+      </div>
+      <div class="col">
+        <a href="https://github.com/s3r3/daedalus" target="_blank" rel="noopener">GitHub</a>
+        <a href="#top">README</a>
+      </div>
+      <div style="flex:1;min-width:200px">
+        <p class="copy">Daedalus © 2025 — agentic coding framework. TypeScript / Node.js.</p>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+document.getElementById('copyBtn')?.addEventListener('click', async (e) => {
+  const pre = e.target.closest('.install')?.querySelector('pre');
+  if (!pre) return;
+  await navigator.clipboard.writeText(pre.textContent.trim());
+  e.target.textContent = 'tersalin ✓';
+  setTimeout(() => e.target.textContent = 'salin', 1800);
+});
+</script>
+</body>
+</html>

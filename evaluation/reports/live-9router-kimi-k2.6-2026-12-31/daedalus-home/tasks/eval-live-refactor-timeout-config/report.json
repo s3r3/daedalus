@@ -1,0 +1,35 @@
+{
+  "task_id": "eval-live-refactor-timeout-config",
+  "outcome": "success",
+  "diff": "--- a/src/config.js\n+++ b/src/config.js\n@@ +1 -0 @@\n+export const DEFAULT_TIMEOUT_MS = 30000;\n--- a/src/jobs.js\n+++ b/src/jobs.js\n@@ +3 -1 @@\n-export const DEFAULT_TIMEOUT_MS = 30000;\n+import { DEFAULT_TIMEOUT_MS } from './config.js';\n \n+export { DEFAULT_TIMEOUT_MS };\n+\n export function timeoutFor(task) {\n   return task.fast ? 1000 : DEFAULT_TIMEOUT_MS;\n }\n",
+  "evidence": [
+    "syntax: pass (node --check src/jobs.js)",
+    "behavior: pass (node validate.mjs)",
+    "created src/config.js (+1/-0)",
+    "modified src/jobs.js (+3/-1)"
+  ],
+  "validation_source": "default",
+  "metrics": {
+    "turns": 3,
+    "tool_calls": 3,
+    "events": 21,
+    "commands": 0,
+    "files_changed": 2,
+    "recoveries": 0,
+    "replans": 0,
+    "approvals": 0,
+    "child_tasks": 0,
+    "child_tasks_done": 0,
+    "child_tasks_failed": 0,
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "model_requests": 3,
+    "tokens_input": 20224,
+    "tokens_output": 257,
+    "tokens_total": 20481,
+    "token_requests_reported": 3,
+    "review_findings": 0,
+    "review_blocking": 0,
+    "duration_ms": 9851
+  }
+}

@@ -28,7 +28,7 @@ export function DokumenComposerControls() {
   return (
     <>
       <span
-        className="inline-flex items-center rounded border border-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+        className="inline-flex items-center rounded border border-primary px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary"
         data-testid="dokumen-mode-badge"
       >
         Dokumen
@@ -45,7 +45,7 @@ export function DokumenComposerControls() {
               setTataUlangHint(false)
             }}
             className={cn(
-              'px-2 py-0.5 text-[11px] font-semibold capitalize transition-colors',
+              'px-2 py-0.5 text-xs font-semibold capitalize transition-colors',
               dokumenOptions.subMode === subMode ? 'bg-primary text-on-primary' : 'text-muted hover:text-foreground',
             )}
           >
@@ -59,7 +59,7 @@ export function DokumenComposerControls() {
           onClick={pickTataUlangTarget}
           title={dokumenOptions.docxPath ? `Target tata ulang: ${dokumenOptions.docxPath}` : 'Pilih file .docx dari panel Workspace sebagai target tata ulang'}
           className={cn(
-            'px-2 py-0.5 text-[11px] font-semibold capitalize transition-colors',
+            'px-2 py-0.5 text-xs font-semibold capitalize transition-colors',
             dokumenOptions.docxPath !== null ? 'bg-primary text-on-primary' : 'text-muted hover:text-foreground',
           )}
         >
@@ -67,12 +67,12 @@ export function DokumenComposerControls() {
         </button>
       </div>
       {tataUlangHint && !dokumenOptions.docxPath ? (
-        <span className="text-[10px] text-muted" data-testid="dokumen-tata-ulang-hint">
+        <span className="text-xs text-muted" data-testid="dokumen-tata-ulang-hint">
           Pilih file .docx di panel Workspace lalu tekan tombol <strong>Tata ulang</strong> pada file itu — lalu tulis instruksinya di sini.
         </span>
       ) : null}
       {dokumenOptions.docxPath ? (
-        <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]" data-testid="dokumen-docx-target">
+        <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="dokumen-docx-target">
           <FileText className="size-3" aria-hidden />
           Tata ulang: <span className="font-medium">{dokumenOptions.docxPath}</span>
           <button type="button" aria-label="Batalkan tata ulang" onClick={() => setDokumenOptions({ docxPath: null })} className="text-muted hover:text-foreground">
@@ -81,7 +81,7 @@ export function DokumenComposerControls() {
         </span>
       ) : null}
       {dokumenOptions.sources.map((path) => (
-        <span key={path} className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]" data-testid="dokumen-source-chip">
+        <span key={path} className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="dokumen-source-chip">
           <FileText className="size-3" aria-hidden />
           {path.split('/').pop()}
           <button type="button" aria-label={`Lepas ${path}`} onClick={() => removeSource(path)} className="text-muted hover:text-foreground">
@@ -89,7 +89,7 @@ export function DokumenComposerControls() {
           </button>
         </span>
       ))}
-      <span className="text-[10px] text-muted">
+      <span className="text-xs text-muted">
         {dokumenOptions.subMode === 'ekstrak'
           ? 'Pilih berkas dari panel Workspace, lalu tulis tujuannya — skema diusulkan dulu, ekstraksi mulai dari tombol Ekstrak di Panel Skema.'
           : dokumenOptions.docxPath

@@ -1,0 +1,86 @@
+{
+  "id": "eval-live-refactor-normalize-name",
+  "goal": "Refactor normalize_input to the canonical camel-case normalizeInput while keeping normalize_input as a compatibility alias.",
+  "repo_path": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name",
+  "constraints": [],
+  "done_criteria": [
+    "Inspect the current input normalization helper",
+    "normalizeInput is the canonical export and normalize_input remains as a compatibility alias"
+  ],
+  "created_at": "2026-12-31T09:55:06.570Z",
+  "mode": "auto",
+  "provider_id": "9router",
+  "model": "gcli/grok-4.7",
+  "thinking": true,
+  "turns": 2,
+  "plan": {
+    "id": "d9022963-f1e4-4fc2-95eb-09f40909bd47",
+    "task_id": "eval-live-refactor-normalize-name",
+    "steps": [
+      {
+        "id": "eval-live-refactor-normalize-name-step-1",
+        "intent": "Satisfy: Inspect the current input normalization helper",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js — lines 1–4 of 4]\n1: export function normalize_input(value) {\n2:   return String(value).trim().toLowerCase();\n3: }\n4: "
+        ]
+      },
+      {
+        "id": "eval-live-refactor-normalize-name-step-2",
+        "intent": "Satisfy: normalizeInput is the canonical export and normalize_input remains as a compatibility alias",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/validate.mjs — lines 1–6 of 6]\n1: import assert from 'node:assert/strict';\n2: import { normalizeInput, normalize_input } from './src/input.js';\n3: assert.equal(normalizeInput('  Daedalus '), 'daedalus');\n4: assert.equal(normalize_input('  CORE '), 'core');\n5: console.log('normalize refactor validation passed');\n6: ",
+          "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+          "ok: [read_file /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/package.json — lines 1–4 of 4]\n1: {\n2:   \"type\": \"module\"\n3: }\n4: ",
+          "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+          "ok: src/input.js:1: export function normalize_input(value) {\nvalidate.mjs:2: import { normalizeInput, normalize_input } from './src/input.js';\nvalidate.mjs:3: assert.equal(normalizeInput('  Daedalus '), 'daedalus');\nvalidate.mjs:4: assert.equal(normalize_input('  CORE '), 'core');",
+          "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+          "ok: edited /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js\nchanged hunk now in the file:\n-export function normalize_input(value) {\n+export function normalizeInput(value) {\n   return String(value).trim().toLowerCase();\n }\n+\n+export const normalize_input = normalizeInput;\nedit guard: ok"
+        ]
+      }
+    ],
+    "version": 1,
+    "status": "complete"
+  },
+  "steps": [
+    {
+      "id": "eval-live-refactor-normalize-name-step-1",
+      "intent": "Satisfy: Inspect the current input normalization helper",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js — lines 1–4 of 4]\n1: export function normalize_input(value) {\n2:   return String(value).trim().toLowerCase();\n3: }\n4: "
+      ]
+    },
+    {
+      "id": "eval-live-refactor-normalize-name-step-2",
+      "intent": "Satisfy: normalizeInput is the canonical export and normalize_input remains as a compatibility alias",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/validate.mjs — lines 1–6 of 6]\n1: import assert from 'node:assert/strict';\n2: import { normalizeInput, normalize_input } from './src/input.js';\n3: assert.equal(normalizeInput('  Daedalus '), 'daedalus');\n4: assert.equal(normalize_input('  CORE '), 'core');\n5: console.log('normalize refactor validation passed');\n6: ",
+        "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+        "ok: [read_file /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/package.json — lines 1–4 of 4]\n1: {\n2:   \"type\": \"module\"\n3: }\n4: ",
+        "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+        "ok: src/input.js:1: export function normalize_input(value) {\nvalidate.mjs:2: import { normalizeInput, normalize_input } from './src/input.js';\nvalidate.mjs:3: assert.equal(normalizeInput('  Daedalus '), 'daedalus');\nvalidate.mjs:4: assert.equal(normalize_input('  CORE '), 'core');",
+        "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+        "ok: edited /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js\nchanged hunk now in the file:\n-export function normalize_input(value) {\n+export function normalizeInput(value) {\n   return String(value).trim().toLowerCase();\n }\n+\n+export const normalize_input = normalizeInput;\nedit guard: ok"
+      ]
+    }
+  ],
+  "status": "done",
+  "last_observation": "ok: edited /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js\nchanged hunk now in the file:\n-export function normalize_input(value) {\n+export function normalizeInput(value) {\n   return String(value).trim().toLowerCase();\n }\n+\n+export const normalize_input = normalizeInput;\nedit guard: ok",
+  "last_tool_call_id": "call-fa6ec5c6-577a-41ad-b033-88fecbeab7f9-4",
+  "tool_result": {
+    "call_id": "call-fa6ec5c6-577a-41ad-b033-88fecbeab7f9-4",
+    "status": "ok",
+    "output": "edited /home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js\nchanged hunk now in the file:\n-export function normalize_input(value) {\n+export function normalizeInput(value) {\n   return String(value).trim().toLowerCase();\n }\n+\n+export const normalize_input = normalizeInput;\nedit guard: ok",
+    "truncated": false,
+    "meta": {
+      "path": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/refactor-normalize-name/src/input.js",
+      "replacements": 1,
+      "edits": 1,
+      "tool": "edit_file",
+      "mutating": true
+    }
+  }
+}

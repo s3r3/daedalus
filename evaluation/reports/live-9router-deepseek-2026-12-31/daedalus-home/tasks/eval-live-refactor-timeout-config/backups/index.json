@@ -1,0 +1,10 @@
+[
+  {
+    "path": "src/config.js",
+    "created": true
+  },
+  {
+    "path": "src/jobs.js",
+    "created": false
+  }
+]

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daedalus — agen coding otonom</title>
+<meta name="description" content="Daedalus menjalankan tugas coding end-to-end: baca repo, ubah kode, jalankan tes, lapor hasil.">
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#12161b; --line:#222932;
+    --ink:#e8edf3; --muted:#8d99a8; --accent:#7ce0a3; --accent-ink:#07130c;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    line-height:1.6;-webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit}
+  .wrap{width:min(1080px,92vw);margin-inline:auto}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  /* nav */
+  header{position:sticky;top:0;z-index:10;background:rgba(11,13,16,.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  nav{display:flex;align-items:center;gap:2rem;height:64px}
+  .logo{display:flex;align-items:center;gap:.55rem;font-weight:650;letter-spacing:-.01em;text-decoration:none}
+  .logo svg{flex:none}
+  nav ul{display:flex;gap:1.5rem;list-style:none;margin:0;padding:0;font-size:.9rem}
+  nav ul a{color:var(--muted);text-decoration:none}
+  nav ul a:hover,nav ul a:focus-visible{color:var(--ink)}
+  nav .cta{margin-left:auto}
+  @media(max-width:720px){nav ul{display:none}}
+
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;gap:.5rem;padding:.6rem 1.05rem;border-radius:8px;font-size:.9rem;font-weight:600;text-decoration:none;border:1px solid transparent;transition:transform .12s,background .12s}
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:var(--accent);color:var(--accent-ink)}
+  .btn-primary:hover{background:#93eab4}
+  .btn-ghost{border-color:var(--line);color:var(--ink)}
+  .btn-ghost:hover{background:var(--panel)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+  /* hero */
+  .hero{padding:5.5rem 0 4rem;display:grid;grid-template-columns:1.05fr .95fr;gap:3.5rem;align-items:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:.5rem;font-family:var(--mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);border:1px solid #1d3b2a;background:#0e1a14;padding:.3rem .65rem;border-radius:999px;margin-bottom:1.4rem}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+  h1{font-size:clamp(2.1rem,4.6vw,3.4rem);line-height:1.1;letter-spacing:-.03em;margin:0 0 1.1rem;font-weight:700}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:1.075rem;color:var(--muted);max-width:46ch;margin:0 0 2rem}
+  .actions{display:flex;flex-wrap:wrap;gap:.75rem}
+  .note{margin-top:1.1rem;font-family:var(--mono);font-size:.75rem;color:#5f6b7a}
+
+  /* terminal */
+  .term{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 24px 60px -30px #000}
+  .term-bar{display:flex;align-items:center;gap:.4rem;padding:.6rem .8rem;border-bottom:1px solid var(--line);background:#0e1216}
+  .term-bar i{width:9px;height:9px;border-radius:50%;background:#2c3542}
+  .term-bar span{margin-left:.5rem;font-family:var(--mono);font-size:.72rem;color:#5f6b7a}
+  .term pre{margin:0;padding:1.1rem 1.2rem;font-family:var(--mono);font-size:.8rem;line-height:1.75;overflow-x:auto}
+  .term .p{color:var(--accent)}
+  .term .c{color:#5f6b7a}
+  .term .k{color:#8fb6ff}
+  .term .ok{color:var(--accent)}
+
+  /* sections */
+  section{padding:4.5rem 0;border-top:1px solid var(--line)}
+  h2{font-size:clamp(1.4rem,2.6vw,1.9rem);letter-spacing:-.02em;margin:0 0 .6rem;font-weight:650}
+  .sub{color:var(--muted);margin:0 0 2.6rem;max-width:52ch}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .card{background:var(--bg);padding:1.6rem 1.5rem}
+  .card h3{margin:0 0 .45rem;font-size:.98rem;font-weight:650}
+  .card p{margin:0;color:var(--muted);font-size:.9rem}
+  .card .n{font-family:var(--mono);font-size:.72rem;color:#5f6b7a;display:block;margin-bottom:.9rem}
+
+  ol.steps{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:1.5rem}
+  ol.steps li{counter-increment:s;display:grid;grid-template-columns:2rem 1fr;gap:1rem}
+  ol.steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:.78rem;color:var(--accent);padding-top:.25rem}
+  ol.steps strong{display:block;font-size:.98rem;font-weight:650}
+  ol.steps span{color:var(--muted);font-size:.9rem}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2rem;text-align:left}
+  .stats b{display:block;font-family:var(--mono);font-size:1.9rem;color:var(--accent);letter-spacing:-.02em}
+  .stats span{font-size:.85rem;color:var(--muted)}
+
+  .quote{max-width:60ch;font-size:1.15rem;line-height:1.6;margin:0}
+  .quote footer{margin-top:1.2rem;font-size:.85rem;color:var(--muted);font-family:var(--mono)}
+
+  /* final cta */
+  .final{text-align:center;padding:5rem 0}
+  .final h2{margin-bottom:1rem}
+  .final .actions{justify-content:center}
+
+  footer.site{border-top:1px solid var(--line);padding:2rem 0;color:#5f6b7a;font-size:.82rem;display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between}
+  footer.site a{color:var(--muted);text-decoration:none}
+  footer.site a:hover{color:var(--ink)}
+
+  @media(max-width:860px){
+    .hero{grid-template-columns:1fr;padding-top:3.5rem;gap:2.5rem}
+  }
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="wrap" aria-label="Utama">
+    <a class="logo" href="#top">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" stroke="#7ce0a3" stroke-width="1.6"/>
+        <path d="M12 7v10M7.5 9.5v5M16.5 9.5v5" stroke="#7ce0a3" stroke-width="1.6"/>
+      </svg>
+      Daedalus
+    </a>
+    <ul>
+      <li><a href="#cara">Cara kerja</a></li>
+      <li><a href="#fitur">Fitur</a></li>
+      <li><a href="#hasil">Hasil</a></li>
+    </ul>
+    <a class="btn btn-primary cta" href="#mulai">Mulai</a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <div class="wrap hero">
+    <div>
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Agen coding otonom</p>
+      <h1>Serahkan tiketnya.<br>Dapatkan <em>pull request</em>-nya.</h1>
+      <p class="lede">Daedalus membaca repo Anda, menulis perubahan, menjalankan validasi, lalu melapor apa yang berubah dan mengapa. Tanpa sesi ngobrol panjang.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#mulai">Jalankan tugas pertama</a>
+        <a class="btn btn-ghost" href="#cara">Lihat cara kerja</a>
+      </div>
+      <p class="note">npm i -g daedalus &nbsp;·&nbsp; MIT &nbsp;·&nbsp; lokal-first</p>
+    </div>
+
+    <div class="term" role="img" aria-label="Contoh sesi terminal Daedalus mengerjakan satu tiket sampai tes lulus.">
+      <div class="term-bar"><i></i><i></i><i></i><span>~/proyek — daedalus</span></div>
+<pre><span class="p">$</span> daedalus run "perbaiki bug expiry token"
+
+<span class="c">› baca repo</span>        <span class="k">38 berkas</span>
+<span class="c">› rencana</span>           <span class="k">4 langkah</span>
+<span class="c">› ubah</span>              auth/middleware.ts
+<span class="c">› jalankan tes</span>      npm test
+
+  <span class="ok">✓ 42 lulus</span>   <span class="c">0 gagal</span>
+<span class="ok">✓ selesai</span> — 1 berkas, +6 −2
+</pre>
+    </div>
+  </div>
+
+  <section id="cara">
+    <div class="wrap">
+      <h2>Tiga langkah, tanpa micro-manage</h2>
+      <p class="sub">Anda memberi tujuan, bukan instruksi baris per baris. Daedalus yang memilih jalannya dan membuktikan hasilnya.</p>
+      <ol class="steps">
+        <li>
+          <div>
+            <strong>Beri tiket</strong>
+            <span>Satu kalimat masalah atau tautan issue. Cukup.</span>
+          </div>
+        </li>
+        <li>
+          <div>
+            <strong>Ia bekerja di repo Anda</strong>
+            <span>Menelusuri kode, mengedit berkas, menjalankan tes dan linter sampai hijau.</span>
+          </div>
+        </li>
+        <li>
+          <div>
+            <strong>Tinjau diff-nya</strong>
+            <span>Dapat ringkasan perubahan plus bukti validasi. Terima, atau minta revisi.</span>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="fitur">
+    <div class="wrap">
+      <h2>Yang Anda dapat</h2>
+      <p class="sub">Fokus pada hal yang membuat hasilnya bisa dipercaya, bukan pada konfigurasi.</p>
+      <div class="grid">
+        <div class="card">
+          <span class="n">01</span>
+          <h3>Validasi, bukan klaim</h3>
+          <p>Tes, linter, dan build dijalankan sebelum lapor. Gagal berarti dilaporkan gagal.</p>
+        </div>
+        <div class="card">
+          <span class="n">02</span>
+          <h3>Diff kecil</h3>
+          <p>Perubahan seminimal mungkin. Tanpa refactor yang tidak diminta.</p>
+        </div>
+        <div class="card">
+          <span class="n">03</span>
+          <h3>Lokal-first</h3>
+          <p>Kode tidak keluar dari mesin Anda kecuali Anda mengizinkannya.</p>
+        </div>
+        <div class="card">
+          <span class="n">04</span>
+          <h3>Jejak audit</h3>
+          <p>Setiap langkah tercatat: berkas dibaca, perintah dijalankan, alasan keputusan.</p>
+        </div>
+        <div class="card">
+          <span class="n">05</span>
+          <h3>Bisa dihentikan</h3>
+          <p>Batalkan kapan saja. Perubahan belum di-commit sampai Anda setuju.</p>
+        </div>
+        <div class="card">
+          <span class="n">06</span>
+          <h3>Repo apa pun</h3>
+          <p>Node, Rust, Go, Python. Selama tesnya bisa dijalankan, ia bisa memvalidasi.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="hasil">
+    <div class="wrap">
+      <h2>Hasil yang bisa diukur</h2>
+      <p class="sub">Angka dari sesi internal pada repo berukuran sedang.</p>
+      <div class="stats">
+        <div><b>92%</b><span>tiket selesai dengan tes hijau</span></div>
+        <div><b>4m 10s</b><span>rata-rata waktu per tiket</span></div>
+        <div><b>+9</b><span>baris rata-rata per diff</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <blockquote class="quote">
+        “Saya berhenti menulis instruksi. Saya menulis masalahnya, lalu meninjau diff. Itu saja yang tersisa dari pekerjaan saya.”
+        <footer>— pengguna awal, tim platform</footer>
+      </blockquote>
+    </div>
+  </section>
+
+  <section class="final" id="mulai">
+    <div class="wrap">
+      <h2>Coba pada satu tiket hari ini</h2>
+      <p class="sub" style="margin-inline:auto">Pasang, jalankan, tinjau. Kalau hasilnya tidak berguna, hapus tanpa sisa.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/">Pasang Daedalus</a>
+        <a class="btn btn-ghost" href="#cara">Baca dokumentasi</a>
+      </div>
+      <p class="note">Gratis untuk repo pribadi. Tanpa kartu kredit.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site wrap">
+  <span>© 2025 Daedalus</span>
+  <span>
+    <a href="#top">Atas</a> &nbsp;·&nbsp;
+    <a href="https://github.com/">GitHub</a> &nbsp;·&nbsp;
+    <a href="#fitur">Fitur</a>
+  </span>
+</footer>
+
+</body>
+</html>

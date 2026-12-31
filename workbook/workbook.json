@@ -1,0 +1,409 @@
+{
+  "version": 1,
+  "id": "wb-30742457",
+  "title": "Data Website haha (5 Item)",
+  "stage": "ready",
+  "sheets": [
+    {
+      "id": "sheet-f205336a",
+      "name": "Data",
+      "cells": {
+        "A1": {
+          "v": "No",
+          "bold": true
+        },
+        "B1": {
+          "v": "Nama Item",
+          "bold": true
+        },
+        "C1": {
+          "v": "URL",
+          "bold": true
+        },
+        "D1": {
+          "v": "Kategori",
+          "bold": true
+        },
+        "E1": {
+          "v": "Harga",
+          "bold": true
+        },
+        "F1": {
+          "v": "Qty",
+          "bold": true
+        },
+        "G1": {
+          "v": "Subtotal",
+          "bold": true
+        },
+        "A2": {
+          "v": 1,
+          "fmt": "#,##0.##"
+        },
+        "B2": {
+          "v": "Kaos Polos Hitambbbb"
+        },
+        "C2": {
+          "v": "https://haha.example.com/produk/kaos-polos-hitam"
+        },
+        "D2": {
+          "v": "Pakaian"
+        },
+        "E2": {
+          "v": 75000,
+          "fmt": "#,##0"
+        },
+        "F2": {
+          "v": 12,
+          "fmt": "#,##0.##"
+        },
+        "A3": {
+          "v": 2,
+          "fmt": "#,##0.##"
+        },
+        "B3": {
+          "v": "Topi Baseball"
+        },
+        "C3": {
+          "v": "https://haha.example.com/produk/topi-baseball"
+        },
+        "D3": {
+          "v": "Aksesoris"
+        },
+        "E3": {
+          "v": 45000,
+          "fmt": "#,##0"
+        },
+        "F3": {
+          "v": 8,
+          "fmt": "#,##0.##"
+        },
+        "A4": {
+          "v": 3,
+          "fmt": "#,##0.##"
+        },
+        "B4": {
+          "v": "Tote Bag Kanvas"
+        },
+        "C4": {
+          "v": "https://haha.example.com/produk/tote-bag-kanvas"
+        },
+        "D4": {
+          "v": "Tas"
+        },
+        "E4": {
+          "v": 89000,
+          "fmt": "#,##0"
+        },
+        "F4": {
+          "v": 5,
+          "fmt": "#,##0.##"
+        },
+        "A5": {
+          "v": 4,
+          "fmt": "#,##0.##"
+        },
+        "B5": {
+          "v": "Stiker Pack"
+        },
+        "C5": {
+          "v": "https://haha.example.com/produk/stiker-pack"
+        },
+        "D5": {
+          "v": "Aksesoris"
+        },
+        "E5": {
+          "v": 15000,
+          "fmt": "#,##0"
+        },
+        "F5": {
+          "v": 30,
+          "fmt": "#,##0.##"
+        },
+        "A6": {
+          "v": 5,
+          "fmt": "#,##0.##"
+        },
+        "B6": {
+          "v": "Hoodie Oversize"
+        },
+        "C6": {
+          "v": "https://haha.example.com/produk/hoodie-oversize"
+        },
+        "D6": {
+          "v": "Pakaian"
+        },
+        "E6": {
+          "v": 185000,
+          "fmt": "#,##0"
+        },
+        "F6": {
+          "v": 3,
+          "fmt": "#,##0.##"
+        },
+        "G2": {
+          "f": "=E2*F2",
+          "fmt": "#,##0"
+        },
+        "G3": {
+          "f": "=E3*F3",
+          "fmt": "#,##0"
+        },
+        "G4": {
+          "f": "=E4*F4",
+          "fmt": "#,##0"
+        },
+        "G5": {
+          "f": "=E5*F5",
+          "fmt": "#,##0"
+        },
+        "G6": {
+          "f": "=E6*F6",
+          "fmt": "#,##0"
+        }
+      },
+      "frozen": {
+        "row": 1,
+        "col": 0
+      }
+    },
+    {
+      "id": "sheet-834f12c9",
+      "name": "Asumsi",
+      "cells": {
+        "A1": {
+          "v": "Nama",
+          "bold": true
+        },
+        "B1": {
+          "v": "Nilai",
+          "bold": true
+        },
+        "C1": {
+          "v": "Catatan",
+          "bold": true
+        },
+        "A2": {
+          "v": "PPN"
+        },
+        "C2": {
+          "v": "Pajak pertambahan nilai"
+        },
+        "A3": {
+          "v": "Diskon"
+        },
+        "C3": {
+          "v": "Diskon global"
+        },
+        "A4": {
+          "v": "Periode"
+        },
+        "C4": {
+          "v": "Data per 2025-01-01"
+        },
+        "A5": {
+          "v": "Format tanggal"
+        },
+        "C5": {
+          "v": "YYYY-MM-DD"
+        },
+        "A6": {
+          "v": "Nilai kosong"
+        },
+        "C6": {
+          "v": "Diisi 0, bukan dikosongkan"
+        },
+        "B2": {
+          "v": 0.11
+        },
+        "B3": {
+          "v": 0.05
+        }
+      },
+      "frozen": {
+        "row": 1,
+        "col": 0
+      }
+    },
+    {
+      "id": "sheet-1dc21ff9",
+      "name": "Ringkasan",
+      "cells": {
+        "A1": {
+          "v": "Metrik",
+          "bold": true
+        },
+        "B1": {
+          "v": "Nilai",
+          "bold": true
+        },
+        "A2": {
+          "v": "Total Kunjungan"
+        },
+        "A3": {
+          "v": "Rata-rata Durasi Sesi"
+        },
+        "A4": {
+          "v": "Tingkat Pentalan"
+        },
+        "A5": {
+          "v": "Halaman per Sesi"
+        },
+        "A6": {
+          "v": "Sumber Trafik Teratas"
+        },
+        "B2": {
+          "f": "=SUM(Data!G2:G6)",
+          "fmt": "#,##0"
+        },
+        "B3": {
+          "f": "=SUM(Data!G2:G6)",
+          "fmt": "#,##0"
+        },
+        "B4": {
+          "f": "=SUM(Data!G2:G6)",
+          "fmt": "#,##0"
+        },
+        "B5": {
+          "f": "=SUM(Data!G2:G6)",
+          "fmt": "#,##0"
+        },
+        "B6": {
+          "f": "=SUM(Data!G2:G6)",
+          "fmt": "#,##0"
+        }
+      },
+      "frozen": {
+        "row": 1,
+        "col": 0
+      }
+    }
+  ],
+  "meta": {
+    "createdBy": "daedalus-spreadsheet",
+    "model": "cw/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "createdAt": "2026-11-19T10:37:15.534Z"
+  },
+  "blueprint": {
+    "goal": "buatkan spreadsheet  dari folder haha itu dari website 5 buah saja",
+    "sources": [],
+    "assumptions": [
+      {
+        "name": "PPN",
+        "value": 0.11,
+        "note": "Pajak pertambahan nilai"
+      },
+      {
+        "name": "Diskon",
+        "value": 0.05,
+        "note": "Diskon global"
+      }
+    ],
+    "sheets": [
+      {
+        "name": "Data",
+        "purpose": "5 baris item hasil ambil dari website",
+        "columns": [
+          {
+            "name": "No",
+            "type": "number",
+            "source": "input"
+          },
+          {
+            "name": "Nama Item",
+            "type": "text",
+            "source": "input"
+          },
+          {
+            "name": "URL",
+            "type": "text",
+            "source": "input"
+          },
+          {
+            "name": "Kategori",
+            "type": "text",
+            "source": "input"
+          },
+          {
+            "name": "Harga",
+            "type": "currency",
+            "source": "input"
+          },
+          {
+            "name": "Qty",
+            "type": "number",
+            "source": "input"
+          },
+          {
+            "name": "Subtotal",
+            "type": "currency",
+            "source": "formula",
+            "formula": "=E{r}*F{r}"
+          }
+        ],
+        "summary": "Isi 5 baris (baris 2-6). Subtotal formula."
+      },
+      {
+        "name": "Asumsi",
+        "purpose": "Rate yang dipakai perhitungan",
+        "columns": [
+          {
+            "name": "Parameter",
+            "type": "text",
+            "source": "input"
+          },
+          {
+            "name": "Nilai",
+            "type": "percent",
+            "source": "assumption"
+          },
+          {
+            "name": "Catatan",
+            "type": "text",
+            "source": "input"
+          }
+        ],
+        "summary": "PPN baris 2, diskon baris 3."
+      },
+      {
+        "name": "Ringkasan",
+        "purpose": "Total live formula",
+        "columns": [
+          {
+            "name": "Metrik",
+            "type": "text",
+            "source": "input"
+          },
+          {
+            "name": "Nilai",
+            "type": "currency",
+            "source": "formula",
+            "formula": "=SUM(Data!G2:G6)"
+          }
+        ],
+        "summary": "Total, diskon, PPN, grand total."
+      }
+    ],
+    "notes": "5 baris saja sesuai permintaan. Tanpa chart/pivot/dashboard — tambah bila perlu.",
+    "title": "Data Website haha (5 Item)"
+  },
+  "verify": {
+    "at": "2026-11-19T10:37:44.348Z",
+    "path": "core+libreoffice",
+    "ok": true,
+    "formulasChecked": 10,
+    "unsupported": 0,
+    "errors": [],
+    "warnings": [],
+    "summary": "Verify (core+libreoffice): 10 formula dievaluasi di core · + recalc LibreOffice · 0 error"
+  },
+  "exports": [
+    {
+      "at": "2026-11-19T10:37:42.423Z",
+      "path": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/workbook/data-website-haha-5-item.xlsx",
+      "format": "xlsx",
+      "bytes": 8831,
+      "via": "exceljs"
+    }
+  ]
+}

@@ -6,11 +6,12 @@
 //! file: same path `d` strings, circle/ellipse/rect geometry, fill colors,
 //! gradients, patterns and transforms. Nothing was redesigned.
 //!
-//! Static render only. The JS module's CSS animations (blink, float, twinkle,
-//! falling petals, spinning, ...) are drawn at their base state (untransformed,
-//! fully opaque). Click-bounce actions (`ACTIONS`/`MOTION`), sleep timing and
-//! DND are NOT implemented here — those are the integrator's wiring (sleep is
-//! an idle-duration decision by the app, not a property of the art).
+//! Static art + native Cairo animation. The JS module's CSS keyframes
+//! (blink, float, twinkle, falling petals, spinning, ...) are reproduced
+//! natively from the same class names: each animated node carries its
+//! animation kind, delay, duration override and transform-origin in the
+//! generated tables, and `draw_mascot_anim` evaluates them at time `t`.
+//! `draw_mascot` remains the t=0 static entry point.
 //!
 //! Known deviations from the JS original, stated plainly:
 //! - `auto_decor` covers only the Gregorian event/season rules. The JS
@@ -34,6 +35,8 @@
 //! cairo crate, so this module uses `gtk4::cairo`.
 
 use gtk4::cairo;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,6 +52,7 @@ pub enum Node {
     Group {
         transform: &'static str,
         look: bool,
+        anim: Anim,
         children: &'static [Node],
     },
     Path {
@@ -120,6 +124,7 @@ pub struct Stroke {
 pub enum Cap {
     Butt,
     Round,
+    #[allow(dead_code)]
     Square,
 }
 
@@ -127,8 +132,60 @@ pub enum Cap {
 pub enum Join {
     Miter,
     Round,
+    #[allow(dead_code)]
     Bevel,
 }
+
+/// CSS keyframe class from `dae-captain/ui/mascot.js` (`dm-*`).
+#[derive(Clone, Copy, PartialEq)]
+pub enum AnimKind {
+    None,
+    Float,
+    Blink,
+    Pulse,
+    Twinkle,
+    Shake,
+    Bob,
+    Sip,
+    Look,
+    Tap,
+    Fall,
+    Spin,
+    Fly,
+    Flap,
+    Shiver,
+    Flip,
+    Bar,
+    Beat,
+    Wave,
+    Rise,
+    Dot,
+    Shw,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum AnimOrigin {
+    Default,
+    Center,
+    Bottom,
+    Left,
+}
+
+#[derive(Clone, Copy)]
+pub struct Anim {
+    pub kind: AnimKind,
+    pub delay: f64,
+    /// Override in seconds; 0.0 = use the CSS default duration.
+    pub dur: f64,
+    pub origin: AnimOrigin,
+}
+
+pub const NO_ANIM: Anim = Anim {
+    kind: AnimKind::None,
+    delay: 0.0,
+    dur: 0.0,
+    origin: AnimOrigin::Default,
+};
 
 // ---------------------------------------------------------------------------
 // Public catalogue (mirrors DECOR_LABELS / COSTUME_LABELS / MOOD in mascot.js)
@@ -1017,7 +1074,7 @@ fn pattern_for(id: &str, px_per_unit: f64) -> Option<cairo::Pattern> {
     let pcr = cairo::Context::new(&surf).ok()?;
     pcr.scale(s, s);
     for n in def.nodes {
-        draw_node(&pcr, n, 0.0, 0.0, s);
+        draw_node(&pcr, n, 0.0, 0.0, s, 0.0);
     }
     let pat = cairo::SurfacePattern::create(&surf);
     pat.set_extend(cairo::Extend::Repeat);
@@ -1149,13 +1206,19 @@ fn draw_text(
     let _ = cr.show_text(text);
 }
 
-fn draw_node(cr: &cairo::Context, node: &Node, px: f64, py: f64, px_per_unit: f64) {
+fn draw_node(cr: &cairo::Context, node: &Node, px: f64, py: f64, px_per_unit: f64, t: f64) {
     match node {
         Node::Group {
             transform,
             look,
+            anim,
             children,
         } => {
+            let ar = eval_anim(*anim, t);
+            let grouped = ar.opacity < 0.999;
+            if grouped {
+                cr.push_group();
+            }
             let _ = cr.save();
             if *look {
                 // Cursor-follow: shift the eye group toward the pupil offset.
@@ -1166,10 +1229,35 @@ fn draw_node(cr: &cairo::Context, node: &Node, px: f64, py: f64, px_per_unit: f6
             if !transform.is_empty() {
                 apply_transform(cr, transform);
             }
+            if anim.kind != AnimKind::None && ar.active {
+                let (ox, oy) = origin_point(anim.origin, children);
+                cr.translate(ox + ar.tx, oy + ar.ty);
+                if ar.rot != 0.0 {
+                    cr.rotate(ar.rot.to_radians());
+                }
+                if ar.sx != 1.0 || ar.sy != 1.0 {
+                    cr.scale(ar.sx, ar.sy);
+                }
+                if ar.skew_y != 0.0 {
+                    cr.transform(cairo::Matrix::new(
+                        1.0,
+                        ar.skew_y.to_radians().tan(),
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                    ));
+                }
+                cr.translate(-ox, -oy);
+            }
             for c in *children {
-                draw_node(cr, c, px, py, px_per_unit);
+                draw_node(cr, c, px, py, px_per_unit, t);
             }
             let _ = cr.restore();
+            if grouped {
+                let _ = cr.pop_group_to_source();
+                let _ = cr.paint_with_alpha(ar.opacity);
+            }
         }
         Node::Path { d, paint } => {
             cr.new_path();
@@ -1221,21 +1309,281 @@ fn draw_node(cr: &cairo::Context, node: &Node, px: f64, py: f64, px_per_unit: f6
 }
 
 // ---------------------------------------------------------------------------
+// Native animation (CSS keyframes from mascot.js reproduced in Cairo)
+// ---------------------------------------------------------------------------
+
+const SHADOW_ANIM: Anim = Anim {
+    kind: AnimKind::Shw,
+    delay: 0.0,
+    dur: 0.0,
+    origin: AnimOrigin::Center,
+};
+
+struct AnimResult {
+    active: bool,
+    opacity: f64,
+    tx: f64,
+    ty: f64,
+    sx: f64,
+    sy: f64,
+    rot: f64,
+    skew_y: f64,
+}
+
+const IDLE_ANIM: AnimResult = AnimResult {
+    active: false,
+    opacity: 1.0,
+    tx: 0.0,
+    ty: 0.0,
+    sx: 1.0,
+    sy: 1.0,
+    rot: 0.0,
+    skew_y: 0.0,
+};
+
+fn anim_duration(kind: AnimKind) -> f64 {
+    match kind {
+        AnimKind::Float | AnimKind::Shw => 3.2,
+        AnimKind::Blink => 4.5,
+        AnimKind::Pulse => 1.8,
+        AnimKind::Twinkle => 1.6,
+        AnimKind::Shake => 1.4,
+        AnimKind::Bob => 2.0,
+        AnimKind::Sip => 5.0,
+        AnimKind::Look => 3.5,
+        AnimKind::Tap => 1.0,
+        AnimKind::Fall => 4.0,
+        AnimKind::Spin => 8.0,
+        AnimKind::Fly => 3.0,
+        AnimKind::Flap => 0.5,
+        AnimKind::Shiver => 0.15,
+        AnimKind::Flip => 4.0,
+        AnimKind::Bar => 2.0,
+        AnimKind::Beat => 1.1,
+        AnimKind::Wave => 1.6,
+        AnimKind::Rise => 3.6,
+        AnimKind::Dot => 1.2,
+        AnimKind::None => 0.0,
+    }
+}
+
+/// Ease-in-out approximation of CSS timing; linear animations keep linear.
+fn ease_p(p: f64) -> f64 {
+    let p = p.clamp(0.0, 1.0);
+    0.5 - 0.5 * (PI * p).cos()
+}
+
+fn seg(p: f64, stops: &[(f64, f64)], ease: bool) -> f64 {
+    if stops.is_empty() {
+        return 0.0;
+    }
+    if p <= stops[0].0 {
+        return stops[0].1;
+    }
+    for w in stops.windows(2) {
+        let (t0, v0) = w[0];
+        let (t1, v1) = w[1];
+        if p <= t1 {
+            let span = t1 - t0;
+            let k = if span <= 0.0 { 1.0 } else { (p - t0) / span };
+            let k = if ease { ease_p(k) } else { k.clamp(0.0, 1.0) };
+            return v0 + (v1 - v0) * k;
+        }
+    }
+    stops[stops.len() - 1].1
+}
+
+fn eval_anim(a: Anim, t: f64) -> AnimResult {
+    if a.kind == AnimKind::None || t.is_nan() {
+        return IDLE_ANIM;
+    }
+    let dur = if a.dur > 0.0 { a.dur } else { anim_duration(a.kind) };
+    if !(dur > 0.0) {
+        return IDLE_ANIM;
+    }
+    let lt = t + a.delay;
+    if lt < 0.0 {
+        // CSS animation-delay: base style applies until the delay elapses.
+        return IDLE_ANIM;
+    }
+    let p = (lt % dur) / dur;
+    let mut r = AnimResult { active: true, ..IDLE_ANIM };
+    match a.kind {
+        AnimKind::Float | AnimKind::Bob | AnimKind::Tap => {
+            let amp = if a.kind == AnimKind::Float { -7.0 } else if a.kind == AnimKind::Bob { -5.0 } else { -4.0 };
+            r.ty = seg(p, &[(0.0, 0.0), (0.5, amp), (1.0, 0.0)], true);
+        }
+        AnimKind::Shw => {
+            let s = seg(p, &[(0.0, 1.0), (0.5, 0.9), (1.0, 1.0)], true);
+            r.sx = s;
+            r.sy = s;
+        }
+        AnimKind::Blink => {
+            r.sy = seg(p, &[(0.0, 1.0), (0.93, 1.0), (0.96, 0.1), (1.0, 1.0)], true);
+        }
+        AnimKind::Pulse => {
+            r.opacity = seg(p, &[(0.0, 1.0), (0.5, 0.35), (1.0, 1.0)], true);
+        }
+        AnimKind::Twinkle => {
+            let s = seg(p, &[(0.0, 1.0), (0.5, 0.4), (1.0, 1.0)], true);
+            r.sx = s;
+            r.sy = s;
+            r.rot = seg(p, &[(0.0, 0.0), (0.5, 45.0), (1.0, 0.0)], true);
+            r.opacity = seg(p, &[(0.0, 1.0), (0.5, 0.5), (1.0, 1.0)], true);
+        }
+        AnimKind::Shake => {
+            r.rot = seg(p, &[(0.0, 0.0), (0.25, -12.0), (0.75, 12.0), (1.0, 0.0)], true);
+        }
+        AnimKind::Sip => {
+            r.tx = seg(p, &[(0.0, 0.0), (0.55, 0.0), (0.68, -30.0), (0.85, -30.0), (1.0, 0.0)], true);
+            r.ty = seg(p, &[(0.0, 0.0), (0.55, 0.0), (0.68, -22.0), (0.85, -22.0), (1.0, 0.0)], true);
+            r.rot = seg(p, &[(0.0, 0.0), (0.55, 0.0), (0.68, -14.0), (0.85, -14.0), (1.0, 0.0)], true);
+        }
+        AnimKind::Look => {
+            r.tx = seg(p, &[(0.0, 0.0), (0.3, 7.0), (0.65, -5.0), (1.0, 0.0)], true);
+            r.ty = seg(p, &[(0.0, 0.0), (0.3, -3.0), (0.65, -3.0), (1.0, 0.0)], true);
+        }
+        AnimKind::Fall => {
+            r.opacity = if p < 0.15 { p / 0.15 } else { 1.0 - (p - 0.15) / 0.85 };
+            r.tx = 14.0 * p;
+            r.ty = -10.0 + 80.0 * p;
+            r.rot = 200.0 * p;
+        }
+        AnimKind::Spin => {
+            r.rot = 360.0 * p;
+        }
+        AnimKind::Fly => {
+            r.tx = seg(p, &[(0.0, 0.0), (0.5, 14.0), (1.0, 0.0)], true);
+            r.ty = seg(p, &[(0.0, 0.0), (0.5, -10.0), (1.0, 0.0)], true);
+        }
+        AnimKind::Flap => {
+            r.sy = seg(p, &[(0.0, 1.0), (0.5, 0.5), (1.0, 1.0)], true);
+        }
+        AnimKind::Shiver => {
+            r.tx = seg(p, &[(0.0, -1.5), (0.5, 1.5), (1.0, -1.5)], false);
+        }
+        AnimKind::Flip => {
+            r.rot = seg(p, &[(0.0, 0.0), (0.45, 0.0), (0.6, 180.0), (1.0, 180.0)], true);
+        }
+        AnimKind::Bar => {
+            r.sy = seg(p, &[(0.0, 1.0), (0.5, 0.55), (1.0, 1.0)], true);
+        }
+        AnimKind::Beat => {
+            let s = seg(p, &[(0.0, 1.0), (0.5, 1.18), (1.0, 1.0)], true);
+            r.sx = s;
+            r.sy = s;
+        }
+        AnimKind::Wave => {
+            r.skew_y = seg(p, &[(0.0, 0.0), (0.5, 7.0), (1.0, 0.0)], true);
+            r.sx = seg(p, &[(0.0, 1.0), (0.5, 0.93), (1.0, 1.0)], true);
+        }
+        AnimKind::Rise => {
+            r.opacity = if p < 0.2 { p / 0.2 } else { 1.0 - (p - 0.2) / 0.8 };
+            r.ty = -70.0 * p;
+        }
+        AnimKind::Dot => {
+            r.opacity = seg(p, &[(0.0, 0.25), (0.4, 1.0), (1.0, 0.25)], true);
+        }
+        AnimKind::None => return IDLE_ANIM,
+    }
+    r
+}
+
+thread_local! {
+    /// Bounding box of an animated node's children, keyed by the static
+    /// slice address. `fill-box` origins are computed once per node.
+    static BOUNDS: RefCell<HashMap<usize, (f64, f64, f64, f64)>> = RefCell::new(HashMap::new());
+}
+
+fn node_bounds(children: &'static [Node]) -> (f64, f64, f64, f64) {
+    if children.is_empty() {
+        return (0.0, 0.0, 0.0, 0.0);
+    }
+    let key = children.as_ptr() as usize;
+    if let Some(b) = BOUNDS.with(|c| c.borrow().get(&key).copied()) {
+        return b;
+    }
+    let b = (|| -> Option<(f64, f64, f64, f64)> {
+        let surf = cairo::RecordingSurface::create(cairo::Content::ColorAlpha, None).ok()?;
+        let rcr = cairo::Context::new(&surf).ok()?;
+        for c in children {
+            draw_node(&rcr, c, 0.0, 0.0, 1.0, f64::NAN);
+        }
+        Some(surf.ink_extents())
+    })()
+    .unwrap_or((0.0, 0.0, 0.0, 0.0));
+    BOUNDS.with(|c| c.borrow_mut().insert(key, b));
+    b
+}
+
+fn origin_point(origin: AnimOrigin, children: &'static [Node]) -> (f64, f64) {
+    match origin {
+        AnimOrigin::Default => (0.0, 0.0),
+        AnimOrigin::Center => {
+            let (x, y, w, h) = node_bounds(children);
+            (x + w / 2.0, y + h / 2.0)
+        }
+        AnimOrigin::Bottom => {
+            let (x, y, w, h) = node_bounds(children);
+            (x + w / 2.0, y + h)
+        }
+        AnimOrigin::Left => {
+            let (x, y, _w, h) = node_bounds(children);
+            (x, y + h / 2.0)
+        }
+    }
+}
+
+fn draw_shadow(cr: &cairo::Context, unit: f64, t: f64) {
+    let ar = eval_anim(SHADOW_ANIM, t);
+    let _ = cr.save();
+    if ar.active {
+        let (ox, oy) = (0.0, 72.0);
+        cr.translate(ox, oy);
+        if ar.sx != 1.0 || ar.sy != 1.0 {
+            cr.scale(ar.sx, ar.sy);
+        }
+        cr.translate(-ox, -oy);
+    }
+    cr.new_path();
+    ellipse_path(cr, 0.0, 72.0, 100.0, 16.0);
+    paint_current_path(cr, &SHADOW_PAINT, unit);
+    let _ = cr.restore();
+}
+
+// ---------------------------------------------------------------------------
 // Public entry point
 // ---------------------------------------------------------------------------
 
-/// Draw the mascot centered in a `size` x `size` box (the JS `lg` viewBox,
-/// -150..150, scaled to fit). `pose` is a pose name (or a pill status, which
-/// is resolved via `pose_for`); `decor` is a decor key or `"auto"`; `costume`
-/// is a costume key or `""`/`"none"` (a known costume overrides `decor`);
-/// `pupil` is the eye offset in [-1, 1] (clamped, (0, 0) = centered eyes).
-pub fn draw_mascot(
+/// Draw the mascot centered in a `size` x `size` box at animation time `t`
+/// (seconds since the mascot became visible). `pose` is a pose name (or a
+/// pill status, resolved via `pose_for`); `decor` is a decor key or `"auto"`;
+/// `costume` is a costume key or `""`/`"none"`; `pupil` is the eye offset in
+/// [-1, 1].
+pub fn draw_mascot_anim(
     cr: &cairo::Context,
     pose: &str,
     decor: &str,
     costume: &str,
     size: f64,
     pupil: (f64, f64),
+    t: f64,
+) {
+    draw_mascot_crop(cr, pose, decor, costume, size, pupil, t, (0.0, 0.0, 300.0, 300.0));
+}
+
+/// Same as `draw_mascot_anim` but showing only a square crop of the `lg`
+/// viewBox (-150..150 units), centered on `(cx, cy)` with half-extent
+/// `half`. Used for the small pill avatar, which shows the mascot's head.
+pub fn draw_mascot_crop(
+    cr: &cairo::Context,
+    pose: &str,
+    decor: &str,
+    costume: &str,
+    size: f64,
+    pupil: (f64, f64),
+    t: f64,
+    crop: (f64, f64, f64, f64),
 ) {
     if !(size > 0.0) || !size.is_finite() {
         return;
@@ -1249,3206 +1597,1078 @@ pub fn draw_mascot(
     let face = face_nodes(face_key);
     let acc = acc_nodes(p);
     let paws = paws_for(p);
-    let unit = size / 300.0;
+    let (cx, cy, cw, ch) = crop;
+    let unit = size / cw.max(1.0);
     let _ = cr.save();
     cr.translate(size / 2.0, size / 2.0);
     cr.scale(unit, unit);
+    cr.translate(-cx, -cy);
     // Assembly order mirrors layers() + mascotSvgString in mascot.js:
     // ambient, ground shadow, body, neck, paws, face, decor eyes, head, acc.
     for n in slots.amb {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
-    cr.new_path();
-    ellipse_path(cr, 0.0, 72.0, 100.0, 16.0);
-    paint_current_path(cr, &SHADOW_PAINT, unit);
+    draw_shadow(cr, unit, t);
     for n in BODY {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     for n in slots.neck {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     for n in paws {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     for n in face {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     for n in slots.eyes {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     for n in slots.head {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     for n in acc {
-        draw_node(cr, n, px, py, unit);
+        draw_node(cr, n, px, py, unit, t);
     }
     let _ = cr.restore();
+    let _ = ch;
+}
+
+/// Static (t = 0) mascot draw; kept for callers that only need one frame.
+#[allow(dead_code)]
+pub fn draw_mascot(
+    cr: &cairo::Context,
+    pose: &str,
+    decor: &str,
+    costume: &str,
+    size: f64,
+    pupil: (f64, f64),
+) {
+    draw_mascot_anim(cr, pose, decor, costume, size, pupil, 0.0);
 }
 
 // ---------------------------------------------------------------------------
-// Generated tables — verbatim art data from dae-captain/ui/mascot.js @ 2be3795d.
-// Do not hand-edit: regenerate from /tmp/mascot-dump.mjs + this generator.
+// ---------------------------------------------------------------------------
+// Generated art tables — verbatim geometry from dae-captain/ui/mascot.js
+// (regenerated with animation metadata; do not hand-edit).
 // ---------------------------------------------------------------------------
 
 pub static BODY: &[Node] = &[
-    Node::Path {
-        d: "M-82-25L-70-98-22-66Z",
-        paint: Paint {
-            fill: Fill::Grad("dm-hood"),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Path {
-        d: "M-72-45L-67-82-42-64Z",
-        paint: Paint {
-            fill: Fill::Rgb(167, 139, 250),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Path {
-        d: "M82-25L70-98 22-66Z",
-        paint: Paint {
-            fill: Fill::Grad("dm-hood"),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Path {
-        d: "M72-45L67-82 42-64Z",
-        paint: Paint {
-            fill: Fill::Rgb(167, 139, 250),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Ellipse {
-        cx: 0.0,
-        cy: 55.0,
-        rx: 72.0,
-        ry: 30.0,
-        paint: Paint {
-            fill: Fill::Rgb(47, 53, 201),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Ellipse {
-        cx: 0.0,
-        cy: 0.0,
-        rx: 92.0,
-        ry: 72.0,
-        paint: Paint {
-            fill: Fill::Grad("dm-hood"),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Ellipse {
-        cx: 0.0,
-        cy: 6.0,
-        rx: 75.0,
-        ry: 56.0,
-        paint: Paint {
-            fill: Fill::Grad("dm-face"),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-];
+Node::Path { d: "M-82-25L-70-98-22-66Z", paint: Paint { fill: Fill::Grad("dm-hood"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-72-45L-67-82-42-64Z", paint: Paint { fill: Fill::Rgb(167, 139, 250), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M82-25L70-98 22-66Z", paint: Paint { fill: Fill::Grad("dm-hood"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M72-45L67-82 42-64Z", paint: Paint { fill: Fill::Rgb(167, 139, 250), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: 55.0, rx: 72.0, ry: 30.0, paint: Paint { fill: Fill::Rgb(47, 53, 201), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: 0.0, rx: 92.0, ry: 72.0, paint: Paint { fill: Fill::Grad("dm-hood"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: 6.0, rx: 75.0, ry: 56.0, paint: Paint { fill: Fill::Grad("dm-face"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+  ];
 
 pub static PAWS_BASE: &[Node] = &[
-    Node::Circle {
-        cx: -58.0,
-        cy: 58.0,
-        r: 15.0,
-        paint: Paint {
-            fill: Fill::Grad("dm-paw"),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-    Node::Circle {
-        cx: 58.0,
-        cy: 58.0,
-        r: 15.0,
-        paint: Paint {
-            fill: Fill::Grad("dm-paw"),
-            fill_opacity: 1.0,
-            stroke: None,
-            opacity: 1.0,
-        },
-    },
-];
+Node::Circle { cx: -58.0, cy: 58.0, r: 15.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 58.0, cy: 58.0, r: 15.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+  ];
 
-pub static PAWS_LEFT: &[Node] = &[Node::Circle {
-    cx: -58.0,
-    cy: 58.0,
-    r: 15.0,
-    paint: Paint {
-        fill: Fill::Grad("dm-paw"),
-        fill_opacity: 1.0,
-        stroke: None,
-        opacity: 1.0,
-    },
-}];
+pub static PAWS_LEFT: &[Node] = &[
+Node::Circle { cx: -58.0, cy: 58.0, r: 15.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+  ];
 
-pub static PAWS_RIGHT: &[Node] = &[Node::Circle {
-    cx: 58.0,
-    cy: 58.0,
-    r: 15.0,
-    paint: Paint {
-        fill: Fill::Grad("dm-paw"),
-        fill_opacity: 1.0,
-        stroke: None,
-        opacity: 1.0,
-    },
-}];
+pub static PAWS_RIGHT: &[Node] = &[
+Node::Circle { cx: 58.0, cy: 58.0, r: 15.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+  ];
 
 pub static FACES: &[(&str, &[Node])] = &[
-    (
-        "idle",
-        &[
-            Node::Circle {
-                cx: -30.0,
-                cy: 2.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 30.0,
-                cy: 2.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -33.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 27.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-9 21q4.5 5 9 0q4.5 5 9 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "ready",
-        &[
-            Node::Path {
-                d: "M-46-17L-16-12M46-17L16-12",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (143, 176, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -28.0,
-                cy: 3.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 28.0,
-                cy: 3.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -31.0,
-                cy: -1.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 25.0,
-                cy: -1.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-9 21q9 8 18-4",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "dreamy",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 184),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.45,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 184),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.45,
-                },
-            },
-            Node::Path {
-                d: "M-12 19q12 16 24 0Z",
-                paint: Paint {
-                    fill: Fill::Rgb(124, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (124, 92, 255),
-                        width: 1.5,
-                        cap: Cap::Butt,
-                        join: Join::Round,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-42 6q12-14 24 0M18 6q12-14 24 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (199, 210, 255),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(86 -30) scale(.9)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(255, 143, 184),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-            Node::Group {
-                transform: "translate(-90 -20) scale(.6)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(255, 143, 184),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-        ],
-    ),
-    (
-        "grin",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 157, 122),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 157, 122),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-            Node::Path {
-                d: "M-18 19q18 22 36 0Z",
-                paint: Paint {
-                    fill: Fill::Rgb(124, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Rect {
-                x: -4.0,
-                y: 19.0,
-                w: 8.0,
-                h: 5.0,
-                rx: 1.5,
-                ry: 1.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M70 -8q6 10 0 14q-6-4 0-14Z",
-                paint: Paint {
-                    fill: Fill::Rgb(122, 215, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -30.0,
-                cy: 2.0,
-                r: 9.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 30.0,
-                cy: 2.0,
-                r: 9.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -33.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 27.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "cozy",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 157, 122),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 157, 122),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-            Node::Path {
-                d: "M-9 21q9 7 18 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-42 2q12 12 24 0M18 2q12 12 24 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (199, 210, 255),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "devious",
-        &[
-            Node::Path {
-                d: "M-46-8L-14 4-18 15-44 10Z",
-                paint: Paint {
-                    fill: Fill::Rgb(255, 226, 122),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M46-8L14 4 18 15 44 10Z",
-                paint: Paint {
-                    fill: Fill::Rgb(255, 226, 122),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Ellipse {
-                cx: -27.0,
-                cy: 9.0,
-                rx: 2.5,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(26, 18, 64),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Ellipse {
-                cx: 27.0,
-                cy: 9.0,
-                rx: 2.5,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(26, 18, 64),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-22 17Q0 40 22 17Q0 25-22 17Z",
-                paint: Paint {
-                    fill: Fill::Rgb(42, 21, 96),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.0,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-12 20l4 7 4-5M12 20l-4 7-4-5",
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "shiver",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(122, 184, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(122, 184, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-            Node::Path {
-                d: "M-14 25q3.5-6 7 0t7 0t7 0t7 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-44-4l16 8-16 8M44-4l-16 8 16 8",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (199, 210, 255),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Round,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 26.0,
-                cy: 38.0,
-                r: 4.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.7,
-                },
-            },
-            Node::Circle {
-                cx: 38.0,
-                cy: 45.0,
-                r: 6.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.6,
-                },
-            },
-            Node::Circle {
-                cx: 52.0,
-                cy: 52.0,
-                r: 8.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.5,
-                },
-            },
-        ],
-    ),
-    (
-        "sparkle",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 208),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.45,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 208),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.45,
-                },
-            },
-            Node::Path {
-                d: "M-14 19q14 18 28 0Z",
-                paint: Paint {
-                    fill: Fill::Rgb(124, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (124, 92, 255),
-                        width: 1.5,
-                        cap: Cap::Butt,
-                        join: Join::Round,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -30.0,
-                cy: 0.0,
-                r: 13.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 30.0,
-                cy: 0.0,
-                r: 13.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -34.0,
-                cy: -4.0,
-                r: 4.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 26.0,
-                cy: -4.0,
-                r: 4.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -25.0,
-                cy: 5.0,
-                r: 2.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 35.0,
-                cy: 5.0,
-                r: 2.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(-62 -22) scale(0.7)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(154, 168, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-        ],
-    ),
-    (
-        "love",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 184),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.55,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 184),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.55,
-                },
-            },
-            Node::Path {
-                d: "M-10 20q10 10 20 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(-30 2) scale(1.25)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(255, 92, 138),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-            Node::Group {
-                transform: "translate(30 2) scale(1.25)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(255, 92, 138),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-        ],
-    ),
-    (
-        "thinking",
-        &[
-            Node::Path {
-                d: "M-46-20L-16-11M46-20L16-11",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "",
-                look: true,
-                children: &[
-                    Node::Circle {
-                        cx: -26.0,
-                        cy: -2.0,
-                        r: 11.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 34.0,
-                        cy: -2.0,
-                        r: 11.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: -23.0,
-                        cy: -7.0,
-                        r: 3.5,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 37.0,
-                        cy: -7.0,
-                        r: 3.5,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M-8 24q8-4 16 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "working",
-        &[
-            Node::Path {
-                d: "M-44-8L-14 4-18 15-42 10Z",
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M44-8L14 4 18 15 42 10Z",
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-8 22q8 4 16 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "verifying",
-        &[
-            Node::Path {
-                d: "M-46-14h30M46-14H16",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (79, 209, 197),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "",
-                look: true,
-                children: &[
-                    Node::Ellipse {
-                        cx: -28.0,
-                        cy: 4.0,
-                        rx: 12.0,
-                        ry: 7.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Ellipse {
-                        cx: 28.0,
-                        cy: 4.0,
-                        rx: 12.0,
-                        ry: 7.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: -31.0,
-                        cy: 2.0,
-                        r: 3.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 25.0,
-                        cy: 2.0,
-                        r: 3.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M-7 23h14",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "fixing",
-        &[
-            Node::Path {
-                d: "M-44-8L-14 4-18 15-42 10Z",
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M44-8L14 4 18 15 42 10Z",
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-10 22l4-3 4 3 4-3 4 3 4-3",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "permission",
-        &[
-            Node::Path {
-                d: "M-44-18q14-8 28 0M16-18q14-8 28 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -30.0,
-                cy: 2.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 30.0,
-                cy: 2.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -33.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 27.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Ellipse {
-                cx: 0.0,
-                cy: 24.0,
-                rx: 4.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "paused",
-        &[
-            Node::Path {
-                d: "M-42 5h22M20 5h22",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (199, 210, 255),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-7 23h14",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "queued",
-        &[
-            Node::Group {
-                transform: "",
-                look: true,
-                children: &[
-                    Node::Circle {
-                        cx: -24.0,
-                        cy: 2.0,
-                        r: 11.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 36.0,
-                        cy: 2.0,
-                        r: 11.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: -20.0,
-                        cy: -2.0,
-                        r: 3.5,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 40.0,
-                        cy: -2.0,
-                        r: 3.5,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Ellipse {
-                cx: 0.0,
-                cy: 23.0,
-                rx: 4.0,
-                ry: 2.5,
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "done",
-        &[
-            Node::Path {
-                d: "M-42 6q12-14 24 0M18 6q12-14 24 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (199, 210, 255),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-12 22q12 18 24 0Z",
-                paint: Paint {
-                    fill: Fill::Rgb(124, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (124, 92, 255),
-                        width: 1.5,
-                        cap: Cap::Butt,
-                        join: Join::Round,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "error",
-        &[
-            Node::Path {
-                d: "M-14 25q3.5-6 7 0t7 0t7 0t7 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-42-4l18 16M-24-4l-18 16M24-4l18 16M42-4l-18 16",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (255, 138, 154),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "sleep",
-        &[
-            Node::Path {
-                d: "M-42 4q12 12 24 0M18 4q12 12 24 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (199, 210, 255),
-                        width: 4.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-6 24q6 4 12 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "coding",
-        &[
-            Node::Path {
-                d: "M-46-16L-16-12M46-16L16-12",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (143, 176, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "",
-                look: true,
-                children: &[
-                    Node::Circle {
-                        cx: -24.0,
-                        cy: 8.0,
-                        r: 10.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 32.0,
-                        cy: 8.0,
-                        r: 10.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: -22.0,
-                        cy: 12.0,
-                        r: 3.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 34.0,
-                        cy: 12.0,
-                        r: 3.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M-8 22q9 7 17-3",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "document",
-        &[
-            Node::Path {
-                d: "M-44-2q14-9 28 0M16-2q14-9 28 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "",
-                look: true,
-                children: &[
-                    Node::Ellipse {
-                        cx: -30.0,
-                        cy: 4.0,
-                        rx: 12.0,
-                        ry: 6.5,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Ellipse {
-                        cx: 30.0,
-                        cy: 4.0,
-                        rx: 12.0,
-                        ry: 6.5,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M-8 22q8 6 16 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "research",
-        &[
-            Node::Path {
-                d: "M-44-22q14-10 28-3",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M14-30q16-10 30 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "",
-                look: true,
-                children: &[
-                    Node::Circle {
-                        cx: -28.0,
-                        cy: 2.0,
-                        r: 10.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 32.0,
-                        cy: 0.0,
-                        r: 15.0,
-                        paint: Paint {
-                            fill: Fill::Grad("dm-eye"),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: -31.0,
-                        cy: -2.0,
-                        r: 3.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 27.0,
-                        cy: -5.0,
-                        r: 5.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 255, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Ellipse {
-                cx: 0.0,
-                cy: 25.0,
-                rx: 5.0,
-                ry: 6.0,
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "spreadsheet",
-        &[
-            Node::Path {
-                d: "M14-28q16-9 30 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -29.0,
-                cy: 2.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 29.0,
-                cy: 2.0,
-                r: 11.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -32.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 26.0,
-                cy: -2.0,
-                r: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-9 21q9 7 18 0",
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 2.5,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "slide",
-        &[
-            Node::Ellipse {
-                cx: -54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 208),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.45,
-                },
-            },
-            Node::Ellipse {
-                cx: 54.0,
-                cy: 22.0,
-                rx: 9.0,
-                ry: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 143, 208),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 0.45,
-                },
-            },
-            Node::Path {
-                d: "M-14 19q14 18 28 0Z",
-                paint: Paint {
-                    fill: Fill::Rgb(124, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (124, 92, 255),
-                        width: 1.5,
-                        cap: Cap::Butt,
-                        join: Join::Round,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -30.0,
-                cy: 0.0,
-                r: 13.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 30.0,
-                cy: 0.0,
-                r: 13.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-eye"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -34.0,
-                cy: -4.0,
-                r: 4.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 26.0,
-                cy: -4.0,
-                r: 4.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -25.0,
-                cy: 5.0,
-                r: 2.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 35.0,
-                cy: 5.0,
-                r: 2.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 255, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(-62 -22) scale(0.7)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(154, 168, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-        ],
-    ),
+    ("idle", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -30.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 30.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -33.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 27.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Path { d: "M-9 21q4.5 5 9 0q4.5 5 9 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("ready", &[
+Node::Path { d: "M-46-17L-16-12M46-17L16-12", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (143, 176, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -28.0, cy: 3.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 28.0, cy: 3.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -31.0, cy: -1.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 25.0, cy: -1.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Path { d: "M-9 21q9 8 18-4", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("dreamy", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Path { d: "M-12 19q12 16 24 0Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (124, 92, 255), width: 1.5, cap: Cap::Butt, join: Join::Round, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-42 6q12-14 24 0M18 6q12-14 24 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "translate(86 -30) scale(.9)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(-90 -20) scale(.6)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Pulse, delay: 0.6, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        }
+      ]),
+    ("grin", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 122), fill_opacity: 1.0, stroke: None, opacity: 0.5 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 122), fill_opacity: 1.0, stroke: None, opacity: 0.5 } },
+Node::Path { d: "M-18 19q18 22 36 0Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -4.0, y: 19.0, w: 8.0, h: 5.0, rx: 1.5, ry: 1.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[Node::Path { d: "M70 -8q6 10 0 14q-6-4 0-14Z", paint: Paint { fill: Fill::Rgb(122, 215, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -30.0, cy: 2.0, r: 9.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 30.0, cy: 2.0, r: 9.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -33.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 27.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        }
+      ]),
+    ("cozy", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 122), fill_opacity: 1.0, stroke: None, opacity: 0.5 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 122), fill_opacity: 1.0, stroke: None, opacity: 0.5 } },
+Node::Path { d: "M-9 21q9 7 18 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-42 2q12 12 24 0M18 2q12 12 24 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("devious", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Path { d: "M-46-8L-14 4-18 15-44 10Z", paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M46-8L14 4 18 15 44 10Z", paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Ellipse { cx: -27.0, cy: 9.0, rx: 2.5, ry: 5.0, paint: Paint { fill: Fill::Rgb(26, 18, 64), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 27.0, cy: 9.0, rx: 2.5, ry: 5.0, paint: Paint { fill: Fill::Rgb(26, 18, 64), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-22 17Q0 40 22 17Q0 25-22 17Z", paint: Paint { fill: Fill::Rgb(42, 21, 96), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-12 20l4 7 4-5M12 20l-4 7-4-5", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+      ]),
+    ("shiver", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Shiver, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(122, 184, 255), fill_opacity: 1.0, stroke: None, opacity: 0.5 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(122, 184, 255), fill_opacity: 1.0, stroke: None, opacity: 0.5 } },
+Node::Path { d: "M-14 25q3.5-6 7 0t7 0t7 0t7 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-44-4l16 8-16 8M44-4l-16 8 16 8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Round, dash: &[] }), opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Circle { cx: 26.0, cy: 38.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 0.7 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.3, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Circle { cx: 38.0, cy: 45.0, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 0.6 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.6, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Circle { cx: 52.0, cy: 52.0, r: 8.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 0.5 } }],
+        }
+      ]),
+    ("sparkle", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 208), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 208), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Path { d: "M-14 19q14 18 28 0Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (124, 92, 255), width: 1.5, cap: Cap::Butt, join: Join::Round, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -30.0, cy: 0.0, r: 13.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 30.0, cy: 0.0, r: 13.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -34.0, cy: -4.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 26.0, cy: -4.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -25.0, cy: 5.0, r: 2.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 35.0, cy: 5.0, r: 2.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "translate(-62 -22) scale(0.7)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        }
+      ]),
+    ("love", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.55 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.55 } },
+Node::Path { d: "M-10 20q10 10 20 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "translate(-30 2) scale(1.25)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Beat, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[
+Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(30 2) scale(1.25)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Beat, delay: 0.15, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[
+Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        }
+      ]),
+    ("thinking", &[
+Node::Path { d: "M-46-20L-16-11M46-20L16-11", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Group {
+            transform: "",
+            look: true,
+            anim: Anim { kind: AnimKind::Look, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Circle { cx: -26.0, cy: -2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 34.0, cy: -2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -23.0, cy: -7.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 37.0, cy: -7.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Path { d: "M-8 24q8-4 16 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("working", &[
+Node::Path { d: "M-44-8L-14 4-18 15-42 10Z", paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M44-8L14 4 18 15 42 10Z", paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-8 22q8 4 16 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("verifying", &[
+Node::Path { d: "M-46-14h30M46-14H16", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (79, 209, 197), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Group {
+            transform: "",
+            look: true,
+            anim: Anim { kind: AnimKind::Look, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Ellipse { cx: -28.0, cy: 4.0, rx: 12.0, ry: 7.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 28.0, cy: 4.0, rx: 12.0, ry: 7.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -31.0, cy: 2.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 25.0, cy: 2.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Path { d: "M-7 23h14", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("fixing", &[
+Node::Path { d: "M-44-8L-14 4-18 15-42 10Z", paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M44-8L14 4 18 15 42 10Z", paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-10 22l4-3 4 3 4-3 4 3 4-3", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("permission", &[
+Node::Path { d: "M-44-18q14-8 28 0M16-18q14-8 28 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -30.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 30.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -33.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 27.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Ellipse { cx: 0.0, cy: 24.0, rx: 4.0, ry: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("paused", &[
+Node::Path { d: "M-42 5h22M20 5h22", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-7 23h14", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("queued", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Group {
+            transform: "",
+            look: true,
+            anim: Anim { kind: AnimKind::Look, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Circle { cx: -24.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 36.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -20.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 40.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Ellipse { cx: 0.0, cy: 23.0, rx: 4.0, ry: 2.5, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("done", &[
+Node::Path { d: "M-42 6q12-14 24 0M18 6q12-14 24 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-12 22q12 18 24 0Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (124, 92, 255), width: 1.5, cap: Cap::Butt, join: Join::Round, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("error", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Shiver, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Path { d: "M-14 25q3.5-6 7 0t7 0t7 0t7 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-42-4l18 16M-24-4l-18 16M24-4l18 16M42-4l-18 16", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 138, 154), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        }
+      ]),
+    ("sleep", &[
+Node::Path { d: "M-42 4q12 12 24 0M18 4q12 12 24 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-6 24q6 4 12 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("coding", &[
+Node::Path { d: "M-46-16L-16-12M46-16L16-12", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (143, 176, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Group {
+            transform: "",
+            look: true,
+            anim: Anim { kind: AnimKind::Look, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Circle { cx: -24.0, cy: 8.0, r: 10.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 32.0, cy: 8.0, r: 10.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -22.0, cy: 12.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 34.0, cy: 12.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Path { d: "M-8 22q9 7 17-3", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("document", &[
+Node::Path { d: "M-44-2q14-9 28 0M16-2q14-9 28 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 6.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Group {
+            transform: "",
+            look: true,
+            anim: Anim { kind: AnimKind::Look, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Ellipse { cx: -30.0, cy: 4.0, rx: 12.0, ry: 6.5, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 30.0, cy: 4.0, rx: 12.0, ry: 6.5, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Path { d: "M-8 22q8 6 16 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("research", &[
+Node::Path { d: "M-44-22q14-10 28-3", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M14-30q16-10 30 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Group {
+            transform: "",
+            look: true,
+            anim: Anim { kind: AnimKind::Look, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Circle { cx: -28.0, cy: 2.0, r: 10.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 32.0, cy: 0.0, r: 15.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -31.0, cy: -2.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 27.0, cy: -5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Ellipse { cx: 0.0, cy: 25.0, rx: 5.0, ry: 6.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("spreadsheet", &[
+Node::Path { d: "M14-28q16-9 30 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -29.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 29.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -32.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 26.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Path { d: "M-9 21q9 7 18 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("surprised", &[
+Node::Path { d: "M-46-26q14-10 28 0M18-26q14-10 28 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: -28.0, cy: 2.0, r: 16.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 28.0, cy: 2.0, r: 16.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -28.0, cy: 2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(10, 10, 40), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 28.0, cy: 2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(10, 10, 40), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -32.0, cy: -3.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 24.0, cy: -3.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: 28.0, rx: 7.0, ry: 9.0, paint: Paint { fill: Fill::Rgb(10, 10, 40), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("kiss", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.55 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.55 } },
+Node::Path { d: "M-42 6q12-14 24 0M18 6q12-14 24 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: 24.0, rx: 4.5, ry: 3.8, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+      ]),
+    ("wink", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Circle { cx: -30.0, cy: 2.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -33.0, cy: -2.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M18 4q12-12 24 0", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 210, 255), width: 4.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-12 19q12 14 24 0Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (124, 92, 255), width: 1.5, cap: Cap::Butt, join: Join::Round, dash: &[] }), opacity: 1.0 } }
+      ]),
+    ("slide", &[
+Node::Ellipse { cx: -54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 208), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Ellipse { cx: 54.0, cy: 22.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(255, 143, 208), fill_opacity: 1.0, stroke: None, opacity: 0.45 } },
+Node::Path { d: "M-14 19q14 18 28 0Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (124, 92, 255), width: 1.5, cap: Cap::Butt, join: Join::Round, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -30.0, cy: 0.0, r: 13.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 30.0, cy: 0.0, r: 13.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -34.0, cy: -4.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 26.0, cy: -4.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -25.0, cy: 5.0, r: 2.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 35.0, cy: 5.0, r: 2.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "translate(-62 -22) scale(0.7)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        }
+      ]),
+    ("captain", &[
+Node::Path { d: "M-46-17L-16-12M46-17L16-12", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (143, 176, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Blink, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: -28.0, cy: 3.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 28.0, cy: 3.0, r: 11.0, paint: Paint { fill: Fill::Grad("dm-eye"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -31.0, cy: -1.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 25.0, cy: -1.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Path { d: "M-9 21q9 8 18-4", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 2.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+      ]),
 ];
 
 pub static ACCS: &[(&str, &[Node])] = &[
-    (
-        "idle",
-        &[Node::Group {
+    ("idle", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Sip, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Group {
             transform: "translate(78 28)",
             look: false,
+            anim: NO_ANIM,
             children: &[
-                Node::Path {
-                    d: "M-5-20q-6-8 0-14q6-6 0-14M7-20q-6-8 0-14",
-                    paint: Paint {
-                        fill: Fill::None,
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (165, 180, 255),
-                            width: 3.5,
-                            cap: Cap::Round,
-                            join: Join::Miter,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M14-6q15 0 15 11q0 11-15 11",
-                    paint: Paint {
-                        fill: Fill::None,
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (215, 219, 255),
-                            width: 5.0,
-                            cap: Cap::Butt,
-                            join: Join::Miter,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Rect {
-                    x: -16.0,
-                    y: -16.0,
-                    w: 32.0,
-                    h: 36.0,
-                    rx: 6.0,
-                    ry: 6.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(215, 219, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Ellipse {
-                    cx: 0.0,
-                    cy: -16.0,
-                    rx: 16.0,
-                    ry: 5.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(122, 74, 46),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Circle {
-                    cx: -12.0,
-                    cy: 22.0,
-                    r: 15.0,
-                    paint: Paint {
-                        fill: Fill::Grad("dm-paw"),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+              children: &[Node::Path { d: "M-5-20q-6-8 0-14q6-6 0-14M7-20q-6-8 0-14", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 3.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }],
+            },
+Node::Path { d: "M14-6q15 0 15 11q0 11-15 11", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (215, 219, 255), width: 5.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -16.0, y: -16.0, w: 32.0, h: 36.0, rx: 6.0, ry: 6.0, paint: Paint { fill: Fill::Rgb(215, 219, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: -16.0, rx: 16.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(122, 74, 46), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -12.0, cy: 22.0, r: 15.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
             ],
-        }],
-    ),
-    (
-        "thinking",
-        &[
-            Node::Circle {
-                cx: -22.0,
-                cy: 52.0,
-                r: 16.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-paw"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Ellipse {
-                cx: 62.0,
-                cy: -102.0,
-                rx: 26.0,
-                ry: 8.0,
-                paint: Paint {
-                    fill: Fill::None,
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 5.0,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 98.0,
-                cy: -72.0,
-                r: 8.0,
-                paint: Paint {
-                    fill: Fill::Rgb(91, 108, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 84.0,
-                cy: -48.0,
-                r: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(91, 108, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Text {
-                x: 104.0,
-                y: -86.0,
-                size: 26.0,
-                bold: true,
-                middle: false,
-                rgb: (165, 180, 255),
-                opacity: 1.0,
-                text: "?",
-            },
-        ],
-    ),
-    (
-        "working",
-        &[
-            Node::Group {
-                transform: "translate(36 42)",
-                look: false,
-                children: &[Node::Group {
-                    transform: "rotate(-8)",
-                    look: false,
-                    children: &[
-                        Node::Rect {
-                            x: -40.0,
-                            y: -40.0,
-                            w: 80.0,
-                            h: 56.0,
-                            rx: 6.0,
-                            ry: 6.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(74, 79, 184),
-                                fill_opacity: 1.0,
-                                stroke: Some(Stroke {
-                                    rgb: (138, 147, 255),
-                                    width: 2.0,
-                                    cap: Cap::Butt,
-                                    join: Join::Miter,
-                                    dash: &[],
-                                }),
-                                opacity: 1.0,
-                            },
-                        },
-                        Node::Group {
-                            transform: "translate(0 -12)",
-                            look: false,
-                            children: &[Node::Path {
-                                d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                                paint: Paint {
-                                    fill: Fill::Rgb(165, 180, 255),
-                                    fill_opacity: 1.0,
-                                    stroke: None,
-                                    opacity: 1.0,
-                                },
-                            }],
-                        },
-                        Node::Rect {
-                            x: -50.0,
-                            y: 16.0,
-                            w: 100.0,
-                            h: 8.0,
-                            rx: 4.0,
-                            ry: 4.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(59, 63, 156),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        },
-                    ],
-                }],
-            },
-            Node::Text {
-                x: 78.0,
-                y: -68.0,
-                size: 30.0,
-                bold: true,
-                middle: false,
-                rgb: (124, 140, 255),
-                opacity: 1.0,
-                text: "</>",
-            },
-        ],
-    ),
-    (
-        "verifying",
-        &[Node::Group {
-            transform: "translate(80 36) rotate(6)",
+          }
+          ],
+        }
+      ]),
+    ("thinking", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Tap, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Circle { cx: -22.0, cy: 52.0, r: 16.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Ellipse { cx: 62.0, cy: -102.0, rx: 26.0, ry: 8.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 5.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Dot, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Circle { cx: 98.0, cy: -72.0, r: 8.0, paint: Paint { fill: Fill::Rgb(91, 108, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Dot, delay: 0.2, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Circle { cx: 84.0, cy: -48.0, r: 5.0, paint: Paint { fill: Fill::Rgb(91, 108, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: 104.0, y: -86.0, size: 26.0, bold: true, middle: false, rgb: (165, 180, 255), opacity: 1.0, text: "?" }],
+        }
+      ]),
+    ("working", &[
+Node::Group {
+          transform: "translate(36 42)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "rotate(-8)",
             look: false,
+            anim: NO_ANIM,
             children: &[
-                Node::Rect {
-                    x: -26.0,
-                    y: -34.0,
-                    w: 52.0,
-                    h: 68.0,
-                    rx: 5.0,
-                    ry: 5.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(215, 219, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Rect {
-                    x: -10.0,
-                    y: -40.0,
-                    w: 20.0,
-                    h: 10.0,
-                    rx: 3.0,
-                    ry: 3.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(111, 124, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-18 -14l4 4 8-8",
-                    paint: Paint {
-                        fill: Fill::None,
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (47, 184, 159),
-                            width: 3.5,
-                            cap: Cap::Round,
-                            join: Join::Round,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-4 -14h18",
-                    paint: Paint {
-                        fill: Fill::Rgb(0, 0, 0),
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (138, 147, 255),
-                            width: 4.0,
-                            cap: Cap::Round,
-                            join: Join::Miter,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-18 2l4 4 8-8",
-                    paint: Paint {
-                        fill: Fill::None,
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (47, 184, 159),
-                            width: 3.5,
-                            cap: Cap::Round,
-                            join: Join::Round,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-4 2h18",
-                    paint: Paint {
-                        fill: Fill::Rgb(0, 0, 0),
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (138, 147, 255),
-                            width: 4.0,
-                            cap: Cap::Round,
-                            join: Join::Miter,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-18 18l4 4 8-8",
-                    paint: Paint {
-                        fill: Fill::None,
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (47, 184, 159),
-                            width: 3.5,
-                            cap: Cap::Round,
-                            join: Join::Round,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-4 18h18",
-                    paint: Paint {
-                        fill: Fill::Rgb(0, 0, 0),
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (138, 147, 255),
-                            width: 4.0,
-                            cap: Cap::Round,
-                            join: Join::Miter,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
+Node::Rect { x: -40.0, y: -40.0, w: 80.0, h: 56.0, rx: 6.0, ry: 6.0, paint: Paint { fill: Fill::Rgb(74, 79, 184), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+              transform: "translate(0 -12)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(165, 180, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Rect { x: -50.0, y: 16.0, w: 100.0, h: 8.0, rx: 4.0, ry: 4.0, paint: Paint { fill: Fill::Rgb(59, 63, 156), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
             ],
-        }],
-    ),
-    (
-        "fixing",
-        &[
-            Node::Group {
-                transform: "translate(82 30)",
-                look: false,
-                children: &[Node::Group {
-                    transform: "rotate(35)",
-                    look: false,
-                    children: &[
-                        Node::Rect {
-                            x: -4.0,
-                            y: -30.0,
-                            w: 8.0,
-                            h: 62.0,
-                            rx: 4.0,
-                            ry: 4.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(183, 191, 255),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        },
-                        Node::Circle {
-                            cx: 0.0,
-                            cy: -32.0,
-                            r: 11.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(183, 191, 255),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        },
-                        Node::Rect {
-                            x: -3.0,
-                            y: -48.0,
-                            w: 6.0,
-                            h: 14.0,
-                            rx: 0.0,
-                            ry: 0.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(11, 12, 42),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        },
-                    ],
-                }],
-            },
-            Node::Group {
-                transform: "translate(-96 -62)",
-                look: false,
-                children: &[
-                    Node::Circle {
-                        cx: 0.0,
-                        cy: 0.0,
-                        r: 11.0,
-                        paint: Paint {
-                            fill: Fill::None,
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (255, 184, 74),
-                                width: 6.0,
-                                cap: Cap::Butt,
-                                join: Join::Miter,
-                                dash: &[4.3, 4.3],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 0.0,
-                        cy: 0.0,
-                        r: 5.0,
-                        paint: Paint {
-                            fill: Fill::None,
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (255, 184, 74),
-                                width: 3.0,
-                                cap: Cap::Butt,
-                                join: Join::Miter,
-                                dash: &[],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Group {
-                transform: "translate(100 -30) scale(1)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(255, 214, 107),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-            Node::Path {
-                d: "M-72 -14q6 10 0 14q-6-4 0-14Z",
-                paint: Paint {
-                    fill: Fill::Rgb(122, 215, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "permission",
-        &[
-            Node::Group {
-                transform: "translate(66 40)",
-                look: false,
-                children: &[
-                    Node::Path {
-                        d: "M0-34L30-22V8Q30 30 0 44Q-30 30-30 8V-22Z",
-                        paint: Paint {
-                            fill: Fill::Grad("dm-shd"),
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (196, 188, 255),
-                                width: 2.0,
-                                cap: Cap::Butt,
-                                join: Join::Miter,
-                                dash: &[],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 0.0,
-                        cy: -3.0,
-                        r: 7.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(18, 16, 58),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Rect {
-                        x: -2.5,
-                        y: 0.0,
-                        w: 5.0,
-                        h: 16.0,
-                        rx: 0.0,
-                        ry: 0.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(18, 16, 58),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Rect {
-                x: 82.0,
-                y: -92.0,
-                w: 7.0,
-                h: 26.0,
-                rx: 3.5,
-                ry: 3.5,
-                paint: Paint {
-                    fill: Fill::Rgb(139, 123, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 85.5,
-                cy: -56.0,
-                r: 4.5,
-                paint: Paint {
-                    fill: Fill::Rgb(139, 123, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "paused",
-        &[
-            Node::Group {
-                transform: "translate(92 -62)",
-                look: false,
-                children: &[
-                    Node::Circle {
-                        cx: 0.0,
-                        cy: 0.0,
-                        r: 19.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(35, 38, 106),
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (140, 147, 217),
-                                width: 2.5,
-                                cap: Cap::Butt,
-                                join: Join::Miter,
-                                dash: &[],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Rect {
-                        x: -8.0,
-                        y: -9.0,
-                        w: 5.5,
-                        h: 18.0,
-                        rx: 2.0,
-                        ry: 2.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(199, 210, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Rect {
-                        x: 2.5,
-                        y: -9.0,
-                        w: 5.5,
-                        h: 18.0,
-                        rx: 2.0,
-                        ry: 2.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(199, 210, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Text {
-                x: -104.0,
-                y: -58.0,
-                size: 22.0,
-                bold: true,
-                middle: false,
-                rgb: (140, 147, 217),
-                opacity: 1.0,
-                text: "z",
-            },
-            Node::Text {
-                x: -90.0,
-                y: -78.0,
-                size: 16.0,
-                bold: true,
-                middle: false,
-                rgb: (140, 147, 217),
-                opacity: 1.0,
-                text: "z",
-            },
-        ],
-    ),
-    (
-        "queued",
-        &[
-            Node::Group {
-                transform: "translate(94 14)",
-                look: false,
-                children: &[
-                    Node::Path {
-                        d: "M-12-20h24l-9 20 9 20h-24l9-20Z",
-                        paint: Paint {
-                            fill: Fill::Rgb(35, 38, 106),
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (183, 191, 255),
-                                width: 3.0,
-                                cap: Cap::Butt,
-                                join: Join::Miter,
-                                dash: &[],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Path {
-                        d: "M-6-14h12l-6 10Z",
-                        paint: Paint {
-                            fill: Fill::Rgb(255, 214, 107),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Group {
-                transform: "translate(106 -50)",
-                look: false,
-                children: &[
-                    Node::Circle {
-                        cx: 0.0,
-                        cy: 0.0,
-                        r: 13.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(124, 77, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Text {
-                        x: 0.0,
-                        y: 5.0,
-                        size: 15.0,
-                        bold: true,
-                        middle: true,
-                        rgb: (255, 255, 255),
-                        opacity: 1.0,
-                        text: "2",
-                    },
-                ],
-            },
-        ],
-    ),
-    (
-        "done",
-        &[
-            Node::Circle {
-                cx: -92.0,
-                cy: -2.0,
-                r: 16.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-paw"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: -92.0,
-                cy: 0.0,
-                r: 6.0,
-                paint: Paint {
-                    fill: Fill::Rgb(106, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 92.0,
-                cy: -2.0,
-                r: 16.0,
-                paint: Paint {
-                    fill: Fill::Grad("dm-paw"),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 92.0,
-                cy: 0.0,
-                r: 6.0,
-                paint: Paint {
-                    fill: Fill::Rgb(106, 92, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(98 -82) scale(1.4)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(255, 255, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-            Node::Group {
-                transform: "translate(-100 -50) scale(1)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(154, 168, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-            Node::Group {
-                transform: "translate(110 -45) scale(1)",
-                look: false,
-                children: &[Node::Path {
-                    d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                    paint: Paint {
-                        fill: Fill::Rgb(154, 168, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                }],
-            },
-        ],
-    ),
-    (
-        "error",
-        &[
-            Node::Rect {
-                x: 82.0,
-                y: -92.0,
-                w: 8.0,
-                h: 26.0,
-                rx: 4.0,
-                ry: 4.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 107, 129),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Circle {
-                cx: 86.0,
-                cy: -55.0,
-                r: 5.0,
-                paint: Paint {
-                    fill: Fill::Rgb(255, 107, 129),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M-76 -10q6 10 0 14q-6-4 0-14Z",
-                paint: Paint {
-                    fill: Fill::Rgb(122, 215, 255),
-                    fill_opacity: 1.0,
-                    stroke: None,
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(-6 -98)",
-                look: false,
-                children: &[
-                    Node::Group {
-                        transform: "translate(28 0)",
-                        look: false,
-                        children: &[Node::Path {
-                            d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                            paint: Paint {
-                                fill: Fill::Rgb(255, 214, 107),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        }],
-                    },
-                    Node::Group {
-                        transform: "translate(-14 24)",
-                        look: false,
-                        children: &[Node::Path {
-                            d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                            paint: Paint {
-                                fill: Fill::Rgb(255, 214, 107),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        }],
-                    },
-                    Node::Group {
-                        transform: "translate(-14 -24)",
-                        look: false,
-                        children: &[Node::Path {
-                            d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                            paint: Paint {
-                                fill: Fill::Rgb(255, 214, 107),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        }],
-                    },
-                ],
-            },
-        ],
-    ),
-    (
-        "sleep",
-        &[
-            Node::Text {
-                x: 70.0,
-                y: -60.0,
-                size: 26.0,
-                bold: true,
-                middle: false,
-                rgb: (140, 147, 217),
-                opacity: 1.0,
-                text: "z",
-            },
-            Node::Text {
-                x: 90.0,
-                y: -84.0,
-                size: 19.0,
-                bold: true,
-                middle: false,
-                rgb: (140, 147, 217),
-                opacity: 1.0,
-                text: "z",
-            },
-            Node::Text {
-                x: 104.0,
-                y: -102.0,
-                size: 14.0,
-                bold: true,
-                middle: false,
-                rgb: (140, 147, 217),
-                opacity: 1.0,
-                text: "z",
-            },
-        ],
-    ),
-    (
-        "coding",
-        &[
-            Node::Group {
-                transform: "translate(36 42)",
-                look: false,
-                children: &[Node::Group {
-                    transform: "rotate(-8)",
-                    look: false,
-                    children: &[
-                        Node::Rect {
-                            x: -40.0,
-                            y: -40.0,
-                            w: 80.0,
-                            h: 56.0,
-                            rx: 6.0,
-                            ry: 6.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(74, 79, 184),
-                                fill_opacity: 1.0,
-                                stroke: Some(Stroke {
-                                    rgb: (138, 147, 255),
-                                    width: 2.0,
-                                    cap: Cap::Butt,
-                                    join: Join::Miter,
-                                    dash: &[],
-                                }),
-                                opacity: 1.0,
-                            },
-                        },
-                        Node::Group {
-                            transform: "translate(0 -12)",
-                            look: false,
-                            children: &[Node::Path {
-                                d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z",
-                                paint: Paint {
-                                    fill: Fill::Rgb(165, 180, 255),
-                                    fill_opacity: 1.0,
-                                    stroke: None,
-                                    opacity: 1.0,
-                                },
-                            }],
-                        },
-                        Node::Rect {
-                            x: -50.0,
-                            y: 16.0,
-                            w: 100.0,
-                            h: 8.0,
-                            rx: 4.0,
-                            ry: 4.0,
-                            paint: Paint {
-                                fill: Fill::Rgb(59, 63, 156),
-                                fill_opacity: 1.0,
-                                stroke: None,
-                                opacity: 1.0,
-                            },
-                        },
-                    ],
-                }],
-            },
-            Node::Rect {
-                x: 58.0,
-                y: -100.0,
-                w: 80.0,
-                h: 48.0,
-                rx: 6.0,
-                ry: 6.0,
-                paint: Paint {
-                    fill: Fill::Rgb(52, 58, 158),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (117, 128, 255),
-                        width: 1.0,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M68-86h10M84-86h40M68-74h8M82-74h30M68-62h40",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "slide",
-        &[
-            Node::Group {
-                transform: "translate(78 40) rotate(-4)",
-                look: false,
-                children: &[
-                    Node::Rect {
-                        x: -38.0,
-                        y: -28.0,
-                        w: 76.0,
-                        h: 56.0,
-                        rx: 5.0,
-                        ry: 5.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(215, 219, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Rect {
-                        x: -30.0,
-                        y: -20.0,
-                        w: 26.0,
-                        h: 6.0,
-                        rx: 2.0,
-                        ry: 2.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(111, 124, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Path {
-                        d: "M-30 20L-8-2 6 12 16 2 30 20Z",
-                        paint: Paint {
-                            fill: Fill::Rgb(139, 147, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Circle {
-                        cx: 18.0,
-                        cy: -8.0,
-                        r: 4.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(111, 124, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M95-85l8 14M112-70h18",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (111, 160, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "document",
-        &[
-            Node::Group {
-                transform: "translate(78 42) rotate(8)",
-                look: false,
-                children: &[
-                    Node::Rect {
-                        x: -26.0,
-                        y: -34.0,
-                        w: 52.0,
-                        h: 68.0,
-                        rx: 5.0,
-                        ry: 5.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(201, 205, 255),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Path {
-                        d: "M-16-18h32M-16-8h32M-16 2h32M-16 12h20",
-                        paint: Paint {
-                            fill: Fill::Rgb(0, 0, 0),
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (111, 124, 255),
-                                width: 4.0,
-                                cap: Cap::Round,
-                                join: Join::Miter,
-                                dash: &[],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M62-92l6 12M78-90h14",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (139, 123, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "research",
-        &[
-            Node::Circle {
-                cx: 82.0,
-                cy: -4.0,
-                r: 22.0,
-                paint: Paint {
-                    fill: Fill::Rgb(111, 124, 255),
-                    fill_opacity: 0.25,
-                    stroke: Some(Stroke {
-                        rgb: (183, 191, 255),
-                        width: 6.0,
-                        cap: Cap::Butt,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Path {
-                d: "M98 12l18 22",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (117, 128, 255),
-                        width: 8.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-            Node::Group {
-                transform: "translate(122 52) rotate(10)",
-                look: false,
-                children: &[
-                    Node::Rect {
-                        x: -24.0,
-                        y: -30.0,
-                        w: 48.0,
-                        h: 60.0,
-                        rx: 5.0,
-                        ry: 5.0,
-                        paint: Paint {
-                            fill: Fill::Rgb(58, 63, 158),
-                            fill_opacity: 1.0,
-                            stroke: None,
-                            opacity: 1.0,
-                        },
-                    },
-                    Node::Path {
-                        d: "M-14-14h28M-14-4h28M-14 6h18",
-                        paint: Paint {
-                            fill: Fill::Rgb(0, 0, 0),
-                            fill_opacity: 1.0,
-                            stroke: Some(Stroke {
-                                rgb: (165, 180, 255),
-                                width: 4.0,
-                                cap: Cap::Round,
-                                join: Join::Miter,
-                                dash: &[],
-                            }),
-                            opacity: 1.0,
-                        },
-                    },
-                ],
-            },
-            Node::Path {
-                d: "M100-92l8 14M118-75h16",
-                paint: Paint {
-                    fill: Fill::Rgb(0, 0, 0),
-                    fill_opacity: 1.0,
-                    stroke: Some(Stroke {
-                        rgb: (165, 180, 255),
-                        width: 4.0,
-                        cap: Cap::Round,
-                        join: Join::Miter,
-                        dash: &[],
-                    }),
-                    opacity: 1.0,
-                },
-            },
-        ],
-    ),
-    (
-        "spreadsheet",
-        &[Node::Group {
-            transform: "translate(82 40) rotate(-4)",
+          }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: 78.0, y: -68.0, size: 30.0, bold: true, middle: false, rgb: (124, 140, 255), opacity: 1.0, text: "</>" }],
+        }
+      ]),
+    ("verifying", &[
+Node::Group {
+          transform: "translate(80 36) rotate(6)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Rect { x: -26.0, y: -34.0, w: 52.0, h: 68.0, rx: 5.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(215, 219, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -10.0, y: -40.0, w: 20.0, h: 10.0, rx: 3.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(111, 124, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+            transform: "",
             look: false,
+            anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[Node::Path { d: "M-18 -14l4 4 8-8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (47, 184, 159), width: 3.5, cap: Cap::Round, join: Join::Round, dash: &[] }), opacity: 1.0 } }],
+          },
+Node::Path { d: "M-4 -14h18", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Pulse, delay: 0.4, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[Node::Path { d: "M-18 2l4 4 8-8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (47, 184, 159), width: 3.5, cap: Cap::Round, join: Join::Round, dash: &[] }), opacity: 1.0 } }],
+          },
+Node::Path { d: "M-4 2h18", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Pulse, delay: 0.8, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[Node::Path { d: "M-18 18l4 4 8-8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (47, 184, 159), width: 3.5, cap: Cap::Round, join: Join::Round, dash: &[] }), opacity: 1.0 } }],
+          },
+Node::Path { d: "M-4 18h18", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        }
+      ]),
+    ("fixing", &[
+Node::Group {
+          transform: "translate(82 30)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Shake, delay: 0.0, dur: 0.0, origin: AnimOrigin::Bottom },
             children: &[
-                Node::Rect {
-                    x: -36.0,
-                    y: -30.0,
-                    w: 72.0,
-                    h: 60.0,
-                    rx: 5.0,
-                    ry: 5.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(215, 219, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Rect {
-                    x: -36.0,
-                    y: -30.0,
-                    w: 72.0,
-                    h: 11.0,
-                    rx: 5.0,
-                    ry: 5.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(79, 209, 138),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Path {
-                    d: "M-12-19V0M12-19V0M-36-8h72",
-                    paint: Paint {
-                        fill: Fill::Rgb(0, 0, 0),
-                        fill_opacity: 1.0,
-                        stroke: Some(Stroke {
-                            rgb: (138, 147, 255),
-                            width: 2.0,
-                            cap: Cap::Butt,
-                            join: Join::Miter,
-                            dash: &[],
-                        }),
-                        opacity: 1.0,
-                    },
-                },
-                Node::Rect {
-                    x: -28.0,
-                    y: 12.0,
-                    w: 12.0,
-                    h: 14.0,
-                    rx: 0.0,
-                    ry: 0.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(111, 124, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Rect {
-                    x: -10.0,
-                    y: 4.0,
-                    w: 12.0,
-                    h: 22.0,
-                    rx: 0.0,
-                    ry: 0.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(79, 209, 138),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
-                Node::Rect {
-                    x: 8.0,
-                    y: 9.0,
-                    w: 12.0,
-                    h: 17.0,
-                    rx: 0.0,
-                    ry: 0.0,
-                    paint: Paint {
-                        fill: Fill::Rgb(139, 123, 255),
-                        fill_opacity: 1.0,
-                        stroke: None,
-                        opacity: 1.0,
-                    },
-                },
+Node::Group {
+              transform: "rotate(35)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Rect { x: -4.0, y: -30.0, w: 8.0, h: 62.0, rx: 4.0, ry: 4.0, paint: Paint { fill: Fill::Rgb(183, 191, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: -32.0, r: 11.0, paint: Paint { fill: Fill::Rgb(183, 191, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -3.0, y: -48.0, w: 6.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(11, 12, 42), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
             ],
-        }],
-    ),
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(-96 -62)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Spin, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[
+Node::Circle { cx: 0.0, cy: 0.0, r: 11.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 184, 74), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[4.3, 4.3] }), opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 0.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 184, 74), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(100 -30) scale(1)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[Node::Path { d: "M-72 -14q6 10 0 14q-6-4 0-14Z", paint: Paint { fill: Fill::Rgb(122, 215, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+        }
+      ]),
+    ("permission", &[
+Node::Group {
+          transform: "translate(66 40)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Bob, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Path { d: "M0-34L30-22V8Q30 30 0 44Q-30 30-30 8V-22Z", paint: Paint { fill: Fill::Grad("dm-shd"), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (196, 188, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: -3.0, r: 7.0, paint: Paint { fill: Fill::Rgb(18, 16, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -2.5, y: 0.0, w: 5.0, h: 16.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(18, 16, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Shake, delay: 0.0, dur: 0.0, origin: AnimOrigin::Bottom },
+          children: &[
+Node::Rect { x: 82.0, y: -92.0, w: 7.0, h: 26.0, rx: 3.5, ry: 3.5, paint: Paint { fill: Fill::Rgb(139, 123, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 85.5, cy: -56.0, r: 4.5, paint: Paint { fill: Fill::Rgb(139, 123, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        }
+      ]),
+    ("paused", &[
+Node::Group {
+          transform: "translate(92 -62)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+            children: &[
+Node::Circle { cx: 0.0, cy: 0.0, r: 19.0, paint: Paint { fill: Fill::Rgb(35, 38, 106), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (140, 147, 217), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -8.0, y: -9.0, w: 5.5, h: 18.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(199, 210, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: 2.5, y: -9.0, w: 5.5, h: 18.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(199, 210, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: -104.0, y: -58.0, size: 22.0, bold: true, middle: false, rgb: (140, 147, 217), opacity: 1.0, text: "z" }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.6, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: -90.0, y: -78.0, size: 16.0, bold: true, middle: false, rgb: (140, 147, 217), opacity: 1.0, text: "z" }],
+        }
+      ]),
+    ("queued", &[
+Node::Group {
+          transform: "translate(94 14)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Flip, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[
+Node::Path { d: "M-12-20h24l-9 20 9 20h-24l9-20Z", paint: Paint { fill: Fill::Rgb(35, 38, 106), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-6-14h12l-6 10Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(106 -50)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Circle { cx: 0.0, cy: 0.0, r: 13.0, paint: Paint { fill: Fill::Rgb(124, 77, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Text { x: 0.0, y: 5.0, size: 15.0, bold: true, middle: true, rgb: (255, 255, 255), opacity: 1.0, text: "2" }
+          ],
+        }
+      ]),
+    ("done", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Bob, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Circle { cx: -92.0, cy: -2.0, r: 16.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -92.0, cy: 0.0, r: 6.0, paint: Paint { fill: Fill::Rgb(106, 92, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Bob, delay: 0.5, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Circle { cx: 92.0, cy: -2.0, r: 16.0, paint: Paint { fill: Fill::Grad("dm-paw"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 92.0, cy: 0.0, r: 6.0, paint: Paint { fill: Fill::Rgb(106, 92, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "translate(98 -82) scale(1.4)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(-100 -50) scale(1)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        },
+Node::Group {
+          transform: "translate(110 -45) scale(1)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Twinkle, delay: 0.5, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        }
+      ]),
+    ("error", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Shake, delay: 0.0, dur: 0.0, origin: AnimOrigin::Bottom },
+          children: &[
+Node::Rect { x: 82.0, y: -92.0, w: 8.0, h: 26.0, rx: 4.0, ry: 4.0, paint: Paint { fill: Fill::Rgb(255, 107, 129), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 86.0, cy: -55.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 107, 129), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[Node::Path { d: "M-76 -10q6 10 0 14q-6-4 0-14Z", paint: Paint { fill: Fill::Rgb(122, 215, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+        },
+Node::Group {
+          transform: "translate(-6 -98)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Spin, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+            children: &[
+Node::Group {
+              transform: "translate(28 0)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "translate(-14 24)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "translate(-14 -24)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+            ],
+          }
+          ],
+        }
+      ]),
+    ("sleep", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: 70.0, y: -60.0, size: 26.0, bold: true, middle: false, rgb: (140, 147, 217), opacity: 1.0, text: "z" }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.7, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: 90.0, y: -84.0, size: 19.0, bold: true, middle: false, rgb: (140, 147, 217), opacity: 1.0, text: "z" }],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 1.4, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Text { x: 104.0, y: -102.0, size: 14.0, bold: true, middle: false, rgb: (140, 147, 217), opacity: 1.0, text: "z" }],
+        }
+      ]),
+    ("coding", &[
+Node::Group {
+          transform: "translate(36 42)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Group {
+            transform: "rotate(-8)",
+            look: false,
+            anim: NO_ANIM,
+            children: &[
+Node::Rect { x: -40.0, y: -40.0, w: 80.0, h: 56.0, rx: 6.0, ry: 6.0, paint: Paint { fill: Fill::Rgb(74, 79, 184), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+              transform: "translate(0 -12)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(165, 180, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Rect { x: -50.0, y: 16.0, w: 100.0, h: 8.0, rx: 4.0, ry: 4.0, paint: Paint { fill: Fill::Rgb(59, 63, 156), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+            ],
+          }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[
+Node::Rect { x: 58.0, y: -100.0, w: 80.0, h: 48.0, rx: 6.0, ry: 6.0, paint: Paint { fill: Fill::Rgb(52, 58, 158), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (117, 128, 255), width: 1.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M68-86h10M84-86h40M68-74h8M82-74h30M68-62h40", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        }
+      ]),
+    ("slide", &[
+Node::Group {
+          transform: "translate(78 40) rotate(-4)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Rect { x: -38.0, y: -28.0, w: 76.0, h: 56.0, rx: 5.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(215, 219, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -30.0, y: -20.0, w: 26.0, h: 6.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(111, 124, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-30 20L-8-2 6 12 16 2 30 20Z", paint: Paint { fill: Fill::Rgb(139, 147, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 18.0, cy: -8.0, r: 4.0, paint: Paint { fill: Fill::Rgb(111, 124, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Path { d: "M95-85l8 14M112-70h18", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (111, 160, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }],
+        }
+      ]),
+    ("document", &[
+Node::Group {
+          transform: "translate(78 42) rotate(8)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Rect { x: -26.0, y: -34.0, w: 52.0, h: 68.0, rx: 5.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(201, 205, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-16-18h32M-16-8h32M-16 2h32M-16 12h20", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (111, 124, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Path { d: "M62-92l6 12M78-90h14", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (139, 123, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }],
+        }
+      ]),
+    ("research", &[
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Shake, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+          children: &[
+Node::Circle { cx: 82.0, cy: -4.0, r: 22.0, paint: Paint { fill: Fill::Rgb(111, 124, 255), fill_opacity: 0.25, stroke: Some(Stroke { rgb: (183, 191, 255), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M98 12l18 22", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (117, 128, 255), width: 8.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "translate(122 52) rotate(10)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Rect { x: -24.0, y: -30.0, w: 48.0, h: 60.0, rx: 5.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(58, 63, 158), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-14-14h28M-14-4h28M-14 6h18", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        },
+Node::Group {
+          transform: "",
+          look: false,
+          anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+          children: &[Node::Path { d: "M100-92l8 14M118-75h16", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (165, 180, 255), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }],
+        }
+      ]),
+    ("spreadsheet", &[
+Node::Group {
+          transform: "translate(82 40) rotate(-4)",
+          look: false,
+          anim: NO_ANIM,
+          children: &[
+Node::Rect { x: -36.0, y: -30.0, w: 72.0, h: 60.0, rx: 5.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(215, 219, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -36.0, y: -30.0, w: 72.0, h: 11.0, rx: 5.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(79, 209, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-12-19V0M12-19V0M-36-8h72", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Bar, delay: 0.0, dur: 0.0, origin: AnimOrigin::Bottom },
+            children: &[Node::Rect { x: -28.0, y: 12.0, w: 12.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(111, 124, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          },
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Bar, delay: 0.3, dur: 0.0, origin: AnimOrigin::Bottom },
+            children: &[Node::Rect { x: -10.0, y: 4.0, w: 12.0, h: 22.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(79, 209, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          },
+Node::Group {
+            transform: "",
+            look: false,
+            anim: Anim { kind: AnimKind::Bar, delay: 0.6, dur: 0.0, origin: AnimOrigin::Bottom },
+            children: &[Node::Rect { x: 8.0, y: 9.0, w: 12.0, h: 17.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(139, 123, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+          }
+          ],
+        }
+      ]),
 ];
 
 pub struct Slots {
@@ -4461,407 +2681,1176 @@ pub struct Slots {
 pub static DECOR_SLOTS: &[(&str, Slots)] = &[
     ("default", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 -50) scale(1)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(102 -40) scale(1)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "translate(-100 -50) scale(1)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(102 -40) scale(1)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.6, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(154, 168, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-42-62Q0-108 42-62Z", paint: Paint { fill: Fill::Rgb(43, 47, 212), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Rect { x: -52.0, y: -66.0, w: 104.0, h: 11.0, rx: 5.5, ry: 5.5, paint: Paint { fill: Fill::Rgb(21, 24, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Group { transform: "translate(0 -82) scale(0.9)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-42-62Q0-108 42-62Z", paint: Paint { fill: Fill::Rgb(43, 47, 212), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (138, 147, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -52.0, y: -66.0, w: 104.0, h: 11.0, rx: 5.5, ry: 5.5, paint: Paint { fill: Fill::Rgb(21, 24, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+              transform: "translate(0 -82) scale(0.9)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("spring", Slots {
         amb: &[
-            Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 0.0, cy: -100.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.5, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.6, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 0.0, cy: -100.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-62-52Q0-86 62-52", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (91, 209, 138), width: 5.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Group { transform: "translate(-55 -56)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(-28 -68)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(0 -74)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(28 -68)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(55 -56)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-62-52Q0-86 62-52", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (91, 209, 138), width: 5.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+              transform: "translate(-55 -56)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Group {
+              transform: "translate(-28 -68)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Group {
+              transform: "translate(0 -74)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Group {
+              transform: "translate(28 -68)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Group {
+              transform: "translate(55 -56)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("summer", Slots {
         amb: &[
-            Node::Group { transform: "translate(108 -70)", look: false, children: &[Node::Circle { cx: 0.0, cy: 0.0, r: 16.0, paint: Paint { fill: Fill::Rgb(255, 208, 74), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Path { d: "M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 208, 74), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
-        head: &[
-        ],
+Node::Group {
+              transform: "translate(108 -70)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Circle { cx: 0.0, cy: 0.0, r: 16.0, paint: Paint { fill: Fill::Rgb(255, 208, 74), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Spin, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[
+Node::Path { d: "M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 208, 74), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+                ],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
+        head:           &[],
         eyes: &[
-            Node::Rect { x: -52.0, y: -10.0, w: 42.0, h: 26.0, rx: 10.0, ry: 10.0, paint: Paint { fill: Fill::Rgb(11, 11, 34), fill_opacity: 0.62, stroke: Some(Stroke { rgb: (143, 176, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Rect { x: 10.0, y: -10.0, w: 42.0, h: 26.0, rx: 10.0, ry: 10.0, paint: Paint { fill: Fill::Rgb(11, 11, 34), fill_opacity: 0.62, stroke: Some(Stroke { rgb: (143, 176, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-10 0h20M-44-2l10-3M18-2l10-3", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (143, 176, 255), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
+Node::Rect { x: -52.0, y: -10.0, w: 42.0, h: 26.0, rx: 10.0, ry: 10.0, paint: Paint { fill: Fill::Rgb(11, 11, 34), fill_opacity: 0.62, stroke: Some(Stroke { rgb: (143, 176, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: 10.0, y: -10.0, w: 42.0, h: 26.0, rx: 10.0, ry: 10.0, paint: Paint { fill: Fill::Rgb(11, 11, 34), fill_opacity: 0.62, stroke: Some(Stroke { rgb: (143, 176, 255), width: 2.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-10 0h20M-44-2l10-3M18-2l10-3", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (143, 176, 255), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
     }),
     ("autumn", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 -80)", look: false, children: &[Node::Path { d: "M0-9Q9-4 0 9Q-9-4 0-9Z", paint: Paint { fill: Fill::Rgb(255, 138, 42), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(0 -110)", look: false, children: &[Node::Path { d: "M0-9Q9-4 0 9Q-9-4 0-9Z", paint: Paint { fill: Fill::Rgb(224, 82, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(105 -60)", look: false, children: &[Node::Path { d: "M0-9Q9-4 0 9Q-9-4 0-9Z", paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
+Node::Group {
+              transform: "translate(-100 -80)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-9Q9-4 0 9Q-9-4 0-9Z", paint: Paint { fill: Fill::Rgb(255, 138, 42), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(0 -110)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Fall, delay: 1.3, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-9Q9-4 0 9Q-9-4 0-9Z", paint: Paint { fill: Fill::Rgb(224, 82, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(105 -60)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Fall, delay: 2.4, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-9Q9-4 0 9Q-9-4 0-9Z", paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 46Q0 78 62 46L58 64Q0 92-58 64Z", paint: Paint { fill: Fill::Rgb(232, 131, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M30 70l10 30 14-6-8-28Z", paint: Paint { fill: Fill::Rgb(201, 98, 31), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 46Q0 78 62 46L58 64Q0 92-58 64Z", paint: Paint { fill: Fill::Rgb(232, 131, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M30 70l10 30 14-6-8-28Z", paint: Paint { fill: Fill::Rgb(201, 98, 31), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Group { transform: "translate(52 -68) rotate(30)", look: false, children: &[Node::Path { d: "M0-12Q12-5 0 12Q-12-5 0-12Z", paint: Paint { fill: Fill::Rgb(224, 82, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "translate(52 -68) rotate(30)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Path { d: "M0-12Q12-5 0 12Q-12-5 0-12Z", paint: Paint { fill: Fill::Rgb(224, 82, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("halloween", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 54)", look: false, children: &[Node::Ellipse { cx: 0.0, cy: 0.0, rx: 22.0, ry: 18.0, paint: Paint { fill: Fill::Rgb(255, 138, 31), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Ellipse { cx: 0.0, cy: 0.0, rx: 9.0, ry: 18.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 0.6 } }, Node::Rect { x: -2.0, y: -26.0, w: 5.0, h: 9.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(74, 138, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Path { d: "M-12-5l5-6 5 6zM2-5l5-6 5 6z", paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Path { d: "M-10 6q10 8 20 0l-4-2-3 3-3-3-3 3-3-3z", paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(98 -92)", look: false, children: &[Node::Path { d: "M-14-4Q-7-10 0 0Q7-10 14-4Q8 0 7 6Q0 2-7 6Q-8 0-14-4Z", paint: Paint { fill: Fill::Rgb(26, 18, 64), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (139, 123, 255), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }] },
-            Node::Group { transform: "translate(-98 -70)", look: false, children: &[Node::Path { d: "M-14-4Q-7-10 0 0Q7-10 14-4Q8 0 7 6Q0 2-7 6Q-8 0-14-4Z", paint: Paint { fill: Fill::Rgb(26, 18, 64), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (139, 123, 255), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "translate(-100 54)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Ellipse { cx: 0.0, cy: 0.0, rx: 22.0, ry: 18.0, paint: Paint { fill: Fill::Rgb(255, 138, 31), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: 0.0, rx: 9.0, ry: 18.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 0.6 } },
+Node::Rect { x: -2.0, y: -26.0, w: 5.0, h: 9.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(74, 138, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Pulse, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+                children: &[
+Node::Path { d: "M-12-5l5-6 5 6zM2-5l5-6 5 6z", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-10 6q10 8 20 0l-4-2-3 3-3-3-3 3-3-3z", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(98 -92)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Fly, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+                children: &[
+Node::Group {
+                  transform: "",
+                  look: false,
+                  anim: Anim { kind: AnimKind::Flap, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                  children: &[
+Node::Path { d: "M-14-4Q-7-10 0 0Q7-10 14-4Q8 0 7 6Q0 2-7 6Q-8 0-14-4Z", paint: Paint { fill: Fill::Rgb(26, 18, 64), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (139, 123, 255), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+                  ],
+                }
+                ],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(-98 -70)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Fly, delay: 1.0, dur: 0.0, origin: AnimOrigin::Default },
+                children: &[
+Node::Group {
+                  transform: "",
+                  look: false,
+                  anim: Anim { kind: AnimKind::Flap, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                  children: &[
+Node::Path { d: "M-14-4Q-7-10 0 0Q7-10 14-4Q8 0 7 6Q0 2-7 6Q-8 0-14-4Z", paint: Paint { fill: Fill::Rgb(26, 18, 64), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (139, 123, 255), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+                  ],
+                }
+                ],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Ellipse { cx: 0.0, cy: -66.0, rx: 58.0, ry: 11.0, paint: Paint { fill: Fill::Rgb(58, 31, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-32-68L6-136Q10-142 18-132L32-68Z", paint: Paint { fill: Fill::Rgb(90, 47, 176), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -33.0, y: -82.0, w: 66.0, h: 12.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(42, 21, 96), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -7.0, y: -83.0, w: 14.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 193, 58), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Ellipse { cx: 0.0, cy: -66.0, rx: 58.0, ry: 11.0, paint: Paint { fill: Fill::Rgb(58, 31, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-32-68L6-136Q10-142 18-132L32-68Z", paint: Paint { fill: Fill::Rgb(90, 47, 176), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -33.0, y: -82.0, w: 66.0, h: 12.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(42, 21, 96), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -7.0, y: -83.0, w: 14.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 193, 58), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("winter", Slots {
         amb: &[
-            Node::Circle { cx: -100.0, cy: -70.0, r: 3.5, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -40.0, cy: -115.0, r: 3.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 60.0, cy: -110.0, r: 4.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 105.0, cy: -70.0, r: 3.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: -100.0, cy: -70.0, r: 3.5, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: -40.0, cy: -115.0, r: 3.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: 60.0, cy: -110.0, r: 4.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 3.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: 105.0, cy: -70.0, r: 3.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 46Q0 78 62 46L58 64Q0 92-58 64Z", paint: Paint { fill: Fill::Rgb(79, 163, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M30 70l10 30 14-6-8-28Z", paint: Paint { fill: Fill::Rgb(43, 111, 212), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 46Q0 78 62 46L58 64Q0 92-58 64Z", paint: Paint { fill: Fill::Rgb(79, 163, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M30 70l10 30 14-6-8-28Z", paint: Paint { fill: Fill::Rgb(43, 111, 212), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Path { d: "M-40-60Q0-112 40-60Z", paint: Paint { fill: Fill::Rgb(224, 82, 106), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -44.0, y: -64.0, w: 88.0, h: 12.0, rx: 6.0, ry: 6.0, paint: Paint { fill: Fill::Rgb(242, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: -102.0, r: 9.0, paint: Paint { fill: Fill::Rgb(242, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-40-60Q0-112 40-60Z", paint: Paint { fill: Fill::Rgb(224, 82, 106), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -44.0, y: -64.0, w: 88.0, h: 12.0, rx: 6.0, ry: 6.0, paint: Paint { fill: Fill::Rgb(242, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: -102.0, r: 9.0, paint: Paint { fill: Fill::Rgb(242, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("christmas", Slots {
         amb: &[
-            Node::Circle { cx: -100.0, cy: -70.0, r: 3.5, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -40.0, cy: -118.0, r: 3.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 104.0, cy: -75.0, r: 4.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Group { transform: "translate(-104 -30) scale(0.8)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: -100.0, cy: -70.0, r: 3.5, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: -40.0, cy: -118.0, r: 3.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Circle { cx: 104.0, cy: -75.0, r: 4.0, paint: Paint { fill: Fill::Rgb(232, 239, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "translate(-104 -30) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.4, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-40-62Q-30-112 20-116Q52-116 62-90Q44-98 30-84L38-62Z", paint: Paint { fill: Fill::Rgb(224, 50, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -46.0, y: -68.0, w: 90.0, h: 14.0, rx: 7.0, ry: 7.0, paint: Paint { fill: Fill::Rgb(246, 247, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 62.0, cy: -90.0, r: 9.0, paint: Paint { fill: Fill::Rgb(246, 247, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-40-62Q-30-112 20-116Q52-116 62-90Q44-98 30-84L38-62Z", paint: Paint { fill: Fill::Rgb(224, 50, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -46.0, y: -68.0, w: 90.0, h: 14.0, rx: 7.0, ry: 7.0, paint: Paint { fill: Fill::Rgb(246, 247, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Bob, delay: 0.0, dur: 0.0, origin: AnimOrigin::Default },
+              children: &[
+Node::Circle { cx: 62.0, cy: -90.0, r: 9.0, paint: Paint { fill: Fill::Rgb(246, 247, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("newyear", Slots {
         amb: &[
-            Node::Rect { x: -100.0, y: -90.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(255, 107, 129), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -60.0, y: -110.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: 70.0, y: -105.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(79, 209, 197), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: 104.0, y: -80.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(139, 123, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -110.0, y: -40.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(79, 209, 197), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: 112.0, y: -30.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(255, 107, 129), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Group { transform: "translate(-96 -40) scale(0.8)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(100 -55) scale(0.7)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Rect { x: -100.0, y: -90.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(255, 107, 129), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.8, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Rect { x: -60.0, y: -110.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.6, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Rect { x: 70.0, y: -105.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(79, 209, 197), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.2, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Rect { x: 104.0, y: -80.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(139, 123, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.8, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Rect { x: -110.0, y: -40.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(79, 209, 197), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 3.2, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Rect { x: 112.0, y: -30.0, w: 7.0, h: 4.0, rx: 1.0, ry: 1.0, paint: Paint { fill: Fill::Rgb(255, 107, 129), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "translate(-96 -40) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(100 -55) scale(0.7)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.5, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-26-66L6-132 38-66Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 4.0, cy: -100.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -8.0, cy: -84.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 16.0, cy: -84.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -2.0, cy: -72.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Group { transform: "translate(6 -134) scale(0.9)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-26-66L6-132 38-66Z", paint: Paint { fill: Fill::Rgb(124, 92, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: -100.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -8.0, cy: -84.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 16.0, cy: -84.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -2.0, cy: -72.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+              transform: "translate(6 -134) scale(0.9)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("valentine", Slots {
         amb: &[
-            Node::Group { transform: "translate(-96 20) scale(1)", look: false, children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(100 10) scale(1.2)", look: false, children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(-70 -40) scale(0.8)", look: false, children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "translate(-96 20) scale(1)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Rise, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(100 10) scale(1.2)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Rise, delay: 1.2, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(-70 -40) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Rise, delay: 2.4, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Group { transform: "translate(44 -68) rotate(15) scale(1.6)", look: false, children: &[Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "translate(44 -68) rotate(15) scale(1.6)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Path { d: "M0 7C-16-5-9-16 0-9C9-16 16-5 0 7Z", paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("ramadan", Slots {
         amb: &[
-            Node::Group { transform: "translate(104 -78)", look: false, children: &[Node::Path { d: "M4-14a14 14 0 1 0 0 28a11 11 0 1 1 0-28Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(78 -100) scale(0.7)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(-100 -70)", look: false, children: &[Node::Path { d: "M0-22V-8", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }, Node::Path { d: "M-9-8h18l-3 22h-12Z", paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }, Node::Rect { x: -6.0, y: 14.0, w: 12.0, h: 4.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "translate(104 -78)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Path { d: "M4-14a14 14 0 1 0 0 28a11 11 0 1 1 0-28Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Group {
+              transform: "translate(78 -100) scale(0.7)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(-100 -70)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Shake, delay: 0.0, dur: 0.0, origin: AnimOrigin::Bottom },
+                children: &[
+Node::Path { d: "M0-22V-8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-9-8h18l-3 22h-12Z", paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -6.0, y: 14.0, w: 12.0, h: 4.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-36-58V-80Q-36-90-26-90H26Q36-90 36-80V-58Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (58, 61, 122), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Rect { x: -36.0, y: -70.0, w: 72.0, h: 6.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-36-58V-80Q-36-90-26-90H26Q36-90 36-80V-58Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (58, 61, 122), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -36.0, y: -70.0, w: 72.0, h: 6.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("eid", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 44)", look: false, children: &[Node::Path { d: "M0-34V-16", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }, Node::Group { transform: "rotate(45)", look: false, children: &[Node::Rect { x: -15.0, y: -15.0, w: 30.0, h: 30.0, rx: 3.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(79, 184, 112), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (42, 138, 80), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }, Node::Path { d: "M-15 0H15M0-15V15M-8-8L8 8M8-8L-8 8", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (42, 138, 80), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }] }] },
-            Node::Group { transform: "translate(-96 -64) scale(0.8)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(100 -66) scale(1)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(108 -10) scale(0.6)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Group {
+              transform: "translate(-100 44)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Path { d: "M0-34V-16", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+                transform: "rotate(45)",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Rect { x: -15.0, y: -15.0, w: 30.0, h: 30.0, rx: 3.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(79, 184, 112), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (42, 138, 80), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-15 0H15M0-15V15M-8-8L8 8M8-8L-8 8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (42, 138, 80), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+                ],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(-96 -64) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(100 -66) scale(1)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.5, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(108 -10) scale(0.6)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 1.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-36-58V-80Q-36-90-26-90H26Q36-90 36-80V-58Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (58, 61, 122), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Rect { x: -36.0, y: -70.0, w: 72.0, h: 6.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-36-58V-80Q-36-90-26-90H26Q36-90 36-80V-58Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (58, 61, 122), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -36.0, y: -70.0, w: 72.0, h: 6.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("independence", Slots {
         amb: &[
-            Node::Rect { x: 100.0, y: -112.0, w: 4.0, h: 92.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(205, 209, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Group { transform: "translate(104 -110)", look: false, children: &[Node::Rect { x: 0.0, y: 0.0, w: 44.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Rect { x: 0.0, y: 14.0, w: 44.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(244, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        neck: &[
-        ],
+Node::Rect { x: 100.0, y: -112.0, w: 4.0, h: 92.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(205, 209, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+              transform: "translate(104 -110)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Wave, delay: 0.0, dur: 0.0, origin: AnimOrigin::Left },
+                children: &[
+Node::Rect { x: 0.0, y: 0.0, w: 44.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: 0.0, y: 14.0, w: 44.0, h: 14.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(244, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              }
+              ],
+            }
+          ],
+        neck:           &[],
         head: &[
-            Node::Path { d: "M-84-28Q-50-62 0-62", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 40, 60), width: 12.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M0-62Q50-62 84-28", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 244, 255), width: 12.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-84-28Q-50-62 0-62", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 40, 60), width: 12.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M0-62Q50-62 84-28", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 244, 255), width: 12.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("batik", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 -50) scale(0.8)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(232, 181, 99), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(102 -44) scale(0.7)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(232, 181, 99), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
+Node::Group {
+              transform: "translate(-100 -50) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(232, 181, 99), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(102 -44) scale(0.7)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.6, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(232, 181, 99), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Pattern("dm-batik"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-24 46L0 76 24 46Z", paint: Paint { fill: Fill::Rgb(244, 226, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-62 44Q0 68 62 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 181, 99), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Pattern("dm-batik"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-24 46L0 76 24 46Z", paint: Paint { fill: Fill::Rgb(244, 226, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-62 44Q0 68 62 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 181, 99), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
         head: &[
-            Node::Path { d: "M-38-58Q-38-86 0-88Q38-86 38-58Q38-50 0-52Q-38-50-38-58Z", paint: Paint { fill: Fill::Pattern("dm-batik"), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (59, 35, 20), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-38-60Q0-54 38-60", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (59, 35, 20), width: 4.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-38-58Q-38-86 0-88Q38-86 38-58Q38-50 0-52Q-38-50-38-58Z", paint: Paint { fill: Fill::Pattern("dm-batik"), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (59, 35, 20), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-38-60Q0-54 38-60", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (59, 35, 20), width: 4.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("kimono", Slots {
         amb: &[
-            Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 0.0, cy: -104.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.4, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.5, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 0.0, cy: -104.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(217, 74, 106), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-26 46L2 84M26 46L-2 84", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (246, 247, 255), width: 7.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Rect { x: -66.0, y: 68.0, w: 132.0, h: 14.0, rx: 3.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 169, 58), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Rect { x: 34.0, y: 62.0, w: 22.0, h: 24.0, rx: 4.0, ry: 4.0, paint: Paint { fill: Fill::Rgb(232, 169, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -44.0, cy: 58.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -30.0, cy: 62.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 40.0, cy: 54.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -52.0, cy: 74.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(217, 74, 106), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-26 46L2 84M26 46L-2 84", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (246, 247, 255), width: 7.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -66.0, y: 68.0, w: 132.0, h: 14.0, rx: 3.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 169, 58), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: 34.0, y: 62.0, w: 22.0, h: 24.0, rx: 4.0, ry: 4.0, paint: Paint { fill: Fill::Rgb(232, 169, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -44.0, cy: 58.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -30.0, cy: 62.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 40.0, cy: 54.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -52.0, cy: 74.0, r: 2.4, paint: Paint { fill: Fill::Rgb(255, 209, 224), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Group { transform: "translate(58 -62)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 183, 209), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Path { d: "M50-52L36-40", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "translate(58 -62)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Path { d: "M50-52L36-40", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("hanbok", Slots {
         amb: &[
-            Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.5, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 194, 220), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-64 62Q0 78 64 62L78 88Q0 106-78 88Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: -76.0, cy: 60.0, rx: 14.0, ry: 20.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 193, 74), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Ellipse { cx: 76.0, cy: 60.0, rx: 14.0, ry: 20.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 193, 74), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-60 44Q0 66 60 44L58 66Q0 80-58 66Z", paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 193, 74), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-18 46L0 66 18 46", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 255, 255), width: 5.0, cap: Cap::Round, join: Join::Round, dash: &[] }), opacity: 1.0 } },
-            Node::Group { transform: "rotate(-20 -9 62)", look: false, children: &[Node::Ellipse { cx: -9.0, cy: 62.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "rotate(20 9 62)", look: false, children: &[Node::Ellipse { cx: 9.0, cy: 62.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Path { d: "M0 64l-6 22M0 64l6 22", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 40, 60), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
+Node::Path { d: "M-64 62Q0 78 64 62L78 88Q0 106-78 88Z", paint: Paint { fill: Fill::Rgb(255, 143, 184), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: -76.0, cy: 60.0, rx: 14.0, ry: 20.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 193, 74), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Ellipse { cx: 76.0, cy: 60.0, rx: 14.0, ry: 20.0, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 193, 74), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-60 44Q0 66 60 44L58 66Q0 80-58 66Z", paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (244, 193, 74), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-18 46L0 66 18 46", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 255, 255), width: 5.0, cap: Cap::Round, join: Join::Round, dash: &[] }), opacity: 1.0 } },
+Node::Group {
+              transform: "rotate(-20 -9 62)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Ellipse { cx: -9.0, cy: 62.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "rotate(20 9 62)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[Node::Ellipse { cx: 9.0, cy: 62.0, rx: 9.0, ry: 5.0, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Path { d: "M0 64l-6 22M0 64l6 22", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 40, 60), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
         head: &[
-            Node::Group { transform: "translate(56 -58) rotate(18)", look: false, children: &[Node::Ellipse { cx: -8.0, cy: 0.0, rx: 9.0, ry: 5.5, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Ellipse { cx: 8.0, cy: 0.0, rx: 9.0, ry: 5.5, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Path { d: "M0 4l-5 18M0 4l5 18", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 40, 60), width: 3.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "translate(56 -58) rotate(18)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Ellipse { cx: -8.0, cy: 0.0, rx: 9.0, ry: 5.5, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Ellipse { cx: 8.0, cy: 0.0, rx: 9.0, ry: 5.5, paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 0.0, r: 4.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M0 4l-5 18M0 4l5 18", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (232, 40, 60), width: 3.5, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("changshan", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 -66)", look: false, children: &[Node::Path { d: "M0-22V-8", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }, Node::Path { d: "M-9-8h18l-3 22h-12Z", paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }, Node::Rect { x: -6.0, y: 14.0, w: 12.0, h: 4.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(102 -48) scale(0.8)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
+Node::Group {
+              transform: "translate(-100 -66)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Shake, delay: 0.0, dur: 0.0, origin: AnimOrigin::Bottom },
+                children: &[
+Node::Path { d: "M0-22V-8", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (183, 191, 255), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-9-8h18l-3 22h-12Z", paint: Paint { fill: Fill::Rgb(232, 40, 60), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Rect { x: -6.0, y: 14.0, w: 12.0, h: 4.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(102 -48) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.5, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(201, 32, 47), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-62 44Q0 68 62 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-24 42Q0 54 24 42L22 56Q0 66-22 56Z", paint: Paint { fill: Fill::Rgb(168, 22, 31), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-20 56L30 80", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Circle { cx: -10.0, cy: 62.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 6.0, cy: 70.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 20.0, cy: 77.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(201, 32, 47), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-62 44Q0 68 62 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-24 42Q0 54 24 42L22 56Q0 66-22 56Z", paint: Paint { fill: Fill::Rgb(168, 22, 31), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-20 56L30 80", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: -10.0, cy: 62.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: 70.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 20.0, cy: 77.0, r: 3.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Path { d: "M-34-58Q-34-84 0-84Q34-84 34-58Q0-52-34-58Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: -86.0, r: 5.0, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-34-58Q-34-84 0-84Q34-84 34-58Q0-52-34-58Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: -86.0, r: 5.0, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("kurta", Slots {
         amb: &[
-            Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Ellipse { cx: 0.0, cy: -104.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 1.4, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 104.0, cy: -70.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 2.5, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: 0.0, cy: -104.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(31, 168, 154), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-22 44Q0 56 22 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 4.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M0 54V84", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: 62.0, r: 2.6, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: 72.0, r: 2.6, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: 82.0, r: 2.6, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-56 48L30 82", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 157, 63), width: 10.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 0.92 } },
-            Node::Path { d: "M-56 48L30 82", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Round, join: Join::Miter, dash: &[3.0, 5.0] }), opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(31, 168, 154), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-22 44Q0 56 22 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 4.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M0 54V84", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 62.0, r: 2.6, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 72.0, r: 2.6, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 82.0, r: 2.6, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-56 48L30 82", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 157, 63), width: 10.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 0.92 } },
+Node::Path { d: "M-56 48L30 82", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 2.0, cap: Cap::Round, join: Join::Miter, dash: &[3.0, 5.0] }), opacity: 1.0 } }
+          ],
         head: &[
-            Node::Group { transform: "translate(52 -62)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(66 -48)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 193, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "translate(52 -62)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            },
+Node::Group {
+              transform: "translate(66 -48)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("thobe", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 -50) scale(0.8)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(102 -44) scale(0.7)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
+Node::Group {
+              transform: "translate(-100 -50) scale(0.8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(102 -44) scale(0.7)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.6, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(242, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M0 48V82", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 204, 240), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-20 44Q0 58 20 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 204, 240), width: 4.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: 62.0, r: 2.2, paint: Paint { fill: Fill::Rgb(199, 204, 240), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: 72.0, r: 2.2, paint: Paint { fill: Fill::Rgb(199, 204, 240), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(242, 244, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M0 48V82", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 204, 240), width: 3.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-20 44Q0 58 20 44", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 204, 240), width: 4.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 62.0, r: 2.2, paint: Paint { fill: Fill::Rgb(199, 204, 240), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 72.0, r: 2.2, paint: Paint { fill: Fill::Rgb(199, 204, 240), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Path { d: "M-86-14Q-84-84 0-88Q84-84 86-14L72 0Q64-44 0-52Q-64-44-72 0Z", paint: Paint { fill: Fill::Pattern("dm-kef"), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 204, 240), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Ellipse { cx: 0.0, cy: -70.0, rx: 46.0, ry: 9.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (20, 18, 46), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Path { d: "M-86-14Q-84-84 0-88Q84-84 86-14L72 0Q64-44 0-52Q-64-44-72 0Z", paint: Paint { fill: Fill::Pattern("dm-kef"), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (199, 204, 240), width: 1.5, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Ellipse { cx: 0.0, cy: -70.0, rx: 46.0, ry: 9.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (20, 18, 46), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("jas", Slots {
-        amb: &[
-        ],
+        amb:           &[],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(58, 63, 92), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-16 48L0 82 16 48Z", paint: Paint { fill: Fill::Rgb(246, 247, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-16 48L-34 64M16 48L34 64", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (42, 46, 72), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-4 56L4 56 6 78 0 84-6 78Z", paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Rgb(58, 63, 92), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-16 48L0 82 16 48Z", paint: Paint { fill: Fill::Rgb(246, 247, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-16 48L-34 64M16 48L34 64", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (42, 46, 72), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-4 56L4 56 6 78 0 84-6 78Z", paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Ellipse { cx: 0.0, cy: -64.0, rx: 54.0, ry: 9.0, paint: Paint { fill: Fill::Rgb(13, 13, 34), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-36-62Q-36-98 0-98Q36-98 36-62Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Rect { x: -36.0, y: -74.0, w: 72.0, h: 8.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(90, 95, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Ellipse { cx: 0.0, cy: -64.0, rx: 54.0, ry: 9.0, paint: Paint { fill: Fill::Rgb(13, 13, 34), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-36-62Q-36-98 0-98Q36-98 36-62Z", paint: Paint { fill: Fill::Rgb(20, 18, 46), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: -36.0, y: -74.0, w: 72.0, h: 8.0, rx: 0.0, ry: 0.0, paint: Paint { fill: Fill::Rgb(90, 95, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("beret", Slots {
         amb: &[
-            Node::Group { transform: "translate(-100 -50) scale(0.7)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-            Node::Group { transform: "translate(102 -44) scale(0.7)", look: false, children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
+Node::Group {
+              transform: "translate(-100 -50) scale(0.7)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            },
+Node::Group {
+              transform: "translate(102 -44) scale(0.7)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Twinkle, delay: 0.6, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[Node::Path { d: "M0-14Q2-2 14 0Q2 2 0 14Q-2 2-14 0Q-2-2 0-14Z", paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+              }
+              ],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 46Q0 78 62 46L58 64Q0 92-58 64Z", paint: Paint { fill: Fill::Rgb(58, 91, 217), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M30 70l10 30 14-6-8-28Z", paint: Paint { fill: Fill::Rgb(42, 69, 176), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-40 56l6 14M-14 62l4 14M14 62l-4 14M40 56l-6 14", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 255, 255), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 46Q0 78 62 46L58 64Q0 92-58 64Z", paint: Paint { fill: Fill::Rgb(58, 91, 217), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M30 70l10 30 14-6-8-28Z", paint: Paint { fill: Fill::Rgb(42, 69, 176), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-40 56l6 14M-14 62l4 14M14 62l-4 14M40 56l-6 14", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 255, 255), width: 3.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
         head: &[
-            Node::Group { transform: "rotate(-8)", look: false, children: &[Node::Path { d: "M-44-62Q-42-94 6-94Q46-92 50-66Q50-60 0-58Q-44-58-44-62Z", paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Rect { x: 2.0, y: -101.0, w: 6.0, h: 9.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(154, 22, 35), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "rotate(-8)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Path { d: "M-44-62Q-42-94 6-94Q46-92 50-66Q50-60 0-58Q-44-58-44-62Z", paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Rect { x: 2.0, y: -101.0, w: 6.0, h: 9.0, rx: 2.0, ry: 2.0, paint: Paint { fill: Fill::Rgb(154, 22, 35), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
     ("sombrero", Slots {
         amb: &[
-            Node::Text { x: -104.0, y: -40.0, size: 22.0, bold: true, middle: false, rgb: (255, 214, 107), opacity: 1.0, text: "♪" },
-            Node::Text { x: 104.0, y: -60.0, size: 22.0, bold: true, middle: false, rgb: (255, 214, 107), opacity: 1.0, text: "♫" },
-        ],
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Rise, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Text { x: -104.0, y: -40.0, size: 22.0, bold: true, middle: false, rgb: (255, 214, 107), opacity: 1.0, text: "♪" }],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Rise, delay: 1.2, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Text { x: 104.0, y: -60.0, size: 22.0, bold: true, middle: false, rgb: (255, 214, 107), opacity: 1.0, text: "♫" }],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-66 44Q0 68 66 44L78 90Q0 112-78 90Z", paint: Paint { fill: Fill::Rgb(224, 82, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-72 66Q0 90 72 66", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-75 80Q0 104 75 80", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (79, 209, 197), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-        ],
+Node::Path { d: "M-66 44Q0 68 66 44L78 90Q0 112-78 90Z", paint: Paint { fill: Fill::Rgb(224, 82, 58), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-72 66Q0 90 72 66", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 214, 107), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-75 80Q0 104 75 80", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (79, 209, 197), width: 6.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+          ],
         head: &[
-            Node::Ellipse { cx: 0.0, cy: -60.0, rx: 80.0, ry: 15.0, paint: Paint { fill: Fill::Rgb(232, 178, 74), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (184, 134, 42), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-28-62Q-26-104 0-106Q26-104 28-62Z", paint: Paint { fill: Fill::Rgb(232, 178, 74), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (184, 134, 42), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Path { d: "M-28-70Q0-64 28-70", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (217, 40, 60), width: 8.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
-            Node::Circle { cx: -58.0, cy: -58.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -36.0, cy: -50.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 36.0, cy: -50.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 58.0, cy: -58.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
-        eyes: &[
-        ],
+Node::Ellipse { cx: 0.0, cy: -60.0, rx: 80.0, ry: 15.0, paint: Paint { fill: Fill::Rgb(232, 178, 74), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (184, 134, 42), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-28-62Q-26-104 0-106Q26-104 28-62Z", paint: Paint { fill: Fill::Rgb(232, 178, 74), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (184, 134, 42), width: 2.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Path { d: "M-28-70Q0-64 28-70", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (217, 40, 60), width: 8.0, cap: Cap::Butt, join: Join::Miter, dash: &[] }), opacity: 1.0 } },
+Node::Circle { cx: -58.0, cy: -58.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -36.0, cy: -50.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 36.0, cy: -50.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 58.0, cy: -58.0, r: 2.4, paint: Paint { fill: Fill::Rgb(217, 40, 60), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
+        eyes:           &[],
     }),
     ("aloha", Slots {
         amb: &[
-            Node::Group { transform: "translate(108 -70)", look: false, children: &[Node::Circle { cx: 0.0, cy: 0.0, r: 16.0, paint: Paint { fill: Fill::Rgb(255, 208, 74), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Path { d: "M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6", paint: Paint { fill: Fill::Rgb(0, 0, 0), fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 208, 74), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }] },
-            Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Group {
+              transform: "translate(108 -70)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Circle { cx: 0.0, cy: 0.0, r: 16.0, paint: Paint { fill: Fill::Rgb(255, 208, 74), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Group {
+                transform: "",
+                look: false,
+                anim: Anim { kind: AnimKind::Spin, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+                children: &[
+Node::Path { d: "M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6", paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: Some(Stroke { rgb: (255, 208, 74), width: 4.0, cap: Cap::Round, join: Join::Miter, dash: &[] }), opacity: 1.0 } }
+                ],
+              }
+              ],
+            },
+Node::Group {
+              transform: "",
+              look: false,
+              anim: Anim { kind: AnimKind::Fall, delay: 0.0, dur: 0.0, origin: AnimOrigin::Center },
+              children: &[Node::Ellipse { cx: -100.0, cy: -60.0, rx: 6.0, ry: 3.0, paint: Paint { fill: Fill::Rgb(255, 158, 199), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }],
+            }
+          ],
         neck: &[
-            Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Pattern("dm-aloha"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Path { d: "M-24 46L0 72 24 46Z", paint: Paint { fill: Fill::Rgb(29, 143, 155), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -50.0, cy: 49.4, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -34.0, cy: 60.5, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: -17.0, cy: 67.6, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 0.0, cy: 70.0, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 17.0, cy: 67.6, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 34.0, cy: 60.5, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-            Node::Circle { cx: 50.0, cy: 49.4, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
-        ],
+Node::Path { d: "M-62 44Q0 68 62 44L66 84Q0 100-66 84Z", paint: Paint { fill: Fill::Pattern("dm-aloha"), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Path { d: "M-24 46L0 72 24 46Z", paint: Paint { fill: Fill::Rgb(29, 143, 155), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -50.0, cy: 49.4, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -34.0, cy: 60.5, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -17.0, cy: 67.6, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 0.0, cy: 70.0, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 255, 255), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 17.0, cy: 67.6, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 34.0, cy: 60.5, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 214, 107), fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 50.0, cy: 49.4, r: 6.0, paint: Paint { fill: Fill::Rgb(255, 157, 63), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+          ],
         head: &[
-            Node::Group { transform: "translate(58 -58) scale(1.4)", look: false, children: &[Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::Rgb(255, 92, 138), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }, Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }] },
-        ],
-        eyes: &[
-        ],
+Node::Group {
+              transform: "translate(58 -58) scale(1.4)",
+              look: false,
+              anim: NO_ANIM,
+              children: &[
+Node::Group {
+                transform: "",
+                look: false,
+                anim: NO_ANIM,
+                children: &[
+Node::Circle { cx: 0.0, cy: -6.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: 4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -4.0, cy: 5.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } },
+Node::Circle { cx: -6.0, cy: -2.0, r: 5.0, paint: Paint { fill: Fill::None, fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+                ],
+              },
+Node::Circle { cx: 0.0, cy: 0.0, r: 3.5, paint: Paint { fill: Fill::Rgb(255, 226, 122), fill_opacity: 1.0, stroke: None, opacity: 1.0 } }
+              ],
+            }
+          ],
+        eyes:           &[],
     }),
 ];
-
 pub struct Stop {
     pub offset: f64,
     pub r: u8,
@@ -5303,4 +4292,39 @@ mod tests {
         draw_mascot(&cr, "idle", "default", "none", 0.0, (0.0, 0.0));
         draw_mascot(&cr, "idle", "default", "none", -10.0, (0.0, 0.0));
     }
+
+    #[test]
+    fn animated_draw_changes_over_time() {
+        // Same pose at two different times must differ (float/blink/etc).
+        let frame = |t: f64| -> Vec<u8> {
+            let mut surf = cairo::ImageSurface::create(cairo::Format::ARgb32, 160, 160).unwrap();
+            {
+                let cr = cairo::Context::new(&surf).unwrap();
+                draw_mascot_anim(&cr, "idle", "default", "none", 160.0, (0.0, 0.0), t);
+            }
+            surf.flush();
+            let data = surf.data().unwrap();
+            data.to_vec()
+        };
+        let a = frame(0.0);
+        let b = frame(1.6);
+        assert_ne!(a, b, "animation must change rendered pixels over time");
+    }
+
+    #[test]
+    fn every_pose_and_decor_renders_animated() {
+        let poses = [
+            "idle", "thinking", "working", "verifying", "fixing", "permission", "paused",
+            "queued", "done", "error", "sleep", "coding", "slide", "document", "spreadsheet",
+            "research",
+        ];
+        for pose in poses {
+            for (decor, _) in DECORS {
+                let surf = cairo::ImageSurface::create(cairo::Format::ARgb32, 120, 120).unwrap();
+                let cr = cairo::Context::new(&surf).unwrap();
+                draw_mascot_anim(&cr, pose, decor, "none", 120.0, (0.0, 0.0), 0.7);
+            }
+        }
+    }
 }
+

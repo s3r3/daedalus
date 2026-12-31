@@ -11,7 +11,7 @@ import { SPINNER_FRAMES } from './theme/motion-tokens'
 import { Panel, EmptyState, ErrorState } from './components/common/panel'
 import { STATUS_TONE, RESULT_TONE, KIND_TONE, toneForResult } from './components/agent/status-tone'
 import { activity, chatTranscript, commands, fileChanges, filterTaskEvents, planSteps, pendingApprovals, toolCalls } from './state/selectors'
-import { useDaedalusStore } from './state/taskStore'
+import { useDaedalusStore, __flushWorkspaceRevisionBump } from './state/taskStore'
 
 const SRC = join(process.cwd(), 'src')
 
@@ -254,16 +254,21 @@ describe('orchestrator parent views (JOB B mirrors + single-path note)', () => {
     const before = useDaedalusStore.getState().workspaceRevision
     const change = tagged(1, 'task-1', 'FILE_CHANGED', { call_id: 'c1', path: 'a.ts', tool: 'write_file', operation: 'created', added: 1, removed: 0, lines: [], patch: '' })
     store.appendEvent(change)
+    __flushWorkspaceRevisionBump()
     expect(useDaedalusStore.getState().workspaceRevision).toBe(before + 1)
     store.appendEvent(change) // duplicate (task_id, seq) — dropped, no bump
+    __flushWorkspaceRevisionBump()
     expect(useDaedalusStore.getState().workspaceRevision).toBe(before + 1)
     store.appendEvent(tagged(2, 'task-1', 'THOUGHT', { text: 'thinking' }))
+    __flushWorkspaceRevisionBump()
     expect(useDaedalusStore.getState().workspaceRevision).toBe(before + 1)
     store.appendEvent(tagged(3, 'parent-1', 'FILE_CHANGED', { call_id: 'c2', path: 'b.ts', tool: 'write_file', operation: 'created', added: 1, removed: 0, lines: [], patch: '', parent_task_id: 'parent-1', child_task_id: 'child-1', mirrored: true }))
+    __flushWorkspaceRevisionBump()
     expect(useDaedalusStore.getState().workspaceRevision).toBe(before + 2)
     // Terminal safety net: a completed run refreshes the trees once, so
     // artifacts without a per-file event (an exported .pptx) still show.
     store.appendEvent(tagged(4, 'task-1', 'TASK_COMPLETED', { state: {}, outcome: 'success', reason: 'completed' }))
+    __flushWorkspaceRevisionBump()
     expect(useDaedalusStore.getState().workspaceRevision).toBe(before + 3)
     useDaedalusStore.getState().reset()
   })

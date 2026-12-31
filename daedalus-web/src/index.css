@@ -261,6 +261,9 @@
 
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @layer base {
@@ -277,9 +280,9 @@
   body {
     background-color: var(--bg-base);
     color: var(--fg-base);
-    font-family: var(--font-mono);
-    font-size: 13px;
-    line-height: 1.45;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
 

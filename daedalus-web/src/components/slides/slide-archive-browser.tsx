@@ -97,16 +97,16 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} data-testid="slide-archive-backdrop" />
       <div className="relative max-h-[90vh] w-[min(560px,94vw)] overflow-y-auto rounded-md border border-line bg-surface-base">
         <header className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <strong className="text-[11px] uppercase tracking-wide text-muted">Arsip deck</strong>
+          <strong className="text-xs uppercase tracking-wide text-muted">Arsip deck</strong>
           <Button type="button" variant="ghost" size="sm" onClick={onClose} aria-label="tutup arsip deck" className="ml-auto">
             <X />
           </Button>
         </header>
         <div className="flex flex-col gap-1.5 p-3">
-          {loading ? <p className="px-1 py-1 text-[11px] text-muted">Memuat arsip…</p> : null}
-          {error ? <p role="alert" className="px-1 py-1 text-[11px] text-error">{error}</p> : null}
+          {loading ? <p className="px-1 py-1 text-xs text-muted">Memuat arsip…</p> : null}
+          {error ? <p role="alert" className="px-1 py-1 text-xs text-error">{error}</p> : null}
           {!loading && !error && archives.length === 0 ? (
-            <p className="px-1 py-4 text-center text-[11px] text-muted">
+            <p className="px-1 py-4 text-center text-xs text-muted">
               Belum ada arsip. Chat baru di Slide mengarsipkan deck ke sini (tidak pernah dihapus).
             </p>
           ) : null}
@@ -117,14 +117,14 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
               className="flex items-center gap-2 rounded border border-line px-2 py-1.5"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] font-medium text-foreground">{archive.title}</span>
-                <span className="block text-[10px] text-muted">
+                <span className="block truncate text-xs font-medium text-foreground">{archive.title}</span>
+                <span className="block text-xs text-muted">
                   {archive.slides} slide · diarsipkan {formatDate(archive.archivedAt)}
                 </span>
               </span>
               {armed === archive.name ? (
                 <span className="flex shrink-0 items-center gap-1">
-                  <span className="text-[10px] text-warning">pulihkan &amp; arsipkan deck ini?</span>
+                  <span className="text-xs text-warning">pulihkan &amp; arsipkan deck ini?</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -155,7 +155,7 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
               )}
             </div>
           ))}
-          {note ? <p data-testid="slide-archive-note" className="px-1 text-[11px] text-muted">{note}</p> : null}
+          {note ? <p data-testid="slide-archive-note" className="px-1 text-xs text-muted">{note}</p> : null}
         </div>
       </div>
     </div>

@@ -1,0 +1,63 @@
+{
+  "run_id": "eval-live-feature-unique-array",
+  "task_id": "feature-unique-array",
+  "title": "Add unique array helper",
+  "category": "feature_addition",
+  "mode": "live",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 2,
+  "tool_calls_by_name": {
+    "read_file": 1,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 2954,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 15,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/arrays.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/arrays.js\n+++ b/src/arrays.js\n@@ +2 -0 @@\n export function first(values) { return values[0]; }\n+// ponytail: Set-based — objects dedupe by reference; add a key fn only when callers need it.\n+export function unique(values) { return [...new Set(values)]; }\n",
+  "provider": {
+    "name": "provider-registry:9router",
+    "id": "9router",
+    "model": "cbai/deepseek-v4.1-flash"
+  },
+  "config": {
+    "mode": "live",
+    "providerName": "configured-live-provider",
+    "providerId": "9router",
+    "model": "cbai/deepseek-v4.1-flash",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 20,
+    "maxErrors": 3
+  },
+  "workspace": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-deepseek-2026-12-31/workspaces/feature-unique-array",
+  "event_log": "runs/feature-unique-array.events.jsonl",
+  "started_at": "2026-12-31T09:45:27.272Z",
+  "finished_at": "2026-12-31T09:45:30.227Z",
+  "failure_taxonomy": "none"
+}

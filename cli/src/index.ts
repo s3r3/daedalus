@@ -13,6 +13,7 @@ import {
   conversationalFallbackReply,
   questionFallbackReply,
   createProviderForConfig,
+  createSkill,
   exitCodeFor,
   loadAgents,
   loadLspConfig,
@@ -1083,6 +1084,28 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       try {
         const result = await setSkillDisabledForWorkspace(options.cwd, name, true);
         process.stdout.write(`skill "${result.name}" disabled for ${options.cwd} (disabled now: ${result.disabledSkills.join(", ") || "none"})\n`);
+      } catch (error) {
+        process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
+        process.exitCode = 1;
+      }
+    });
+
+  skillsCommand
+    .command("create")
+    .description("write a new skill into the global skills directory (authoring: same <name>/SKILL.md layout the loader reads)")
+    .argument("<name>", "skill name (letters, digits, dots, underscores, hyphens)")
+    .argument("<description>", "one-line description shown in the prompt skill index")
+    .argument("<body>", "Markdown body starting with an H1 heading (the skill's instructions)")
+    .option("--force", "overwrite an existing skill with the same name", false)
+    .action(async (name: string, description: string, body: string, options: { force?: boolean }) => {
+      try {
+        const result = await createSkill({ name, description, body }, { force: options.force === true });
+        if (result.ok) {
+          process.stdout.write(`created skill "${result.name}" -> ${result.path}\n`);
+        } else {
+          process.stderr.write(`${paint(palette.error, `Error: ${result.reason}`)}\n`);
+          process.exitCode = 1;
+        }
       } catch (error) {
         process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
         process.exitCode = 1;

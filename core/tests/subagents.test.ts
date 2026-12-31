@@ -513,7 +513,14 @@ describe('background delegation', () => {
     );
     const { runner } = makeRunner(root, home, provider);
     const running = runner.run({ goal: 'PARENT-STOP\ndone: parent finished', mode: 'auto', taskId: 'stop-parent' });
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // Wait until the background child is actually RUNNING before Stop. A
+    // fixed sleep races the run bootstrap (extension/skill scan), so a
+    // slow first turn would cancel before the child ever spawns — the test
+    // is about cancelling a running child, not a not-yet-started one.
+    for (let i = 0; i < 200 && childCalls === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(childCalls).toBeGreaterThan(0);
     runner.cancel('stop-parent');
     const result = await running;
 

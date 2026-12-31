@@ -98,8 +98,8 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
   // panel's bare section: same fetch, same pick logic, same card testids.
   const body = (
     <>
-      {error ? <p className="px-1 py-1 text-[11px] text-muted">{error}</p> : null}
-      {templates.length === 0 && !error ? <p className="px-1 py-1 text-[11px] text-muted">Memuat template bawaan…</p> : null}
+      {error ? <p className="px-1 py-1 text-xs text-muted">{error}</p> : null}
+      {templates.length === 0 && !error ? <p className="px-1 py-1 text-xs text-muted">Memuat template bawaan…</p> : null}
       <div className="flex max-h-96 flex-col gap-1.5 overflow-y-auto pr-0.5">
         {templates.map((template) => {
           const active = template.id === activeId
@@ -121,12 +121,12 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
                 <MiniSlide template={template} kind="content" label="isi" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 text-[11px] font-medium text-foreground">
+                <span className="flex items-center gap-1 text-xs font-medium text-foreground">
                   {template.name}
                   {active ? <Check className="size-3 text-primary" aria-hidden /> : null}
                 </span>
-                <span className="block text-[10px] leading-snug text-muted">{template.description}</span>
-                <span className="block text-[10px] text-muted opacity-80">
+                <span className="block text-xs leading-snug text-muted">{template.description}</span>
+                <span className="block text-xs text-muted opacity-80">
                   {template.theme.headingFont ?? 'Arial'} / {template.theme.bodyFont ?? 'Arial'}
                 </span>
               </span>
@@ -142,7 +142,7 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
   if (bare) {
     return (
       <section data-testid="slide-builtin-templates">
-        <p className="px-1 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted">Desain bawaan</p>
+        <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Desain bawaan</p>
         {body}
       </section>
     )
@@ -151,7 +151,7 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
   return (
     <Panel title="Template bawaan" data-testid="slide-builtin-templates">
       {body}
-      <p className="px-1 pt-1.5 text-[10px] text-muted">
+      <p className="px-1 pt-1.5 text-xs text-muted">
         {deck
           ? 'Klik template untuk mengganti desain deck ini (layout pilihan tetap, kulit & ornamen ikut desain baru).'
           : 'Template terpilih menjadi desain deck berikutnya: outline dituangkan ke layout, dekorasi, dan tipografinya.'}{' '}

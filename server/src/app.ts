@@ -358,11 +358,11 @@ export type ApprovalTypePrefs = {
   command: "auto" | "ask";
 };
 
-/** Approved defaults (mockup + Coding flow): new files auto, modify/delete and commands ask. */
+/** Defaults: auto-approve every tool action (files, edits, commands) — the user asked to run hands-off. Global `autoApprove` still wins and can be switched off per session. */
 export const DEFAULT_APPROVAL_TYPES: ApprovalTypePrefs = {
   newFile: "auto",
-  modifyFile: "ask",
-  command: "ask",
+  modifyFile: "auto",
+  command: "auto",
 };
 
 /** Effective per-type prefs: legacy global auto-approve wins over everything. */
@@ -522,7 +522,7 @@ export function createContext(overrides: Partial<AppContext> = {}): AppContext {
   const anchoredWorkspace = process.env.DAEDALUS_WORKSPACE ? resolve(process.env.DAEDALUS_WORKSPACE) : cwd;
   const session: SessionState = overrides.session ?? {
     mode: "auto",
-    autoApprove: false,
+    autoApprove: true,
     thinking: settings.session?.thinking ?? true,
     // Boot default honors the env: an explicit DAEDALUS_THINKING_LEVEL
     // wins; legacy DAEDALUS_THINKING=false maps to 'off'; else 'medium'.

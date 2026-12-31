@@ -66,7 +66,7 @@ export function DeckOutlinePanel() {
     <Panel title="Outline deck" data-testid="deck-outline">
       {!deck ? (
         <div className="px-1 py-1">
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             {loading ? 'Memuat deck…' : 'Tidak ada deck'}
             {error ? <span className="block opacity-80">{error}</span> : null}
           </p>
@@ -89,14 +89,14 @@ export function DeckOutlinePanel() {
                   aria-current={active ? 'true' : undefined}
                   onClick={() => setSlideIndex(index)}
                   className={cn(
-                    'flex w-full items-baseline gap-2 rounded border px-2 py-1.5 text-left text-[11px] transition-colors',
+                    'flex w-full items-baseline gap-2 rounded border px-2 py-1.5 text-left text-xs transition-colors',
                     active ? 'border-primary bg-surface-raised text-foreground' : 'border-transparent text-muted hover:text-foreground',
                   )}
                 >
                   <span className={cn('font-bold', active ? 'text-primary' : 'text-muted')}>{index + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-foreground">{previewOf(slide)}</span>
-                    <span className="block truncate text-[10px] uppercase tracking-wide opacity-80">
+                    <span className="block truncate text-xs uppercase tracking-wide opacity-80">
                       {getLayout(slide.layout)?.label ?? slide.layout}
                     </span>
                   </span>
@@ -111,11 +111,11 @@ export function DeckOutlinePanel() {
               <Sparkles />
               {generating ? 'Membuat…' : 'Buat'}
             </Button>
-            <p className="text-[10px] text-muted">
+            <p className="text-xs text-muted">
               Outline di atas masih kerangka — periksa judul, layout, dan urutannya, lalu tekan Buat untuk mengisi semua slide dan export .pptx.
             </p>
-            {generateNote ? <p data-testid="deck-generate-note" className="text-[11px] text-muted">{generateNote}</p> : null}
-            {generateError ? <p data-testid="deck-generate-error" className="text-[11px] text-error">{generateError}</p> : null}
+            {generateNote ? <p data-testid="deck-generate-note" className="text-xs text-muted">{generateNote}</p> : null}
+            {generateError ? <p data-testid="deck-generate-error" className="text-xs text-error">{generateError}</p> : null}
           </div>
         ) : null}
         </>

@@ -51,17 +51,17 @@ export function FailurePanel() {
         <div
           key={`${attempt.reason}-${index}`}
           data-testid="recovery-attempt"
-          className="motion-retry-enter rounded border border-line px-1.5 py-1 text-[11px]"
+          className="motion-retry-enter rounded border border-line px-1.5 py-1 text-xs"
         >
           <div className="flex items-center gap-1.5">
             <Badge tone="warning">{attempt.strategy}</Badge>
             <span className="text-foreground">{attempt.reason}</span>
-            <span className="ml-auto text-[10px] text-muted">attempt {attempt.attempt}</span>
+            <span className="ml-auto text-xs text-muted">attempt {attempt.attempt}</span>
           </div>
         </div>
       ))}
       {replans > 0 ? (
-        <p className="text-[10px] text-muted" data-testid="replan-indicator">
+        <p className="text-xs text-muted" data-testid="replan-indicator">
           plan revised {replans}× (REPLAN_CREATED)
         </p>
       ) : null}
@@ -71,7 +71,7 @@ export function FailurePanel() {
 
 function ErrorRow({ entry, expanded, onToggle }: { entry: ErrorEntry; expanded: boolean; onToggle: () => void }) {
   return (
-    <li className="rounded border border-line px-1.5 py-1 text-[11px]" data-testid="error-entry" data-error-type={entry.type}>
+    <li className="rounded border border-line px-1.5 py-1 text-xs" data-testid="error-entry" data-error-type={entry.type}>
       <div className="flex items-center gap-1.5">
         <Badge tone="error">{entry.type}</Badge>
         <span className="min-w-0 flex-1 truncate text-foreground">{entry.message}</span>
@@ -80,7 +80,7 @@ function ErrorRow({ entry, expanded, onToggle }: { entry: ErrorEntry; expanded: 
         </Button>
       </div>
       {expanded ? (
-        <p className="mt-1 whitespace-pre-wrap break-words text-[10px] text-muted">
+        <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted">
           seq {entry.seq} · {entry.ts}
           {entry.context ? `\n${entry.context}` : ''}
         </p>

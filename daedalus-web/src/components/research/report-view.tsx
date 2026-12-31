@@ -40,7 +40,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
         <span>{claim.text}</span>
         <span
           className={cn(
-            'ml-2 inline-flex rounded border px-1 text-[10px]',
+            'ml-2 inline-flex rounded border px-1 text-xs',
             claim.confidence === 'high' ? 'border-green-500/50 text-green-400'
             : claim.confidence === 'moderate' ? 'border-yellow-500/50 text-yellow-400'
             : 'border-red-500/50 text-red-400',
@@ -59,7 +59,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
               type="button"
               onClick={() => setPreviewSourceId(sid)}
               data-testid="research-claim-source-link"
-              className="text-[10px] text-primary underline underline-offset-2 hover:opacity-80"
+              className="text-xs text-primary underline underline-offset-2 hover:opacity-80"
               title={`${src?.title ?? sid} — klik untuk preview di panel tengah`}
             >
               [{sid}]
@@ -69,7 +69,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="ml-auto inline-flex items-center gap-0.5 text-[10px] text-muted hover:text-foreground"
+          className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted hover:text-foreground"
           aria-expanded={open}
         >
           <ChevronDown className={cn('size-3 transition-transform', open && 'rotate-180')} aria-hidden />
@@ -79,7 +79,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
       {open ? (
         <ul className="mt-1 space-y-1 border-t border-line pt-1" data-testid="research-claim-excerpts">
           {claim.excerpts.map((ex, i) => (
-            <li key={i} className="border-l-2 border-primary/40 pl-2 text-[11px] italic text-muted">
+            <li key={i} className="border-l-2 border-primary/40 pl-2 text-xs italic text-muted">
               "{ex}"
             </li>
           ))}
@@ -121,7 +121,7 @@ export function ResearchReportView() {
       {report ? (
         <article data-testid="research-report">
           <h2 className="mb-1 text-[15px] font-semibold" data-testid="research-report-question">{report.question}</h2>
-          <p className="mb-3 text-[10px] text-muted" data-testid="research-report-badges">
+          <p className="mb-3 text-xs text-muted" data-testid="research-report-badges">
             <span className="mr-2 rounded border border-green-500/50 px-1 text-green-400">Verify LULUS</span>
             {report.claims.length} klaim · {report.sources.length} sumber
             {report.verification.claimsDropped > 0 ? ` · ${report.verification.claimsDropped} klaim di-drop` : null}
@@ -157,7 +157,7 @@ export function ResearchReportView() {
           ) : null}
           <section className="mb-2" data-testid="research-report-limitations">
             <h3 className="mb-1 text-[13px] font-semibold">Keterbatasan</h3>
-            <ul className="list-disc pl-4 text-[11px] text-muted">
+            <ul className="list-disc pl-4 text-xs text-muted">
               {report.limitations.map((lim, i) => (
                 <li key={i}>{lim}</li>
               ))}

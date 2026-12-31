@@ -67,7 +67,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
       style={style}
     >
       <header className="flex items-center gap-2 border-b border-line px-2 py-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Workspace</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Workspace</p>
         <span className="ml-auto">
           <Button type="button" size="sm" variant="ghost" onClick={() => void load()} data-testid="sheet-ws-refresh" aria-label="Muat ulang daftar file">
             <RefreshCw className="size-3.5" aria-hidden />
@@ -75,11 +75,11 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
         </span>
       </header>
       {error ? (
-        <p className="px-2 py-1 text-[10px] text-red-300" data-testid="sheet-ws-error">{error}</p>
+        <p className="px-2 py-1 text-xs text-red-300" data-testid="sheet-ws-error">{error}</p>
       ) : null}
       <ul className="min-h-0 flex-1 overflow-auto px-1 py-1" data-testid="sheet-ws-list">
         {items.length === 0 ? (
-          <li className="px-2 py-1 text-[11px] text-muted">Workspace kosong.</li>
+          <li className="px-2 py-1 text-xs text-muted">Workspace kosong.</li>
         ) : null}
         {items.map((entry) => {
           if (entry.isDirectory && entry.name === 'workbook') {
@@ -87,7 +87,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
               <li key={entry.path}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-foreground hover:bg-surface-base"
+                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-foreground hover:bg-surface-base"
                   onClick={() => setOpenWorkbookDir((value) => !value)}
                   data-testid="sheet-ws-workbook-dir"
                 >
@@ -101,7 +101,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
                       const rel = `workbook/${inner.name}`
                       const isExport = /\.(xlsx|csv)$/i.test(inner.name)
                       return (
-                        <li key={inner.path} className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px]">
+                        <li key={inner.path} className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs">
                           <FileSpreadsheet className="size-3.5 text-muted" aria-hidden />
                           <span className={cn(isExport || inner.name === 'workbook.json' ? 'text-foreground' : 'text-muted')}>{inner.name}</span>
                           {inner.name === 'workbook.json' ? (
@@ -109,7 +109,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
                           ) : isExport ? (
                             <a
                               href={api.workbookDownloadUrl(root, rel)}
-                              className="ml-auto inline-flex items-center gap-1 text-[10px] text-primary underline decoration-dotted"
+                              className="ml-auto inline-flex items-center gap-1 text-xs text-primary underline decoration-dotted"
                               data-testid="sheet-ws-download"
                             >
                               <Download className="size-3" aria-hidden /> unduh
@@ -118,7 +118,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
                         </li>
                       )
                     })}
-                    {workbookItems.length === 0 ? <li className="px-1.5 py-1 text-[10px] text-muted">(kosong)</li> : null}
+                    {workbookItems.length === 0 ? <li className="px-1.5 py-1 text-xs text-muted">(kosong)</li> : null}
                   </ul>
                 ) : null}
               </li>
@@ -126,7 +126,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
           }
           const openable = isSpreadsheetFile(entry)
           return (
-            <li key={entry.path} className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px]">
+            <li key={entry.path} className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs">
               {entry.isDirectory ? (
                 <Folder className="size-3.5 text-muted" aria-hidden />
               ) : (
@@ -139,7 +139,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
                   onClick={() => void openFile(entry.path)}
                   disabled={opening !== null}
                   data-testid="sheet-ws-open"
-                  className="ml-auto rounded border border-line px-1.5 py-0.5 text-[10px] text-primary hover:bg-surface-base"
+                  className="ml-auto rounded border border-line px-1.5 py-0.5 text-xs text-primary hover:bg-surface-base"
                 >
                   {opening === entry.path ? 'Membuka…' : 'Buka'}
                 </button>

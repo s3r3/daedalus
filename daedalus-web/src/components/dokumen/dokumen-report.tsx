@@ -48,7 +48,7 @@ export function DokumenReportPanel() {
   return (
     <Panel title="Panel Laporan" data-testid="dokumen-report-panel">
       {!doc ? (
-        <p className="px-1 py-1 text-[11px] text-muted">Belum ada dokumen — laporan keputusan ekstraksi muncul di sini.</p>
+        <p className="px-1 py-1 text-xs text-muted">Belum ada dokumen — laporan keputusan ekstraksi muncul di sini.</p>
       ) : doc.kind === 'extract' ? (
         <div className="flex flex-col gap-2 px-1 py-1">
           <div className="grid grid-cols-3 gap-1 text-center" data-testid="dokumen-decision-counts">
@@ -65,7 +65,7 @@ export function DokumenReportPanel() {
               <p className="text-[9px] uppercase">dinaikkan</p>
             </div>
           </div>
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             {verified} dari {records.length} record terverifikasi
             {heldBack > 0 ? ` — ${heldBack} tertahan dari ekspor sampai diperiksa/dikoreksi di kanvas.` : ' — semua siap ekspor.'}
           </p>
@@ -86,7 +86,7 @@ export function DokumenReportPanel() {
                     <button
                       type="button"
                       data-testid={`dokumen-held-${record.id}`}
-                      className="w-full rounded border border-line bg-surface px-1.5 py-1 text-left text-[11px] transition-colors hover:border-primary"
+                      className="w-full rounded border border-line bg-surface px-1.5 py-1 text-left text-xs transition-colors hover:border-primary"
                       title="Klik untuk memfokuskan sel yang bermasalah di kanvas"
                       onClick={() => {
                         if (!focusField) return
@@ -129,11 +129,11 @@ export function DokumenReportPanel() {
             ))}
           </div>
           <ExportHistory document={doc} />
-          {note ? <p className="text-[10px] text-muted">{note}</p> : null}
+          {note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             {doc.sections.filter((s) => s.status === 'drafted').length} bab tertulis
             {doc.sections.some((s) => s.status === 'critic-flagged') ? `, ${doc.sections.filter((s) => s.status === 'critic-flagged').length} ditandai kritikus (periksa sebelum ekspor)` : ''}
             {Object.keys(doc.citations).length > 0 ? `, ${Object.keys(doc.citations).length} sitasi tercatat` : ''}.
@@ -147,7 +147,7 @@ export function DokumenReportPanel() {
             </Button>
           </div>
           <ExportHistory document={doc} />
-          {note ? <p className="text-[10px] text-muted">{note}</p> : null}
+          {note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       )}
     </Panel>
@@ -158,10 +158,10 @@ function ExportHistory({ document }: { document: NonNullable<ReturnType<typeof u
   if (document.exports.length === 0) return null
   return (
     <div>
-      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">Riwayat ekspor</p>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Riwayat ekspor</p>
       <ul className="flex flex-col gap-0.5" data-testid="dokumen-export-history">
         {[...document.exports].reverse().slice(0, 6).map((exp, i) => (
-          <li key={i} className="truncate text-[10px] text-muted" title={exp.path}>
+          <li key={i} className="truncate text-xs text-muted" title={exp.path}>
             <span className="font-mono uppercase">{exp.format}</span> — {exp.recordCount} record{exp.heldBack > 0 ? `, ${exp.heldBack} tertahan` : ''} · <span className="font-mono">{exp.path.split('/').pop()}</span>
           </li>
         ))}

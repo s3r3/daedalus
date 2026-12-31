@@ -12,6 +12,7 @@ export {
   parseSkillMarkdown,
   renderSkillBody,
   resolveSkillSearchDirs,
+  scanSkillDirs,
   workspaceSkillsDir,
   WORKSPACE_SKILLS_RELATIVE_PATH,
   type Skill,
@@ -39,3 +40,5 @@ export {
   type BundledInstallOptions,
   type BundledInstallResult,
 } from './bundled.ts';
+
+export { createSkill, type AuthoredSkill, type WriteSkillResult } from './author.ts';

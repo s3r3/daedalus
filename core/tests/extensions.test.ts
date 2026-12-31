@@ -274,6 +274,12 @@ describe('Runtime integration with extensions', () => {
     // permanent skills install hermetically (never the real ~/.daedalus).
     const prevDaedalusHome = process.env.DAEDALUS_HOME;
     process.env.DAEDALUS_HOME = home;
+    // The skill loader also scans other-AI-tool dirs under os.homedir()
+    // (~/.claude/skills, ~/.codex/skills, …). Point HOME at the temp home
+    // too, otherwise the real machine's thousands of skills leak into the
+    // inventory and the assertion below sees 2093 names instead of eight.
+    const prevHome = process.env.HOME;
+    process.env.HOME = home;
     try {
 
     const events: Event[] = [];
@@ -321,6 +327,8 @@ describe('Runtime integration with extensions', () => {
     } finally {
       if (prevDaedalusHome === undefined) delete process.env.DAEDALUS_HOME;
       else process.env.DAEDALUS_HOME = prevDaedalusHome;
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
     }
   });
 

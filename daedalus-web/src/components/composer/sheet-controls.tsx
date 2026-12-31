@@ -51,7 +51,7 @@ export function SheetComposerControls() {
   return (
     <>
       <span
-        className="inline-flex items-center rounded border border-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+        className="inline-flex items-center rounded border border-primary px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary"
         data-testid="sheet-mode-badge"
       >
         Spreadsheet
@@ -65,7 +65,7 @@ export function SheetComposerControls() {
             aria-pressed={sheetOptions.mode === mode}
             onClick={() => switchMode(mode)}
             className={cn(
-              'px-2 py-1 text-[11px] capitalize',
+              'px-2 py-1 text-xs capitalize',
               sheetOptions.mode === mode ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground',
             )}
             title={mode === 'susun' ? 'Susun workbook biasa: blueprint di-stage dulu, dibangun dengan Buat' : 'Jawab pertanyaan bisnis dari data: rencana di-stage dulu, dijalankan setelah review'}
@@ -82,13 +82,13 @@ export function SheetComposerControls() {
             onClick={useCurrentWorkbook}
             disabled={!root}
             title={root ? `Pakai workbook yang terbuka di workspace ini` : 'Belum ada workspace'}
-            className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] text-foreground hover:border-primary disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-foreground hover:border-primary disabled:opacity-50"
           >
             <FileSpreadsheet className="size-3" aria-hidden />
             Pakai workbook saat ini
           </button>
           {dataset ? (
-            <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]" data-testid="sheet-dataset-chip">
+            <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="sheet-dataset-chip">
               <FileSpreadsheet className="size-3 text-muted" aria-hidden />
               Dataset: <span className="font-medium">{datasetLabel(dataset)}</span>
               <button
@@ -111,21 +111,21 @@ export function SheetComposerControls() {
             onClick={createPlan}
             disabled={!dataset || goal.trim().length === 0 || planning}
             title="Susun rencana analisis dari pertanyaan + dataset — di-review di Panel Blueprint sebelum dijalankan"
-            className="rounded border border-primary bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
+            className="rounded border border-primary bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
           >
             {planning ? 'Menyusun rencana…' : 'Buat rencana analisis'}
           </button>
           {planError ? (
-            <span className="text-[10px] text-red-300" data-testid="sheet-plan-error">Gagal menyusun rencana: {planError}</span>
+            <span className="text-xs text-red-300" data-testid="sheet-plan-error">Gagal menyusun rencana: {planError}</span>
           ) : null}
-          <span className="text-[10px] text-muted">
+          <span className="text-xs text-muted">
             Tulis pertanyaan bisnis di bawah — upload file CSV/XLSX lewat tombol upload di chat lalu tekan “Jadikan dataset”
             pada file-nya, atau pakai workbook saat ini — lalu Buat rencana. Rencana di-review di Panel Blueprint sebelum
             dijalankan. Enter juga membuat rencana.
           </span>
         </>
       ) : (
-        <span className="text-[10px] text-muted" data-testid="sheet-composer-note">
+        <span className="text-xs text-muted" data-testid="sheet-composer-note">
           Spreadsheet: blueprint di-stage dulu di Panel Blueprint — tekan Buat untuk membangun. Mode Ask/Manual/Auto/Plan hanya milik Coding.
         </span>
       )}

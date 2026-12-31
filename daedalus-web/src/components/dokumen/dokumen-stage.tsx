@@ -55,7 +55,7 @@ export function DokumenStage() {
         <span className="rounded border border-line px-1 py-0.5 text-[9px] font-semibold uppercase text-muted">
           {document.kind === 'extract' ? 'Ekstrak' : 'Susun'}
         </span>
-        <span className="ml-auto text-[10px] text-muted">document.json adalah sumber kebenaran — ekspor selalu dirender ulang darinya</span>
+        <span className="ml-auto text-xs text-muted">document.json adalah sumber kebenaran — ekspor selalu dirender ulang darinya</span>
       </div>
       {document.kind === 'extract' ? (
         <ExtractView document={document} root={root} refresh={refresh} />
@@ -113,7 +113,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
           <Eye className="size-3.5 text-muted" aria-hidden />
           <select
             aria-label="sumber yang ditampilkan"
-            className="h-6 max-w-56 rounded border border-line bg-surface px-1 text-[11px]"
+            className="h-6 max-w-56 rounded border border-line bg-surface px-1 text-xs"
             value={activeSourceId ?? ''}
             onChange={(e) => {
               setSourceId(e.target.value)
@@ -124,7 +124,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
               <option key={s.id} value={s.id}>{s.filename}</option>
             ))}
           </select>
-          <span className="ml-auto flex items-center gap-1 text-[10px] text-muted">
+          <span className="ml-auto flex items-center gap-1 text-xs text-muted">
             <button type="button" className="rounded border border-line px-1" onClick={() => setPage((p) => Math.max(1, p - 1))}>‹</button>
             Hlm {page}{blocks ? ` / ${blocks.pages}` : ''}
             <button type="button" className="rounded border border-line px-1" onClick={() => setPage((p) => Math.min(blocks?.pages ?? p, p + 1))}>›</button>
@@ -146,20 +146,20 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
                     <p
                       key={i}
                       data-testid={highlighted ? 'dokumen-block-highlight' : undefined}
-                      className={cn('rounded px-1.5 py-1 font-mono text-[11px] whitespace-pre-wrap', highlighted ? 'bg-amber-400/25 outline outline-amber-500/60' : 'bg-surface')}
+                      className={cn('rounded px-1.5 py-1 font-mono text-xs whitespace-pre-wrap', highlighted ? 'bg-amber-400/25 outline outline-amber-500/60' : 'bg-surface')}
                     >
                       {block.text}
                     </p>
                   )
                 })}
-              {blocks.blocks.filter((b) => b.page === page).length === 0 ? <p className="text-[11px] text-muted">Halaman ini tidak punya blok teks terbaca.</p> : null}
+              {blocks.blocks.filter((b) => b.page === page).length === 0 ? <p className="text-xs text-muted">Halaman ini tidak punya blok teks terbaca.</p> : null}
             </div>
           ) : (
-            <p className="text-[11px] text-muted">Blok sumber belum tersedia.</p>
+            <p className="text-xs text-muted">Blok sumber belum tersedia.</p>
           )}
         </div>
         {focusField ? (
-          <div className="border-t border-line px-2 py-1.5 text-[11px]" data-testid="dokumen-provenance">
+          <div className="border-t border-line px-2 py-1.5 text-xs" data-testid="dokumen-provenance">
             <span className="font-semibold">{focus?.field}</span>
             {' — '}halaman {focusField.provenance?.page ?? focus?.page ?? 1}
             {focusField.provenance?.quote ? <span className="block truncate text-muted" title={focusField.provenance.quote}>“{focusField.provenance.quote}”</span> : null}
@@ -174,9 +174,9 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
       <div className="flex min-h-0 flex-col">
         <div className="overflow-auto" data-testid="dokumen-grid">
           {document.records.length === 0 ? (
-            <p className="p-3 text-[11px] text-muted">Belum ada record. Setujui skema di Panel Skema — ekstraksi mengisi tabel ini.</p>
+            <p className="p-3 text-xs text-muted">Belum ada record. Setujui skema di Panel Skema — ekstraksi mengisi tabel ini.</p>
           ) : (
-            <table className="w-full border-collapse text-[11px]">
+            <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="border-b border-line bg-surface text-left">
                   <th className="px-2 py-1 font-semibold">Sumber</th>
@@ -194,7 +194,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
             </table>
           )}
         </div>
-        <p className="border-t border-line px-2 py-1 text-[10px] text-muted">
+        <p className="border-t border-line px-2 py-1 text-xs text-muted">
           Klik sel untuk melihat sumbernya (provenance); sunting lalu Enter untuk mengoreksi — koreksi divalidasi ulang oleh kode, bukan model.
         </p>
       </div>
@@ -222,7 +222,7 @@ function RecordRow({
     <tr className="border-b border-line align-top" data-testid={`dokumen-record-${record.id}`}>
       <td className="px-2 py-1 whitespace-nowrap">
         <span className="block max-w-32 truncate font-medium" title={source?.filename}>{source?.filename ?? record.sourceId}</span>
-        <span className="text-[10px] text-muted">{record.page ? `hlm ${record.page}` : 'per dokumen'}</span>
+        <span className="text-xs text-muted">{record.page ? `hlm ${record.page}` : 'per dokumen'}</span>
       </td>
       <td className="px-2 py-1">
         <span className={cn('inline-block rounded border px-1 py-0.5 text-[9px] font-semibold uppercase', decisionClass(record.decision))}>{decisionLabel(record.decision)}</span>
@@ -282,7 +282,7 @@ function CellEditor({ value, status, onSave }: { value: string | number | boolea
     <span className="flex items-center gap-1">
       <input
         aria-label="nilai field"
-        className={cn('h-6 w-full min-w-20 rounded border bg-transparent px-1 font-mono text-[11px]', status === 'escalated' ? 'border-rose-500/50' : 'border-transparent hover:border-line focus:border-line')}
+        className={cn('h-6 w-full min-w-20 rounded border bg-transparent px-1 font-mono text-xs', status === 'escalated' ? 'border-rose-500/50' : 'border-transparent hover:border-line focus:border-line')}
         value={text}
         placeholder={value === null ? '(kosong)' : ''}
         onChange={(e) => setText(e.target.value)}
@@ -347,7 +347,7 @@ function PdfPage({ root, sourceId, page, bbox }: { root: string; sourceId: strin
     }
   }, [root, sourceId, page])
 
-  if (failed) return <p className="mb-2 text-[11px] text-muted">Pratinjau PDF tidak tersedia di sesi ini — blok teks di bawah tetap menunjukkan sumbernya.</p>
+  if (failed) return <p className="mb-2 text-xs text-muted">Pratinjau PDF tidak tersedia di sesi ini — blok teks di bawah tetap menunjukkan sumbernya.</p>
 
   return (
     <div className="relative mb-2 w-fit max-w-full" data-testid="dokumen-pdf-page">
@@ -395,7 +395,7 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
             Pratinjau
           </Button>
         </div>
-        <span className="truncate text-[10px] text-muted">
+        <span className="truncate text-xs text-muted">
           Pratinjau dirender engine asli dari .docx yang akan diekspor — Microsoft Word di Windows, kalau tidak LibreOffice
         </span>
       </div>
@@ -404,14 +404,14 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
       ) : (
         <div className="min-h-0 flex-1 overflow-auto p-3">
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            {document.sections.length === 0 ? <p className="text-[11px] text-muted">Belum ada bab. Kerangka muncul dulu di panel Outline.</p> : null}
+            {document.sections.length === 0 ? <p className="text-xs text-muted">Belum ada bab. Kerangka muncul dulu di panel Outline.</p> : null}
             {document.sections.map((section, index) => (
               <SectionCard key={section.id} document={document} index={index} sectionId={section.id} root={root} refresh={refresh} />
             ))}
             {Object.keys(document.citations).length > 0 ? (
               <div className="rounded border border-line bg-surface p-2" data-testid="dokumen-citations">
-                <p className="mb-1 text-[11px] font-semibold">Sitasi</p>
-                <ul className="flex flex-col gap-1 text-[11px] text-muted">
+                <p className="mb-1 text-xs font-semibold">Sitasi</p>
+                <ul className="flex flex-col gap-1 text-xs text-muted">
                   {Object.values(document.citations).map((c) => {
                     const citing = document.sections.filter((s) => s.citations.includes(c.id))
                     return (
@@ -419,11 +419,11 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono font-semibold text-foreground">[{c.id}]</span>
                           <span className="min-w-0 flex-1 truncate" title={c.title}>{c.title}</span>
-                          <span className="shrink-0 text-[10px]">{citing.length > 0 ? `dikutip di ${citing.length} bab` : 'belum dikutip'}</span>
+                          <span className="shrink-0 text-xs">{citing.length > 0 ? `dikutip di ${citing.length} bab` : 'belum dikutip'}</span>
                           {citing.length > 0 ? (
                             <button
                               type="button"
-                              className="shrink-0 text-[10px] text-primary hover:underline"
+                              className="shrink-0 text-xs text-primary hover:underline"
                               title={`Lompat ke ${citing[0].title}`}
                               onClick={() => {
                                 try {
@@ -440,13 +440,13 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
                             </button>
                           ) : null}
                           {c.url ? (
-                            <a href={c.url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-primary hover:underline" title={c.url}>
+                            <a href={c.url} target="_blank" rel="noreferrer" className="shrink-0 text-xs text-primary hover:underline" title={c.url}>
                               Buka
                             </a>
                           ) : null}
                         </div>
                         {citing.length > 0 ? (
-                          <p className="mt-0.5 truncate text-[10px] opacity-80" title={citing.map((s) => s.title).join(', ')}>
+                          <p className="mt-0.5 truncate text-xs opacity-80" title={citing.map((s) => s.title).join(', ')}>
                             {citing.map((s) => s.title).join(' · ')}
                           </p>
                         ) : null}
@@ -530,7 +530,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
 
   return (
     <div data-testid="dokumen-preview" className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
-      {fetchError ? <p className="text-[11px] text-error">Pratinjau gagal dimuat: {fetchError}</p> : null}
+      {fetchError ? <p className="text-xs text-error">Pratinjau gagal dimuat: {fetchError}</p> : null}
       {!preview ? (
         <div className="flex flex-1 items-center justify-center text-xs text-muted">Memeriksa pratinjau…</div>
       ) : preview.status === 'unavailable' ? (
@@ -539,7 +539,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
           className="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-muted"
         >
           <p className="text-xs text-foreground">Pratinjau butuh Microsoft Word (Windows) atau LibreOffice terpasang di mesin ini.</p>
-          <p className="max-w-[56ch] text-[11px] opacity-80">
+          <p className="max-w-[56ch] text-xs opacity-80">
             Halaman persis-asli dirender oleh Microsoft Word lewat COM (Windows) atau LibreOffice (soffice) dan pdftoppm. Tanpa salah
             satunya fitur ini berhenti di sini — menulis, tata ulang, dan ekspor .docx tetap bekerja seperti biasa.
           </p>
@@ -563,7 +563,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
             <Button variant="outline" size="icon" onClick={() => setPageIndex(Math.max(0, safeIndex - 1))} disabled={safeIndex <= 0} aria-label="halaman sebelumnya" data-testid="dokumen-preview-prev">
               <ChevronLeft />
             </Button>
-            <span className="text-[11px] text-muted" data-testid="dokumen-preview-pager">
+            <span className="text-xs text-muted" data-testid="dokumen-preview-pager">
               Halaman {safeIndex + 1} dari {pageUrls.length}
             </span>
             <Button
@@ -592,7 +592,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
                   style={active ? { boxShadow: '0 0 0 1px var(--daedalus-primary)' } : undefined}
                 >
                   <img src={pageUrl} alt="" className="block aspect-[3/4] w-full object-cover" />
-                  <span className="block truncate px-1.5 py-1 text-[10px] text-muted">{index + 1} · render asli</span>
+                  <span className="block truncate px-1.5 py-1 text-xs text-muted">{index + 1} · render asli</span>
                 </button>
               )
             })}
@@ -615,7 +615,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
         </div>
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-[10px] leading-snug text-muted" data-testid="dokumen-preview-caption">
+        <p className="min-w-0 flex-1 text-xs leading-snug text-muted" data-testid="dokumen-preview-caption">
           Pratinjau: halaman dirender {engineLabel} dari berkas .docx{' '}
           {kind === 'style' ? 'hasil tata ulang' : 'yang akan diekspor dari dokumen saat ini'} — persis yang terlihat di Word/LibreOffice,
           bukan teks kanvas. Mengedit tetap di mode Tulis.
@@ -664,7 +664,7 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
         >
           {section.status === 'drafted' ? 'tertulis' : section.status === 'critic-flagged' ? 'ditandai kritikus' : 'kerangka'}
         </span>
-        <button type="button" className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted hover:text-foreground" onClick={() => setEditing((v) => !v)}>
+        <button type="button" className="ml-auto inline-flex items-center gap-1 text-xs text-muted hover:text-foreground" onClick={() => setEditing((v) => !v)}>
           <Pencil className="size-3" aria-hidden /> Sunting
         </button>
       </div>
@@ -678,7 +678,7 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
       ) : section.prose ? (
         <>
           {section.status === 'critic-flagged' ? (
-            <p className="mb-2 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1.5 text-[11px] text-rose-600 dark:text-rose-400" data-testid={`dokumen-section-${section.id}-critic-note`}>
+            <p className="mb-2 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1.5 text-xs text-rose-600 dark:text-rose-400" data-testid={`dokumen-section-${section.id}-critic-note`}>
               DITANDAI KRITIKUS — periksa: {section.criticIssues && section.criticIssues.length > 0 ? section.criticIssues.join('; ') : 'kritikus menolak draf ini tiga kali; baca ulang sebelum ekspor.'}
             </p>
           ) : null}
@@ -686,7 +686,7 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
             <p key={i} className="mb-2 text-[12px] leading-relaxed whitespace-pre-wrap">
               {para.split(/(\[SRC-\d+\])/g).map((part, j) =>
                 /^\[SRC-\d+\]$/.test(part) ? (
-                  <span key={j} className="rounded bg-sky-500/15 px-0.5 font-mono text-[10px] text-sky-600 dark:text-sky-400">{part}</span>
+                  <span key={j} className="rounded bg-sky-500/15 px-0.5 font-mono text-xs text-sky-600 dark:text-sky-400">{part}</span>
                 ) : (
                   <span key={j}>{part}</span>
                 ),
@@ -695,11 +695,11 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
           ))}
         </>
       ) : section.status === 'critic-flagged' ? (
-        <p className="text-[11px] text-rose-600 dark:text-rose-400" data-testid={`dokumen-section-${section.id}-critic-empty`}>
+        <p className="text-xs text-rose-600 dark:text-rose-400" data-testid={`dokumen-section-${section.id}-critic-empty`}>
           Draf ditandai kritikus tetapi teksnya tidak tersimpan — tekan Susun lagi untuk menulis ulang.
         </p>
       ) : (
-        <p className="text-[11px] text-muted">
+        <p className="text-xs text-muted">
           Belum ditulis — bab ini menunggu tombol {document.sections.some((s) => s.status !== 'staged') ? 'Lanjutkan' : 'Susun'} di panel Outline.
         </p>
       )}
@@ -737,7 +737,7 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
       <div className="mb-2 flex items-center gap-2">
         <Paintbrush className="size-4 text-muted" aria-hidden />
         <h3 className="text-[13px] font-semibold">Tata ulang DOCX</h3>
-        {document.styleTarget ? <span className="truncate text-[11px] text-muted">{document.styleTarget}</span> : null}
+        {document.styleTarget ? <span className="truncate text-xs text-muted">{document.styleTarget}</span> : null}
         {allApplied ? (
           <div className="ml-auto flex items-center rounded-md border border-line p-0.5" role="group" aria-label="mode tampilan tata ulang">
             <Button
@@ -767,8 +767,8 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
         <DokumenPreviewPane root={root} kind="style" signature={document.updatedAt} />
       ) : (
         <>
-      <p className="mb-2 text-[11px] text-muted">Daftar perubahan deterministik (tanpa model). Berkas asli tidak pernah ditimpa — hasil adalah DOCX baru.</p>
-      <table className="w-full border-collapse text-[11px]">
+      <p className="mb-2 text-xs text-muted">Daftar perubahan deterministik (tanpa model). Berkas asli tidak pernah ditimpa — hasil adalah DOCX baru.</p>
+      <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="border-b border-line bg-surface text-left">
             <th className="px-2 py-1 font-semibold">Target</th>
@@ -793,7 +793,7 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
           <Check className="size-3.5" aria-hidden /> {applying ? 'Menerapkan…' : 'Terapkan'}
         </Button>
       ) : null}
-      {note ? <p className="mt-2 text-[11px] text-muted">{note}</p> : null}
+      {note ? <p className="mt-2 text-xs text-muted">{note}</p> : null}
         </>
       )}
     </div>

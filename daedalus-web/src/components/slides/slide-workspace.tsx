@@ -113,7 +113,7 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
     <section data-testid="slide-workspace" className={cn('flex min-h-0 flex-col rounded-md border border-line bg-surface-base', className)} style={style}>
       <header className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FolderOpen className="size-3.5 text-primary" aria-hidden />
-        <strong className="text-[11px] uppercase tracking-wide text-muted">Deck workspace</strong>
+        <strong className="text-xs uppercase tracking-wide text-muted">Deck workspace</strong>
         <Button
           type="button"
           variant="ghost"
@@ -141,11 +141,11 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!root ? (
-          <p className="px-1 py-1 text-[11px] text-muted">Buka workspace dulu…</p>
+          <p className="px-1 py-1 text-xs text-muted">Buka workspace dulu…</p>
         ) : error ? (
-          <p className="px-1 py-1 text-[11px] text-muted">{error}</p>
+          <p className="px-1 py-1 text-xs text-muted">{error}</p>
         ) : items.length === 0 ? (
-          <p className="px-1 py-1 text-[11px] text-muted">Workspace kosong.</p>
+          <p className="px-1 py-1 text-xs text-muted">Workspace kosong.</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {items.map((entry) => (
@@ -164,7 +164,7 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
           </ul>
         )}
       </div>
-      {root ? <p className="truncate border-t border-line px-3 py-1.5 text-[10px] text-muted" title={root}>{root}</p> : null}
+      {root ? <p className="truncate border-t border-line px-3 py-1.5 text-xs text-muted" title={root}>{root}</p> : null}
       {archiveOpen ? <SlideArchiveBrowser onClose={() => setArchiveOpen(false)} /> : null}
     </section>
   )
@@ -206,7 +206,7 @@ function SlideTreeRow({
           data-testid="slide-ws-dir"
           data-path={entry.path}
           aria-expanded={isOpen}
-          className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] text-foreground hover:bg-surface-raised"
+          className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-left text-xs text-foreground hover:bg-surface-raised"
           style={padding}
         >
           {isOpen ? <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden /> : <ChevronRight className="size-3 shrink-0 text-muted" aria-hidden />}
@@ -217,7 +217,7 @@ function SlideTreeRow({
         {isOpen ? (
           <ul className="flex flex-col gap-0.5">
             {kids.length === 0 && loadingPath !== entry.path ? (
-              <li className="px-2 py-0.5 text-[10px] text-muted" style={{ paddingLeft: `${(depth + 1) * 12 + 8}px` }}>
+              <li className="px-2 py-0.5 text-xs text-muted" style={{ paddingLeft: `${(depth + 1) * 12 + 8}px` }}>
                 empty
               </li>
             ) : null}
@@ -240,7 +240,7 @@ function SlideTreeRow({
     )
   }
 
-  const size = typeof entry.size === 'number' ? <span className="shrink-0 text-[10px] text-muted">{formatSize(entry.size)}</span> : null
+  const size = typeof entry.size === 'number' ? <span className="shrink-0 text-xs text-muted">{formatSize(entry.size)}</span> : null
 
   if (entry.path === 'deck/deck.json') {
     return (
@@ -251,7 +251,7 @@ function SlideTreeRow({
             onClick={onOpenDeck}
             data-testid="slide-ws-open-deck"
             data-path={entry.path}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left text-[11px] text-foreground"
+            className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs text-foreground"
             title="Buka deck di canvas"
           >
             <FileJson2 className="size-3.5 shrink-0 text-primary" aria-hidden />
@@ -268,7 +268,7 @@ function SlideTreeRow({
       <li>
         <div className="flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-surface-raised" style={padding}>
           <FileType2 className="size-3.5 shrink-0 text-primary" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-[11px] text-foreground">{entry.name}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-foreground">{entry.name}</span>
           {size}
           <a
             href={api.deckDownloadUrl(root, entry.path)}
@@ -290,7 +290,7 @@ function SlideTreeRow({
       <div
         data-testid="slide-ws-file"
         data-path={entry.path}
-        className="flex w-full items-center gap-2 rounded px-2 py-1 text-[11px] text-muted"
+        className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-muted"
         style={padding}
         title="Hanya bisa dilihat di daftar dalam mode Slide"
       >

@@ -90,18 +90,18 @@ export function DokumenWorkspacePanel({ className, style }: { className?: string
     <section data-testid="dokumen-workspace" className={cn('flex min-h-0 flex-col rounded-md border border-line bg-surface-base', className)} style={style}>
       <header className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FolderOpen className="size-3.5 text-primary" aria-hidden />
-        <strong className="text-[11px] uppercase tracking-wide text-muted">Workspace dokumen</strong>
+        <strong className="text-xs uppercase tracking-wide text-muted">Workspace dokumen</strong>
         <Button type="button" variant="ghost" size="sm" onClick={bumpWorkspaceRevision} disabled={!root} className="ml-auto" aria-label="refresh workspace">
           <RefreshCw /> refresh
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!root ? (
-          <p className="px-1 py-1 text-[11px] text-muted">Buka workspace dulu…</p>
+          <p className="px-1 py-1 text-xs text-muted">Buka workspace dulu…</p>
         ) : error ? (
-          <p className="px-1 py-1 text-[11px] text-muted">{error}</p>
+          <p className="px-1 py-1 text-xs text-muted">{error}</p>
         ) : items.length === 0 ? (
-          <p className="px-1 py-1 text-[11px] text-muted">Workspace kosong.</p>
+          <p className="px-1 py-1 text-xs text-muted">Workspace kosong.</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {items.map((entry) => (
@@ -111,7 +111,7 @@ export function DokumenWorkspacePanel({ className, style }: { className?: string
         )}
       </div>
       {root ? (
-        <p className="truncate border-t border-line px-3 py-1.5 text-[10px] text-muted" title={root}>
+        <p className="truncate border-t border-line px-3 py-1.5 text-xs text-muted" title={root}>
           {root}
         </p>
       ) : null}
@@ -149,7 +149,7 @@ function DokumenTreeRow({
           data-testid="dokumen-ws-dir"
           data-path={entry.path}
           aria-expanded={isOpen}
-          className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] text-foreground hover:bg-surface-raised"
+          className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-left text-xs text-foreground hover:bg-surface-raised"
           style={padding}
         >
           {isOpen ? <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden /> : <ChevronRight className="size-3 shrink-0 text-muted" aria-hidden />}
@@ -178,7 +178,7 @@ function DokumenTreeRow({
       <div
         data-testid="dokumen-ws-file"
         data-path={entry.path}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-[11px] hover:bg-surface-raised"
+        className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-xs hover:bg-surface-raised"
         style={padding}
         title={supported ? entry.path : 'Hanya terdaftar di sini — berkas ini dibuka di domain Coding'}
       >

@@ -1,0 +1,10 @@
+[
+  {
+    "path": "src/format.js",
+    "created": true
+  },
+  {
+    "path": "src/receipt.js",
+    "created": false
+  }
+]

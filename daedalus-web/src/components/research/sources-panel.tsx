@@ -87,7 +87,7 @@ export function ResearchSourcesPanel() {
       aria-label="Sumber"
     >
       <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
           Sumber ({report.sources.length})
         </h3>
         <div className="flex gap-1">
@@ -95,7 +95,7 @@ export function ResearchSourcesPanel() {
             type="button"
             data-testid="research-export-bibtex"
             onClick={() => download(`${base}.bib`, toBibtex(report.sources), 'application/x-bibtex')}
-            className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[10px] hover:border-primary"
+            className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs hover:border-primary"
             title="Export BibTeX — import ke Zotero/Mendeley"
           >
             <Download className="size-3" aria-hidden /> BibTeX
@@ -104,7 +104,7 @@ export function ResearchSourcesPanel() {
             type="button"
             data-testid="research-export-ris"
             onClick={() => download(`${base}.ris`, toRis(report.sources), 'application/x-research-info-systems')}
-            className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[10px] hover:border-primary"
+            className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs hover:border-primary"
             title="Export RIS — import ke Zotero/Mendeley"
           >
             <Download className="size-3" aria-hidden /> RIS
@@ -120,7 +120,7 @@ export function ResearchSourcesPanel() {
               data-testid="research-source"
               data-source-id={s.id}
               className={cn(
-                'rounded border px-1.5 py-1 text-[11px]',
+                'rounded border px-1.5 py-1 text-xs',
                 lit ? 'border-primary bg-primary/10' : 'border-line',
               )}
             >
@@ -128,7 +128,7 @@ export function ResearchSourcesPanel() {
                 <span className="font-mono text-muted">[{s.id}]</span>
                 <span
                   data-testid="research-source-tier"
-                  className={cn('rounded border px-1 text-[10px]', tierClass(s.credibility.tier))}
+                  className={cn('rounded border px-1 text-xs', tierClass(s.credibility.tier))}
                   title={s.credibility.detail ?? ''}
                 >
                   {TIER_LABEL[s.credibility.tier] ?? s.credibility.tier}
@@ -145,26 +145,26 @@ export function ResearchSourcesPanel() {
                 {s.title}
               </button>
               {s.credibility.detail ? (
-                <p className="text-[10px] text-muted">{s.credibility.detail}</p>
+                <p className="text-xs text-muted">{s.credibility.detail}</p>
               ) : null}
             </li>
           )
         })}
       </ul>
       <details className="mt-1" data-testid="research-bibliography">
-        <summary className="cursor-pointer text-[11px] text-primary">Daftar pustaka (sekali klik)</summary>
+        <summary className="cursor-pointer text-xs text-primary">Daftar pustaka (sekali klik)</summary>
         <div className="mt-1 flex flex-col gap-2">
           <div>
-            <p className="text-[10px] uppercase text-muted">APA</p>
-            <ul className="list-disc pl-4 text-[10px]">
+            <p className="text-xs uppercase text-muted">APA</p>
+            <ul className="list-disc pl-4 text-xs">
               {report.bibliography.apa.map((e, i) => (
                 <li key={i} className="mb-0.5 break-words">{e}</li>
               ))}
             </ul>
           </div>
           <div>
-            <p className="text-[10px] uppercase text-muted">IEEE</p>
-            <ul className="list-disc pl-4 text-[10px]">
+            <p className="text-xs uppercase text-muted">IEEE</p>
+            <ul className="list-disc pl-4 text-xs">
               {report.bibliography.ieee.map((e, i) => (
                 <li key={i} className="mb-0.5 break-words">{e}</li>
               ))}

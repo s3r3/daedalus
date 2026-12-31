@@ -506,7 +506,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
             aria-selected={tab === entry}
             data-testid={`settings-tab-${entry}`}
             onClick={() => setTab(entry)}
-            className={`rounded px-2 py-1 text-[11px] font-semibold uppercase tracking-wider ${tab === entry ? 'bg-primary/15 text-primary' : 'text-muted hover:text-foreground'}`}
+            className={`rounded px-2 py-1 text-xs font-semibold uppercase tracking-wider ${tab === entry ? 'bg-primary/15 text-primary' : 'text-muted hover:text-foreground'}`}
           >
             {entry === 'global' ? 'Global' : DOMAIN_LABELS[entry]}
           </button>
@@ -516,13 +516,13 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
       {tab === 'global' ? (
         <div className="flex flex-col gap-3" data-testid="settings-tab-global">
           <div className="flex flex-col gap-2" data-testid="global-model-section">
-            <p className="text-[10px] uppercase tracking-wider text-muted">model & behavior</p>
-            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-muted">
+            <p className="text-xs uppercase tracking-wider text-muted">model & behavior</p>
+            <label className="flex flex-col gap-1 text-xs uppercase tracking-wider text-muted">
               <span className="flex items-center gap-1.5">
                 session model
                 <select
                   aria-label="settings model picker"
-                  className="h-6 max-w-[280px] flex-1 rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+                  className="h-6 max-w-[280px] flex-1 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
                   value={composer.providerId && composer.model ? `${composer.providerId}::${composer.model}` : ''}
                   onChange={(event) => void changeModel(event.target.value)}
                 >
@@ -539,12 +539,12 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
               ) : null}
             </label>
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 thinking
                 <select
                   aria-label="thinking level"
                   data-testid="settings-thinking-level"
-                  className="h-6 rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+                  className="h-6 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
                   value={sessionLevel}
                   onChange={(event) => void changeThinkingLevel(event.target.value as ThinkingLevel)}
                 >
@@ -553,7 +553,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                   ))}
                 </select>
               </label>
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 max iterations
                 <input
                   type="number"
@@ -561,14 +561,14 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                   aria-label="settings max iterations"
                   data-testid="settings-max-iterations"
                   placeholder="25"
-                  className="h-6 w-20 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                  className="h-6 w-20 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                   value={maxIterationsDraft}
                   onChange={(event) => setMaxIterationsDraft(event.target.value)}
                   onBlur={() => void commitMaxIterations()}
                   onKeyDown={(event) => commitOnEnter(event, () => void commitMaxIterations())}
                 />
               </label>
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 temperature
                 <input
                   type="number"
@@ -577,7 +577,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                   step={0.1}
                   aria-label="settings temperature"
                   data-testid="settings-temperature"
-                  className="h-6 w-20 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                  className="h-6 w-20 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                   value={temperatureDraft}
                   onChange={(event) => setTemperatureDraft(event.target.value)}
                   onBlur={() => void commitTemperature()}
@@ -585,11 +585,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 />
               </label>
             </div>
-            <p className="text-[10px] text-muted">
+            <p className="text-xs text-muted">
               Thinking level off disables the reasoning budget; empty max iterations & temperature = default (25 / 0.7). Values are stored on the server, not in this browser.
             </p>
             <div className="flex flex-col gap-1" data-testid="prompt-caching-settings">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input
                   type="checkbox"
                   className="size-3 accent-primary"
@@ -600,12 +600,12 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 />
                 prompt caching
               </label>
-              <p className="text-[10px] text-muted">
+              <p className="text-xs text-muted">
                 Preference saved & forwarded to the provider; fully active once the prompt-caching engine lands.
               </p>
             </div>
             <div className="flex flex-col gap-1" data-testid="output-compression-settings">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input
                   type="checkbox"
                   className="size-3 accent-primary"
@@ -616,7 +616,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 />
                 output compression — shrink noisy command output before the model reads it
               </label>
-              <p className="text-[10px] text-muted">
+              <p className="text-xs text-muted">
                 On by default. Install logs, test runs, and git output are semantically filtered before entering the model's context;
                 failures and exit codes stay verbatim and the complete text is kept in the task store. Turn off to feed the model raw
                 output (the size caps still apply).
@@ -625,9 +625,9 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
           </div>
 
           <div className="flex flex-col gap-2 border-t border-line pt-2" data-testid="model-pool-settings">
-            <p className="text-[10px] uppercase tracking-wider text-muted">model pool (server)</p>
+            <p className="text-xs uppercase tracking-wider text-muted">model pool (server)</p>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex min-w-[220px] flex-1 items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex min-w-[220px] flex-1 items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 model pool
                 <Input
                   aria-label="model pool"
@@ -639,18 +639,18 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                   onKeyDown={(event) => commitOnEnter(event, () => void commitPool())}
                 />
               </label>
-              <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <span className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 strategy
-                <span className="rounded border border-line px-1.5 py-0.5 text-[11px] normal-case text-foreground" data-testid="model-pool-strategy">
+                <span className="rounded border border-line px-1.5 py-0.5 text-xs normal-case text-foreground" data-testid="model-pool-strategy">
                   failover
                 </span>
               </span>
             </div>
-            <p className="text-[10px] text-muted">
+            <p className="text-xs text-muted">
               With 2+ models, tasks run on this pool (failover: switch model on error). Round-robin removed. Leave empty to use the session model.
             </p>
             <div className="flex flex-col gap-1" data-testid="review-gate-settings">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input
                   type="checkbox"
                   className="size-3 accent-primary"
@@ -663,13 +663,13 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 review gate — strongest model checks weaker models' work
                 {!poolReady ? <span className="normal-case text-warning" data-testid="pool-hint-review-gate">needs a 2+ model pool</span> : null}
               </label>
-              <p className="text-[10px] text-muted">
+              <p className="text-xs text-muted">
                 Off by default. When on and a pool with 2+ models is in play, the strongest model reviews a weaker model's file changes
                 before completion; blocking findings demote the result to partial. Report-only — it never re-runs the task.
               </p>
             </div>
             <div className="flex flex-col gap-1" data-testid="early-escalation-settings">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input
                   type="checkbox"
                   className="size-3 accent-primary"
@@ -682,14 +682,14 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 early escalation — pin looping tasks to the strongest model
                 {!poolReady ? <span className="normal-case text-warning" data-testid="pool-hint-early-escalation">needs a 2+ model pool</span> : null}
               </label>
-              <p className="text-[10px] text-muted">
+              <p className="text-xs text-muted">
                 On by default. When the loop breaker or the stall counter fires and a pool with 2+ models is in play, the task is
                 pinned to the strongest model once (recorded as TAILOR_ESCALATED). Without a pool nothing is spent — the directive
                 and fail-fast behaviors still apply.
               </p>
             </div>
             <div className="flex flex-col gap-1" data-testid="model-routing-settings">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input
                   type="checkbox"
                   className="size-3 accent-primary"
@@ -702,12 +702,12 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 model routing per phase
                 {!poolReady ? <span className="normal-case text-warning" data-testid="pool-hint-model-routing">needs a 2+ model pool</span> : null}
               </label>
-              <p className="text-[10px] text-muted">
+              <p className="text-xs text-muted">
                 On by default. Each phase (explore/edit/fix) runs on the pool model whose tier fits best; without a tiered pool it has no effect.
               </p>
             </div>
             <div className="flex flex-col gap-1" data-testid="quality-escalation-settings">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input
                   type="checkbox"
                   className="size-3 accent-primary"
@@ -720,20 +720,20 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 quality escalation
                 {!poolReady ? <span className="normal-case text-warning" data-testid="pool-hint-quality-escalation">needs a 2+ model pool</span> : null}
               </label>
-              <p className="text-[10px] text-muted">
+              <p className="text-xs text-muted">
                 On by default. Failed validation moves the rest of the task to the strongest model in the pool — once per task; without a pool it has no effect.
               </p>
             </div>
           </div>
 
           <div className="border-t border-line pt-2">
-            <p className="mb-1 text-[10px] uppercase tracking-wider text-muted">providers</p>
+            <p className="mb-1 text-xs uppercase tracking-wider text-muted">providers</p>
             {providers.length === 0 ? (
-              <p className="text-[11px] text-muted">No providers loaded yet. Add one below; the 9Router preset points at Farid's gateway.</p>
+              <p className="text-xs text-muted">No providers loaded yet. Add one below; the 9Router preset points at Farid's gateway.</p>
             ) : (
               <ul className="flex flex-col gap-1" data-testid="provider-list">
                 {providers.map((provider) => (
-                  <li key={provider.id} className="rounded border border-line px-2 py-1.5 text-[11px]" data-testid="provider-row" data-provider={provider.id}>
+                  <li key={provider.id} className="rounded border border-line px-2 py-1.5 text-xs" data-testid="provider-row" data-provider={provider.id}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-semibold text-foreground">{provider.name}</span>
                       <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'enabled' : 'disabled'}</Badge>
@@ -753,17 +753,17 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                         </Button>
                       </span>
                     </div>
-                    <p className="truncate text-[10px] text-muted">{provider.id} · {provider.baseUrl || '(no base URL)'} · tools: {provider.toolProtocol ?? 'auto'}</p>
-                    <p className="text-[10px] text-muted">
+                    <p className="truncate text-xs text-muted">{provider.id} · {provider.baseUrl || '(no base URL)'} · tools: {provider.toolProtocol ?? 'auto'}</p>
+                    <p className="text-xs text-muted">
                       models: {provider.models.length ? provider.models.join(', ') : '(discover with Test connection)'}
                       {provider.supportsVision ? ' · vision-capable provider' : ''}
                     </p>
                     {provider.modelTiers && Object.keys(provider.modelTiers).length > 0 ? (
-                      <p className="text-[10px] text-muted" data-testid="provider-tiers">
+                      <p className="text-xs text-muted" data-testid="provider-tiers">
                         tiers: {Object.entries(provider.modelTiers).map(([model, tier]) => `${model}=${tier}`).join(' · ')}
                       </p>
                     ) : null}
-                    <p className="text-[10px] text-muted">
+                    <p className="text-xs text-muted">
                       dialect: {provider.promptFamily ?? 'auto'} · edits: {provider.editFormat ?? 'native'}
                     </p>
                   </li>
@@ -780,11 +780,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
               void saveProvider()
             }}
           >
-            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+            <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
               preset
               <select
                 aria-label="provider preset"
-                className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                 defaultValue=""
                 onChange={(event) => {
                   const preset = presets.find((entry) => entry.id === event.target.value)
@@ -809,11 +809,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
               <Input aria-label="provider models" placeholder="models, comma separated" value={form.models} onChange={(event) => setForm({ ...form, models: event.target.value })} />
               <Input aria-label="provider default model" placeholder="default model" value={form.defaultModel} onChange={(event) => setForm({ ...form, defaultModel: event.target.value })} />
             </div>
-            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+            <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
               tool protocol
               <select
                 aria-label="provider tool protocol"
-                className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                 value={form.toolProtocol}
                 onChange={(event) => setForm({ ...form, toolProtocol: event.target.value as ProviderForm['toolProtocol'] })}
               >
@@ -823,11 +823,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
               </select>
             </label>
             <div className="grid grid-cols-2 gap-2">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 prompt family
                 <select
                   aria-label="provider prompt family"
-                  className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                  className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                   value={form.promptFamily}
                   onChange={(event) => setForm({ ...form, promptFamily: event.target.value as PromptFamilyValue })}
                 >
@@ -840,11 +840,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                   <option value="generic">generic</option>
                 </select>
               </label>
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 edit format
                 <select
                   aria-label="provider edit format"
-                  className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                  className="h-6 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                   value={form.editFormat}
                   onChange={(event) => setForm({ ...form, editFormat: event.target.value as ProviderForm['editFormat'] })}
                 >
@@ -855,15 +855,15 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
             </div>
             {formModelList.length > 0 ? (
               <div className="flex flex-col gap-1" data-testid="model-tier-editor">
-                <p className="text-[10px] uppercase tracking-wider text-muted">model tiers (pool routing)</p>
+                <p className="text-xs uppercase tracking-wider text-muted">model tiers (pool routing)</p>
                 {formModelList.map((model) => (
-                  <label key={model} className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+                  <label key={model} className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                     <span className="min-w-0 flex-1 truncate normal-case">{model}</span>
                     <select
                       aria-label={`tier for ${model}`}
                       data-testid="model-tier-select"
                       data-model={model}
-                      className="h-6 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                      className="h-6 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                       value={form.modelTiers[model] ?? ''}
                       onChange={(event) => setModelTier(model, event.target.value)}
                     >
@@ -874,18 +874,18 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                     </select>
                   </label>
                 ))}
-                <p className="text-[10px] text-muted">
+                <p className="text-xs text-muted">
                   Strong models take edit and repair turns; fast/balanced models take exploration. A failed validation escalates the
                   rest of the task to the strongest model.
                 </p>
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input type="checkbox" className="size-3 accent-primary" checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} />
                 enabled
               </label>
-              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
                 <input type="checkbox" className="size-3 accent-primary" checked={form.supportsVision} onChange={(event) => setForm({ ...form, supportsVision: event.target.checked })} />
                 vision-capable
               </label>
@@ -900,7 +900,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
             </div>
           </form>
 
-          <p className="text-[10px] text-muted">
+          <p className="text-xs text-muted">
             {enabledProviders.length} enabled provider(s) · {models.length} model(s) · workspace {session?.workspaceRoot ?? 'not loaded'}
           </p>
         </div>
@@ -916,9 +916,9 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
         />
       )}
 
-      {status ? <p className="text-[11px] text-success" data-testid="settings-status">{status}</p> : null}
+      {status ? <p className="text-xs text-success" data-testid="settings-status">{status}</p> : null}
       {error ? (
-        <p role="alert" className="text-[11px] text-error">
+        <p role="alert" className="text-xs text-error">
           {error}
         </p>
       ) : null}
@@ -961,13 +961,13 @@ function DomainTab({
   }, [draft.model, models])
   return (
     <div className="flex flex-col gap-2" data-testid={`settings-tab-domain-${domain}`}>
-      <p className="text-[10px] uppercase tracking-wider text-muted">override {DOMAIN_LABELS[domain]} — empty = follow global</p>
-      <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+      <p className="text-xs uppercase tracking-wider text-muted">override {DOMAIN_LABELS[domain]} — empty = follow global</p>
+      <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
         model
         <select
           aria-label={`${DOMAIN_LABELS[domain]} model override`}
           data-testid={`domain-model-${domain}`}
-          className="h-6 max-w-[280px] flex-1 rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+          className="h-6 max-w-[280px] flex-1 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
           value={selectedValue}
           onChange={(event) => onDraft({ model: event.target.value })}
         >
@@ -980,7 +980,7 @@ function DomainTab({
         </select>
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           temperature
           <input
             type="number"
@@ -990,12 +990,12 @@ function DomainTab({
             aria-label={`${DOMAIN_LABELS[domain]} temperature override`}
             data-testid={`domain-temperature-${domain}`}
             placeholder="follow global"
-            className="h-6 w-24 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+            className="h-6 w-24 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
             value={draft.temperature}
             onChange={(event) => onDraft({ temperature: event.target.value })}
           />
         </label>
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           max iterations
           <input
             type="number"
@@ -1003,7 +1003,7 @@ function DomainTab({
             aria-label={`${DOMAIN_LABELS[domain]} max iterations override`}
             data-testid={`domain-max-iterations-${domain}`}
             placeholder="follow global"
-            className="h-6 w-24 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+            className="h-6 w-24 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
             value={draft.maxIterations}
             onChange={(event) => onDraft({ maxIterations: event.target.value })}
           />
@@ -1012,7 +1012,7 @@ function DomainTab({
           <Save /> {saving ? 'menyimpan…' : 'simpan'}
         </Button>
       </div>
-      <p className="text-[10px] text-muted" data-testid={`domain-effective-${domain}`}>
+      <p className="text-xs text-muted" data-testid={`domain-effective-${domain}`}>
         {effective}
       </p>
     </div>

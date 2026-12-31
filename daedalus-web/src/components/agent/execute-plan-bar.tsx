@@ -50,7 +50,7 @@ export function ExecutePlanBar() {
         <ListChecks className="size-4" />
         <strong className="text-xs uppercase tracking-wider">approve &amp; execute</strong>
       </div>
-      <p className="text-[11px] text-foreground">
+      <p className="text-xs text-foreground">
         Plan ready in <span className="font-mono">{planDoc}</span>. Run it now — the plan carries into the executor.
       </p>
       <div className="flex flex-wrap gap-2">
@@ -64,7 +64,7 @@ export function ExecutePlanBar() {
           <Play className="size-3.5" /> Execute with Auto
         </Button>
       </div>
-      {failure ? <p className="text-[10px] text-error">{failure}</p> : null}
+      {failure ? <p className="text-xs text-error">{failure}</p> : null}
     </section>
   )
 }

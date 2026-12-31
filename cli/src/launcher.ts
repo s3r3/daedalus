@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, resolveDaedalusHome } from '@s3r3/core';
 import { detectTray, type TrayStatus } from './tray.ts';
+import type { AppIndicatorProbe } from './tray-linux.ts';
 
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g;
 
@@ -101,6 +102,8 @@ export type DaemonOptions = {
   signal?: (pid: number, signal: NodeJS.Signals) => void;
   pollIntervalMs?: number;
   timeoutMs?: number;
+  /** Tray availability probe (tests inject a stub to stay hermetic). */
+  trayProbe?: AppIndicatorProbe;
 };
 
 export type EnsureDaemonResult = {
@@ -220,7 +223,7 @@ export async function getDaemonStatus(options: DaemonOptions = {}): Promise<Daem
     started_at: state?.started_at,
     workspace: state?.workspace,
     state_file: daemonStatePath(options),
-    tray: detectTray(),
+    tray: detectTray(undefined, undefined, options.trayProbe),
     reason: state && !healthy && !alive ? 'stale daemon state; server is not running' : healthy ? undefined : 'server is not reachable',
   };
 }

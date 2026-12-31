@@ -1,0 +1,78 @@
+{
+  "id": "eval-live-feature-markdown-title",
+  "goal": "Add extractTitle(markdown) that returns the first level-one Markdown heading or an empty string.",
+  "repo_path": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-glm-5.2-2026-12-31/workspaces/feature-markdown-title",
+  "constraints": [],
+  "done_criteria": [
+    "Inspect the current Markdown helper",
+    "extractTitle() returns the first level-one heading and ignores lower-level headings"
+  ],
+  "created_at": "2026-12-31T09:48:48.378Z",
+  "mode": "auto",
+  "provider_id": "9router",
+  "model": "cbai/glm-5.2",
+  "thinking": true,
+  "turns": 2,
+  "plan": {
+    "id": "af88a479-8dcc-4489-a150-f9a9a6478732",
+    "task_id": "eval-live-feature-markdown-title",
+    "steps": [
+      {
+        "id": "eval-live-feature-markdown-title-step-1",
+        "intent": "Satisfy: Inspect the current Markdown helper",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file src/markdown.js — lines 1–2 of 2]\n1: export function firstLine(markdown) { return markdown.split('\\n')[0] ?? ''; }\n2: "
+        ]
+      },
+      {
+        "id": "eval-live-feature-markdown-title-step-2",
+        "intent": "Satisfy: extractTitle() returns the first level-one heading and ignores lower-level headings",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file validate.mjs — lines 1–7 of 7]\n1: import assert from 'node:assert/strict';\n2: import { firstLine, extractTitle } from './src/markdown.js';\n3: assert.equal(firstLine('# Hello\\nbody'), '# Hello');\n4: assert.equal(extractTitle('intro\\n# Daedalus Report\\n## Details'), 'Daedalus Report');\n5: assert.equal(extractTitle('## Not level one\\nbody'), '');\n6: console.log('markdown validation passed');\n7: ",
+          "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+          "ok: edited src/markdown.js\nchanged hunk now in the file:\n export function firstLine(markdown) { return markdown.split('\\n')[0] ?? ''; }\n+\n+export function extractTitle(markdown) {\n+  const m = markdown.match(/^#\\s+(.+)$/m);\n+  return m ? m[1].trim() : '';\n+}\nedit guard: ok"
+        ]
+      }
+    ],
+    "version": 1,
+    "status": "complete"
+  },
+  "steps": [
+    {
+      "id": "eval-live-feature-markdown-title-step-1",
+      "intent": "Satisfy: Inspect the current Markdown helper",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file src/markdown.js — lines 1–2 of 2]\n1: export function firstLine(markdown) { return markdown.split('\\n')[0] ?? ''; }\n2: "
+      ]
+    },
+    {
+      "id": "eval-live-feature-markdown-title-step-2",
+      "intent": "Satisfy: extractTitle() returns the first level-one heading and ignores lower-level headings",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file validate.mjs — lines 1–7 of 7]\n1: import assert from 'node:assert/strict';\n2: import { firstLine, extractTitle } from './src/markdown.js';\n3: assert.equal(firstLine('# Hello\\nbody'), '# Hello');\n4: assert.equal(extractTitle('intro\\n# Daedalus Report\\n## Details'), 'Daedalus Report');\n5: assert.equal(extractTitle('## Not level one\\nbody'), '');\n6: console.log('markdown validation passed');\n7: ",
+        "Read-only inspection does not complete this implementation step. Use a mutating tool (write_file, edit_file, create_dir) or run_command before marking it done; validation will verify the change.",
+        "ok: edited src/markdown.js\nchanged hunk now in the file:\n export function firstLine(markdown) { return markdown.split('\\n')[0] ?? ''; }\n+\n+export function extractTitle(markdown) {\n+  const m = markdown.match(/^#\\s+(.+)$/m);\n+  return m ? m[1].trim() : '';\n+}\nedit guard: ok"
+      ]
+    }
+  ],
+  "status": "done",
+  "last_observation": "ok: edited src/markdown.js\nchanged hunk now in the file:\n export function firstLine(markdown) { return markdown.split('\\n')[0] ?? ''; }\n+\n+export function extractTitle(markdown) {\n+  const m = markdown.match(/^#\\s+(.+)$/m);\n+  return m ? m[1].trim() : '';\n+}\nedit guard: ok",
+  "last_tool_call_id": "call_b4fd940f019e465caf5bff98",
+  "tool_result": {
+    "call_id": "call_b4fd940f019e465caf5bff98",
+    "status": "ok",
+    "output": "edited src/markdown.js\nchanged hunk now in the file:\n export function firstLine(markdown) { return markdown.split('\\n')[0] ?? ''; }\n+\n+export function extractTitle(markdown) {\n+  const m = markdown.match(/^#\\s+(.+)$/m);\n+  return m ? m[1].trim() : '';\n+}\nedit guard: ok",
+    "truncated": false,
+    "meta": {
+      "path": "src/markdown.js",
+      "replacements": 1,
+      "edits": 1,
+      "tool": "edit_file",
+      "mutating": true
+    }
+  }
+}

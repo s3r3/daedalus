@@ -122,31 +122,31 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
   return (
     <Panel title="Panel Skema" data-testid="dokumen-schema-panel">
       {!document?.schema ? (
-        <p className="px-1 py-1 text-[11px] text-muted" data-testid="dokumen-schema-empty">
+        <p className="px-1 py-1 text-xs text-muted" data-testid="dokumen-schema-empty">
           {loading ? 'Memuat…' : 'Belum ada skema. Lampirkan sumber (PDF/DOCX/EML) lalu kirim tujuan ekstraksi — usulan skema muncul di sini untuk disetujui sebelum data dibaca.'}
           {error ? <span className="block opacity-80">{error}</span> : null}
         </p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           {staged ? (
-            <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px]" data-testid="dokumen-schema-staged">
+            <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs" data-testid="dokumen-schema-staged">
               Usulan skema menunggu persetujuan — periksa, sunting, lalu tekan <strong>Ekstrak</strong>.
             </p>
           ) : (
-            <p className="text-[11px] text-muted">Skema disetujui. Suntingan tersimpan dipakai ekstraksi berikutnya.</p>
+            <p className="text-xs text-muted">Skema disetujui. Suntingan tersimpan dipakai ekstraksi berikutnya.</p>
           )}
           <div className="flex flex-col gap-1" data-testid="dokumen-schema-fields">
             {fields.map((field, index) => (
               <div key={index} className="flex items-center gap-1">
                 <input
                   aria-label={`nama field ${index + 1}`}
-                  className="h-6 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 font-mono text-[11px]"
+                  className="h-6 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 font-mono text-xs"
                   value={field.name}
                   onChange={(e) => patchField(index, { name: e.target.value })}
                 />
                 <select
                   aria-label={`tipe field ${field.name}`}
-                  className="h-6 rounded border border-line bg-surface px-1 text-[11px]"
+                  className="h-6 rounded border border-line bg-surface px-1 text-xs"
                   value={field.type}
                   onChange={(e) => patchField(index, { type: e.target.value as FieldDef['type'] })}
                 >
@@ -154,7 +154,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
-                <label className="flex items-center gap-0.5 text-[10px] text-muted" title="wajib">
+                <label className="flex items-center gap-0.5 text-xs text-muted" title="wajib">
                   <input type="checkbox" checked={Boolean(field.required)} onChange={(e) => patchField(index, { required: e.target.checked })} />
                   wajib
                 </label>
@@ -172,7 +172,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
               <select
                 aria-label="pakai templat tersimpan"
                 data-testid="dokumen-schema-template-picker"
-                className="h-6 max-w-40 rounded border border-line bg-surface px-1 text-[11px]"
+                className="h-6 max-w-40 rounded border border-line bg-surface px-1 text-xs"
                 defaultValue=""
                 onChange={(e) => {
                   if (e.target.value) applyTemplate(e.target.value)
@@ -188,7 +188,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
                 ))}
               </select>
             ) : null}
-            <select aria-label="target ekstraksi" className="h-6 rounded border border-line bg-surface px-1 text-[11px]" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <select aria-label="target ekstraksi" className="h-6 rounded border border-line bg-surface px-1 text-xs" value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="per_doc">per dokumen</option>
               <option value="per_page">per halaman</option>
               <option value="per_row">per baris</option>
@@ -205,8 +205,8 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
               <Play className="size-3.5" aria-hidden /> {releasing ? 'Melepas…' : 'Ekstrak'}
             </Button>
           ) : null}
-          {saveNote ? <p className="text-[10px] text-muted">{saveNote}</p> : null}
-          {note ? <p className="text-[10px] text-muted">{note}</p> : null}
+          {saveNote ? <p className="text-xs text-muted">{saveNote}</p> : null}
+          {note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       )}
     </Panel>
@@ -276,18 +276,18 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
   return (
     <Panel title="Outline" data-testid="dokumen-outline-panel">
       {!document || document.sections.length === 0 ? (
-        <p className="px-1 py-1 text-[11px] text-muted" data-testid="dokumen-outline-empty">
+        <p className="px-1 py-1 text-xs text-muted" data-testid="dokumen-outline-empty">
           {loading ? 'Memuat…' : 'Belum ada kerangka. Tulis topik/tujuan dokumen di composer — kerangka diusulkan di sini untuk disetujui sebelum penulisan.'}
           {error ? <span className="block opacity-80">{error}</span> : null}
         </p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           {staged ? (
-            <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px]" data-testid="dokumen-outline-staged">
+            <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs" data-testid="dokumen-outline-staged">
               Kerangka menunggu persetujuan — sunting judul/poin, lalu tekan <strong>Susun</strong>.
             </p>
           ) : resumable ? (
-            <p className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[11px]" data-testid="dokumen-outline-resumable">
+            <p className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-xs" data-testid="dokumen-outline-resumable">
               Penulisan terhenti — {unwrittenCount} bab masih kerangka. Tekan <strong>Lanjutkan</strong> untuk menulis sisanya; bab yang sudah tertulis tidak ditulis ulang.
             </p>
           ) : null}
@@ -297,10 +297,10 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
               return (
                 <li key={section.id} className="rounded border border-line bg-surface p-1.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-semibold text-muted">{index + 1}.</span>
+                    <span className="text-xs font-semibold text-muted">{index + 1}.</span>
                     <input
                       aria-label={`judul bab ${index + 1}`}
-                      className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 text-[11px] font-medium"
+                      className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 text-xs font-medium"
                       value={section.title}
                       onChange={(e) => setDrafts((c) => c.map((d) => (d.id === section.id ? { ...d, title: e.target.value } : d)))}
                     />
@@ -312,7 +312,7 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
                   </div>
                   <textarea
                     aria-label={`poin bab ${index + 1}`}
-                    className="mt-1 w-full rounded border border-line bg-surface-base px-1.5 py-1 text-[11px]"
+                    className="mt-1 w-full rounded border border-line bg-surface-base px-1.5 py-1 text-xs"
                     rows={2}
                     value={section.points}
                     onChange={(e) => setDrafts((c) => c.map((d) => (d.id === section.id ? { ...d, points: e.target.value } : d)))}
@@ -343,8 +343,8 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
               </Button>
             ) : null}
           </div>
-          {continueNote ? <p className="text-[10px] text-muted">{continueNote}</p> : null}
-          {note ? <p className="text-[10px] text-muted">{note}</p> : null}
+          {continueNote ? <p className="text-xs text-muted">{continueNote}</p> : null}
+          {note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       )}
     </Panel>
@@ -379,10 +379,10 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
         {document && document.sources.length > 0 ? (
           <ul className="flex flex-col gap-1" data-testid="dokumen-sources-list">
             {document.sources.map((source) => (
-              <li key={source.id} className="flex items-center gap-1.5 rounded border border-line bg-surface px-1.5 py-1 text-[11px]">
+              <li key={source.id} className="flex items-center gap-1.5 rounded border border-line bg-surface px-1.5 py-1 text-xs">
                 <FilePlus2 className="size-3.5 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-medium" title={source.filename}>{source.filename}</span>
-                <span className="text-[10px] text-muted">{source.pages > 0 ? `${source.pages} hlm` : '—'}</span>
+                <span className="text-xs text-muted">{source.pages > 0 ? `${source.pages} hlm` : '—'}</span>
                 <span
                   className={cn(
                     'rounded border px-1 py-0.5 text-[9px] font-semibold uppercase',
@@ -391,17 +391,17 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
                 >
                   {source.status === 'parsed' ? 'terbaca' : source.status === 'failed' ? 'gagal' : source.status}
                 </span>
-                {source.docType ? <span className="text-[10px] text-muted">{source.docType}</span> : null}
+                {source.docType ? <span className="text-xs text-muted">{source.docType}</span> : null}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-[11px] text-muted">Belum ada sumber. Lampirkan berkas dari panel Workspace di bawah, atau ketik jalurnya:</p>
+          <p className="text-xs text-muted">Belum ada sumber. Lampirkan berkas dari panel Workspace di bawah, atau ketik jalurnya:</p>
         )}
         <div className="flex gap-1">
           <input
             aria-label="jalur berkas sumber"
-            className="h-6 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 font-mono text-[11px]"
+            className="h-6 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 font-mono text-xs"
             placeholder="berkas/invoice.pdf"
             value={path}
             onChange={(e) => setPath(e.target.value)}
@@ -413,7 +413,7 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
             Lampirkan
           </Button>
         </div>
-        {note ? <p className="text-[10px] text-muted">{note}</p> : null}
+        {note ? <p className="text-xs text-muted">{note}</p> : null}
       </div>
     </Panel>
   )

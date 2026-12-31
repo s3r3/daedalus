@@ -276,16 +276,110 @@ function formatPathList(files: string[]): string {
  * `workspaces`, a whole-repo aggregate script run proves nothing about a
  * task that touched one member (or a loose folder): the checks are
  * discovered per affected package and run from that package's directory.
- * Without a `workspaces` field the project is single-package and this is
- * exactly discoverChecks. Packages are deduped, the root package runs last,
- * and check names carry their package (`test (core)`) only when more than
- * one package is checked.
+ * Without a `workspaces` field (or when the root itself has no
+ * package.json), discovery falls through to nearest-ancestor resolution
+ * so a bare parent folder still validates the package its changes touch.
+ * Packages are deduped, the root package runs last, and check names carry
+ * their package (`test (core)`) only when more than one package is checked.
  */
+/**
+ * Nearest-package checks for workspaces whose ROOT has no package.json
+ * (a bare parent folder) but whose changed files live in a package below
+ * it. Resolves each changed file to its closest ancestor package.json and
+ * returns that package's checks run from its directory. A file with no
+ * package ancestor is an outside file (recorded in the note). This closes
+ * the completion-gate hole where a bare parent root skipped validation
+ * entirely, letting a broken subproject build still report success.
+ */
+function discoverNearestPackageChecks(
+  workspaceRoot: string,
+  changedFiles: string[],
+): ScopedCheckDiscovery {
+  const owners = new Map<string, string>(); // rel dir -> absolute dir
+  const ordered: string[] = [];
+  const outsideFiles: string[] = [];
+  const seenOutside = new Set<string>();
+  for (const file of changedFiles) {
+    const rel = normalizeChangedPath(workspaceRoot, file);
+    if (rel === undefined) {
+      if (!seenOutside.has(file)) {
+        seenOutside.add(file);
+        outsideFiles.push(file);
+      }
+      continue;
+    }
+    let dir = rel;
+    try {
+      if (statSync(join(workspaceRoot, dir)).isFile()) dir = posixDirname(dir);
+    } catch {
+      dir = posixDirname(dir);
+    }
+    let owner: string | undefined;
+    let ancestor = dir;
+    if (existsSync(join(workspaceRoot, 'package.json'))) {
+      // The root itself is a package: a change anywhere beneath it is
+      // owned by '' (check cwd stays undefined so it runs from the root).
+      owner = '';
+    } else {
+      while (ancestor !== '') {
+        if (existsSync(join(workspaceRoot, ancestor, 'package.json'))) {
+          owner = ancestor;
+          break;
+        }
+        ancestor = posixDirname(ancestor);
+      }
+    }
+    if (owner === undefined) {
+      if (!seenOutside.has(rel)) {
+        seenOutside.add(rel);
+        outsideFiles.push(rel);
+      }
+      continue;
+    }
+    const abs = join(workspaceRoot, owner);
+    if (!owners.has(owner)) {
+      owners.set(owner, abs);
+      ordered.push(owner);
+    }
+  }
+  const labels: string[] = [];
+  const commands: ValidationCommand[] = [];
+  const multi = ordered.length > 1;
+  for (const dir of ordered) {
+    const pkg = readPackageJson(join(workspaceRoot, dir));
+    const name = typeof pkg?.name === 'string' && pkg.name.trim() !== '' ? pkg.name.trim() : undefined;
+    const label = name ?? basename(dir);
+    labels.push(label);
+    for (const check of discoverChecks(join(workspaceRoot, dir))) {
+      commands.push({
+        ...check,
+        cwd: dir,
+        ...(multi ? { name: `${check.name} (${label})` } : {}),
+      });
+    }
+  }
+  let note: string | undefined;
+  if (commands.length === 0) {
+    const reasons: string[] = [];
+    if (outsideFiles.length > 0) reasons.push(`changed files are outside any package with a package.json (${formatPathList(outsideFiles)})`);
+    if (ordered.length > 0) reasons.push(`changed packages define no test/lint/build checks (${labels.join(', ')})`);
+    note = reasons.join('; ') || undefined;
+  } else {
+    note = `checks scoped to nearest package${multi ? 's' : ''}: ${labels.join(', ')}`;
+  }
+  return { commands, scoped: true, packages: labels, outsideFiles, ...(note ? { note } : {}) };
+}
+
 export function discoverScopedChecks(workspaceRoot: string, changedFiles: string[]): ScopedCheckDiscovery {
   const rootPkg = readPackageJson(workspaceRoot);
   const patterns = workspacePatterns(rootPkg);
   if (!rootPkg || patterns.length === 0) {
-    return { commands: discoverChecks(workspaceRoot), scoped: false, packages: [], outsideFiles: [] };
+    // Single-package detection via the root only misses projects whose
+    // task touched a subpackage beneath a workspace root WITH NO package.json
+    // (a bare parent folder, the reported completion-gate bug). Resolve each
+    // changed file to its nearest package.json owner below the root: those
+    // owners' checks are the only ones that can actually validate the change.
+    return discoverNearestPackageChecks(workspaceRoot, changedFiles);
   }
   const members = workspaceMemberDirs(workspaceRoot, patterns);
   const affected: string[] = [];

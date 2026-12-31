@@ -54,10 +54,10 @@ const HOVER_OPEN_MS: u64 = 120;
 const LEAVE_CLOSE_MS: u64 = 300;
 const POLL_MS: u64 = 2000;
 
-const COLLAPSED_W: i32 = 280;
-const COLLAPSED_H: i32 = 52;
-const EXPANDED_W: i32 = 480;
-const EXPANDED_H: i32 = 380;
+const COLLAPSED_W: i32 = 200;
+const COLLAPSED_H: i32 = 46;
+const EXPANDED_W: i32 = 440;
+const MASCOT_SIZE: i32 = 112;
 
 fn server_addr() -> String {
     std::env::var("DAEDALUS_ISLAND_SERVER").unwrap_or_else(|_| "127.0.0.1:3080".to_string())
@@ -404,6 +404,27 @@ fn daemon_token() -> Option<String> {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default)]
+struct ApprovalItem {
+    id: String,
+    key: String,
+}
+
+#[derive(Debug, Clone, Default)]
+struct QuestionOption {
+    label: String,
+    description: String,
+}
+
+#[derive(Debug, Clone, Default)]
+struct QuestionItem {
+    id: String,
+    task_id: String,
+    question: String,
+    options: Vec<QuestionOption>,
+    allow_free_text: bool,
+}
+
+#[derive(Debug, Clone, Default)]
 struct TaskRow {
     turn_id: String,
     task_id: String,
@@ -417,6 +438,8 @@ struct TaskRow {
     validation_failures: usize,
     pending: usize,
     updated_at: String,
+    approvals: Vec<ApprovalItem>,
+    questions: Vec<QuestionItem>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -425,6 +448,7 @@ struct IslandState {
     running: usize,
     paused: usize,
     failed: usize,
+    question: Option<TaskRow>,
     approval: Option<TaskRow>,
     questions: usize,
     rows: Vec<TaskRow>,
@@ -466,17 +490,60 @@ fn derive_state(runs_json: &Json, workspace: &str) -> IslandState {
             if status == "failed" {
                 st.failed += 1;
             }
-            let approvals = turn
+            let approvals_arr = turn
                 .get("pending_approvals")
                 .and_then(|v| v.as_arr())
-                .map(|a| a.len())
-                .unwrap_or(0);
-            let questions = turn
+                .unwrap_or(&[]);
+            let approvals: Vec<ApprovalItem> = approvals_arr
+                .iter()
+                .map(|a| ApprovalItem {
+                    id: a.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    key: a.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                })
+                .collect();
+            let questions_arr = turn
                 .get("pending_questions")
                 .and_then(|v| v.as_arr())
-                .map(|a| a.len())
-                .unwrap_or(0);
-            st.questions += questions;
+                .unwrap_or(&[]);
+            let questions: Vec<QuestionItem> = questions_arr
+                .iter()
+                .map(|q| {
+                    let options = q
+                        .get("options")
+                        .and_then(|v| v.as_arr())
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(|o| QuestionOption {
+                            label: o.get("label").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            description: o
+                                .get("description")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string(),
+                        })
+                        .filter(|o| !o.label.is_empty())
+                        .collect();
+                    QuestionItem {
+                        id: q.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                        task_id: q
+                            .get("task_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        question: q
+                            .get("question")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        options,
+                        allow_free_text: q
+                            .get("allow_free_text")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
+                    }
+                })
+                .collect();
+            st.questions += questions.len();
             let row = TaskRow {
                 turn_id,
                 task_id: task_id.clone(),
@@ -495,15 +562,20 @@ fn derive_state(runs_json: &Json, workspace: &str) -> IslandState {
                     Some(Json::Num(n)) => *n as usize,
                     _ => 0,
                 },
-                pending: approvals + questions,
+                pending: approvals.len() + questions.len(),
                 updated_at: turn
                     .get("updated_at")
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string(),
+                approvals,
+                questions,
             };
-            if approvals > 0 && st.approval.is_none() && !task_id.is_empty() {
+            if !row.approvals.is_empty() && st.approval.is_none() && !task_id.is_empty() {
                 st.approval = Some(row.clone());
+            }
+            if !row.questions.is_empty() && st.question.is_none() && !task_id.is_empty() {
+                st.question = Some(row.clone());
             }
             // Tidak dipotong 12 di sini: derivasi pill butuh SEMUA turn;
             // pemotongan tampilan dilakukan di rebuild_tasks.
@@ -644,6 +716,42 @@ fn now_unix() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Pill clock text (`HH:MM`, 24h local) — the isle-style "it shows the
+/// time" affordance, updated once a minute. `glib::DateTime::now_local` is
+/// the direct Wayland-clock read; `format("%H:%M")` follows the user's
+/// locale timezone without pulling in chrono.
+fn pill_clock_text() -> String {
+    glib::DateTime::now_local()
+        .ok()
+        .and_then(|dt| dt.format("%H:%M").ok())
+        .map(|g| g.to_string())
+        .unwrap_or_else(|| "--:--".to_string())
+}
+
+/// Collapsed pill width for a status label: a comfortable text estimate
+/// (label chars × average glyph advance) plus the fixed dot + clock +
+/// padding so a long approval line widens the pill and a short idle line
+/// keeps it compact — the isle sense that the notch breathes with content.
+fn pill_width_for_label(label: &str) -> f64 {
+    // avatar(34) + gaps(8×2) + clock "HH:MM"(~34) + padding(2×14) ≈ 112.
+    let fixed = 114.0;
+    // 6.2px per char at the 12px status face keeps one-line labels honest
+    // without measuring real Pango metrics (no TextLayout plumbing needed).
+    let text = label.chars().count() as f64 * 6.2;
+    (fixed + text).clamp(196.0, 360.0)
+}
+
+/// Push the current pill label/status into the collapsed pill + expanded
+/// panel status line and breathe the collapsed width.
+fn apply_pill_label(ui: &Ui, state: &SharedState, root: &GtkBox, label: &str) {
+    ui.status.set_text(label);
+    {
+        let mut s = state.borrow_mut();
+        s.collapsed_w = pill_width_for_label(label);
+    }
+    animate_pill_width(state, root);
 }
 
 #[derive(Debug, Clone, Default)]
@@ -845,7 +953,7 @@ fn derive_pill(rows: &[TaskRow], memory: &mut std::collections::HashMap<String, 
             }
         }
         "done" => "✓ Selesai".to_string(),
-        _ => "Dae Captain".to_string(),
+        _ => "Siap".to_string(),
     };
     let dot = match status {
         "idle" | "done" => "green",
@@ -947,19 +1055,42 @@ enum Msg {
     ChatDone,
     ChatError(String),
     Note(String),
+    AgentLoaded(Result<AgentConfig, String>),
+    AgentSaved(Result<AgentConfig, String>),
 }
+
+#[derive(Debug, Clone, Default)]
+struct AgentConfig {
+    provider_id: String,
+    name: String,
+    base_url: String,
+    model: String,
+    models: Vec<String>,
+    provider_test: String,
+}
+
+const AGENT_PROVIDER_ID: &str = "local-agent";
+const AGENT_PROVIDER_NAME: &str = "Agent Lokal";
 
 // Pengirim antar-thread (std mpsc; glib 0.21 menghapus MainContext::channel).
 type Tx = std::sync::mpsc::Sender<Msg>;
 
 #[derive(Clone)]
 struct Ui {
-    pill_dot: gtk4::DrawingArea,
+    pill_mascot: gtk4::DrawingArea,
     pill_btn: Button,
     mascot_area: gtk4::DrawingArea,
     status: Label,
+    clock: Label,
+    panel_status: Label,
+    detail: Label,
+    progress: gtk4::ProgressBar,
     peek_box: GtkBox,
     peek_label: Label,
+    peek_actions: GtkBox,
+    peek_free_entry: Entry,
+    peek_free_btn: Button,
+    peek_free_row: GtkBox,
     engine_labels: Vec<Label>,
     tasks_inner: GtkBox,
     transcript: TextView,
@@ -968,8 +1099,15 @@ struct Ui {
     entry: Entry,
     chat_box: GtkBox,
     tasks_box: GtkBox,
+    settings_box: GtkBox,
     chat_tab: Button,
     tasks_tab: Button,
+    settings_btn: Button,
+    agent_status: Label,
+    agent_url: Entry,
+    agent_key: Entry,
+    agent_model: Entry,
+    agent_btn: Button,
 }
 
 #[derive(Default)]
@@ -979,11 +1117,24 @@ struct UiState {
     vel: f64,
     last_tick: Option<Instant>,
     tick_active: bool,
+    /// Fixed-timestep accumulator (seconds) so the spring integrates at a
+    /// deterministic dt regardless of render-frame cadence — RK4 then
+    /// produces the same 3.5% overshoot / 0.57s settle on 60Hz and 144Hz.
+    anim_acc: f64,
+    /// Current collapsed pill width (px). Starts at COLLAPSED_W and grows
+    /// to fit a longer status label (e.g. an approval line), shrinking
+    /// back when the label shortens.
+    collapsed_w: f64,
+    /// Spring-animated collapsed width, so label changes breathe smoothly.
+    w_pos: f64,
+    w_vel: f64,
     hover_timer: Option<glib::SourceId>,
     leave_timer: Option<glib::SourceId>,
     entry_focused: bool,
+    settings_open: bool,
     chat_busy: bool,
     assistant_started: bool,
+    question: Option<TaskRow>,
     approval: Option<TaskRow>,
     workspace: String,
     // Keadaan pill (port Dae Captain): status turunan terakhir, memori
@@ -994,6 +1145,7 @@ struct UiState {
     pill_dot: &'static str,
     pill_progress: Option<(usize, usize)>,
     pill_memory: std::collections::HashMap<String, PillMem>,
+    pill_ticking: bool,
     last_rows: Vec<TaskRow>,
     last_notified: Option<String>,
     prefs: Prefs,
@@ -1002,6 +1154,8 @@ struct UiState {
     mascot_pose: String,
     idle_since: Option<Instant>,
     pupil: (f64, f64),
+    mascot_t0: Option<Instant>,
+    mascot_ticking: bool,
 }
 
 type SharedState = Rc<RefCell<UiState>>;
@@ -1020,56 +1174,216 @@ fn apply_corner(window: &ApplicationWindow, corner: &str) {
     window.set_anchor(Edge::Right, corner == "right");
 }
 
+// Fixed-timestep for the spring: isle's frame-rate independence. A coarser
+// dt still integrates the same analytic spring; 1/240 is small enough that
+// RK4's truncation error is invisible while remaining cheap.
+const SPRING_DT: f64 = 1.0 / 240.0;
+
+/// One semi-implicit-Euler step of the damped spring (derivative pair).
+/// Returns (dpos, dvel) so RK4 can call it four times per step.
+#[inline]
+fn spring_derivs(target: f64, pos: f64, vel: f64) -> (f64, f64) {
+    // x' = v ; v' = k*(target - x) - c*v
+    (vel, SPRING_STIFFNESS * (target - pos) - SPRING_DAMPING * vel)
+}
+
+/// Advance (pos, vel) by `dt` using classic fourth-order Runge-Kutta deep.
+/// Deterministic per fixed step; overshoot ≈3.5%, settle ≈0.57s at 155/18.
+#[inline]
+fn spring_rk4(target: f64, pos: f64, vel: f64, dt: f64) -> (f64, f64) {
+    let (k1x, k1v) = spring_derivs(target, pos, vel);
+    let (k2x, k2v) = spring_derivs(target, pos + dt * 0.5 * k1x, vel + dt * 0.5 * k1v);
+    let (k3x, k3v) = spring_derivs(target, pos + dt * 0.5 * k2x, vel + dt * 0.5 * k2v);
+    let (k4x, k4v) = spring_derivs(target, pos + dt * k3x, vel + dt * k3v);
+    (
+        pos + dt / 6.0 * (k1x + 2.0 * k2x + 2.0 * k3x + k4x),
+        vel + dt / 6.0 * (k1v + 2.0 * k2v + 2.0 * k3v + k4v),
+    )
+}
+
 fn start_anim(state: &SharedState, root: &GtkBox, panel: &GtkBox, target: bool) {
+    let show_panel;
     {
         let mut s = state.borrow_mut();
         s.target_expanded = target;
+        s.anim_acc = 0.0;
         if target {
-            // Tumbuh dari pill: panel harus terlihat dulu.
-            // (panel disembunyikan lagi saat animasi mengecil selesai.)
+            s.pos = s.pos.min(0.999);
         }
+        show_panel = target || s.pos > 0.001;
         if s.tick_active {
             return;
         }
         s.tick_active = true;
         s.last_tick = Some(Instant::now());
     }
-    panel.set_visible(true);
+    if target {
+        root.add_css_class("expanded");
+    } else if !show_panel {
+        root.remove_css_class("expanded");
+    }
+    if show_panel {
+        panel.set_visible(true);
+    }
     let state2 = state.clone();
     let root2 = root.clone();
     let panel2 = panel.clone();
     root.add_tick_callback(move |_, _| {
         let mut s = state2.borrow_mut();
         let now = Instant::now();
-        let dt = s
+        let frame_dt = s
             .last_tick
             .map(|t| now.duration_since(t).as_secs_f64())
-            .unwrap_or(0.016)
-            .clamp(0.0, 0.05);
+            .unwrap_or(SPRING_DT)
+            .min(0.05);
         s.last_tick = Some(now);
+        s.anim_acc += frame_dt;
         let target_pos = if s.target_expanded { 1.0 } else { 0.0 };
-        // Spring semi-implicit Euler (stabil untuk dt kecil).
-        let accel = SPRING_STIFFNESS * (target_pos - s.pos) - SPRING_DAMPING * s.vel;
-        s.vel += accel * dt;
-        s.pos += s.vel * dt;
-        let settled = (target_pos - s.pos).abs() < 0.001 && s.vel.abs() < 0.01;
-        if settled {
+        let w_target = s.collapsed_w;
+        // Deterministic sub-stepping: digest accumulated real time in fixed
+        // SPRING_DT slices, so a slow 144Hz frame and a fast 60Hz frame
+        // both integrate the exact same spring path.
+        while s.anim_acc >= SPRING_DT {
+            let (np, nv) = spring_rk4(target_pos, s.pos, s.vel, SPRING_DT);
+            s.pos = np;
+            s.vel = nv;
+            let (nw, nwv) = spring_rk4(w_target, s.w_pos, s.w_vel, SPRING_DT);
+            s.w_pos = nw;
+            s.w_vel = nwv;
+            s.anim_acc -= SPRING_DT;
+        }
+        let pos_settled = (target_pos - s.pos).abs() < 0.001 && s.vel.abs() < 0.01;
+        let w_settled = (w_target - s.w_pos).abs() < 0.25 && s.w_vel.abs() < 0.5;
+        if pos_settled {
             s.pos = target_pos;
             s.vel = 0.0;
+        }
+        if w_settled {
+            s.w_pos = w_target;
+            s.w_vel = 0.0;
+        }
+        let settled = pos_settled && w_settled;
+        if settled {
+            s.anim_acc = 0.0;
             s.tick_active = false;
         }
         let pos = s.pos;
-        let w = (COLLAPSED_W as f64 + pos * (EXPANDED_W - COLLAPSED_W) as f64) as i32;
-        let h = (COLLAPSED_H as f64 + pos * (EXPANDED_H - COLLAPSED_H) as f64) as i32;
+        let collapsed = s.w_pos;
+        let w = (collapsed + pos * (EXPANDED_W as f64 - collapsed)) as i32;
+        // Dynamic panel height: measured natural height of the panel content
+        // (chat/queue/settings visibility changes it), spring-interpolated
+        // from the collapsed pill height.
+        let panel_h = panel2.measure(Orientation::Vertical, EXPANDED_W).1.max(0) as f64;
+        let h = (COLLAPSED_H as f64 + pos * panel_h) as i32;
         root2.set_size_request(w, h);
         if settled {
             if !s.target_expanded {
                 panel2.set_visible(false);
+                root2.remove_css_class("expanded");
+                s.settings_open = false;
             }
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
         }
+    });
+}
+
+/// Animate the collapsed pill width toward `state.collapsed_w` (or snap when
+/// GTK animations are disabled). Only runs while the panel is collapsed.
+fn animate_pill_width(state: &SharedState, root: &GtkBox) {
+    {
+        let mut s = state.borrow_mut();
+        if s.target_expanded || s.pill_ticking {
+            return;
+        }
+        let target = s.collapsed_w;
+        if (target - s.w_pos).abs() < 0.5 {
+            return;
+        }
+        let animations_on = gtk4::Settings::default()
+            .map(|s| s.is_gtk_enable_animations())
+            .unwrap_or(true);
+        if !animations_on {
+            s.w_pos = target;
+            s.w_vel = 0.0;
+            root.set_size_request(target as i32, COLLAPSED_H);
+            return;
+        }
+        s.pill_ticking = true;
+        s.last_tick = Some(Instant::now());
+    }
+    let state2 = state.clone();
+    let root2 = root.clone();
+    root.add_tick_callback(move |_, _| {
+        let mut s = state2.borrow_mut();
+        let now = Instant::now();
+        let frame_dt = s
+            .last_tick
+            .map(|t| now.duration_since(t).as_secs_f64())
+            .unwrap_or(SPRING_DT)
+            .min(0.05);
+        s.last_tick = Some(now);
+        s.anim_acc += frame_dt;
+        let target = s.collapsed_w;
+        while s.anim_acc >= SPRING_DT {
+            let (np, nv) = spring_rk4(target, s.w_pos, s.w_vel, SPRING_DT);
+            s.w_pos = np;
+            s.w_vel = nv;
+            s.anim_acc -= SPRING_DT;
+        }
+        let settled = (target - s.w_pos).abs() < 0.25 && s.w_vel.abs() < 0.5;
+        if settled {
+            s.w_pos = target;
+            s.w_vel = 0.0;
+            s.anim_acc = 0.0;
+            s.pill_ticking = false;
+        }
+        let w = if s.target_expanded {
+            EXPANDED_W
+        } else {
+            s.w_pos as i32
+        };
+        root2.set_size_request(w, COLLAPSED_H);
+        if settled {
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
+/// Frame-clock loop for the animated mascot: redraws both the pill avatar
+/// and the expanded mascot every display frame. Runs for the app lifetime
+/// via `add_tick_callback` (GLib frame clock, non-blocking).
+fn ensure_mascot_tick(
+    state: &SharedState,
+    pill: &gtk4::DrawingArea,
+    panel_area: &gtk4::DrawingArea,
+) {
+    {
+        let mut s = state.borrow_mut();
+        if s.mascot_ticking {
+            return;
+        }
+        s.mascot_ticking = true;
+        if s.mascot_t0.is_none() {
+            s.mascot_t0 = Some(Instant::now());
+        }
+    }
+    let state2 = state.clone();
+    let pill2 = pill.clone();
+    let panel2 = panel_area.clone();
+    pill.add_tick_callback(move |_, _| {
+        let expanded = {
+            let s = state2.borrow();
+            s.target_expanded || s.pos > 0.001
+        };
+        pill2.queue_draw();
+        if expanded {
+            panel2.queue_draw();
+        }
+        glib::ControlFlow::Continue
     });
 }
 
@@ -1165,31 +1479,63 @@ fn save_prefs(p: &Prefs) {
     let _ = std::fs::write(&path, body);
 }
 
-// Gambar dot pill: ring progres (kalau ada fraksi) + titik status.
-// Menggantikan Label "●" + kelas CSS dot-*.
-fn draw_pill_dot(cr: &gtk4::cairo::Context, dot: &str, progress: Option<(usize, usize)>) {
-    let size = 28.0;
-    let cx = size / 2.0;
-    let cy = size / 2.0;
+// Avatar maskot di pill: crop kepala maskot dalam lingkaran, dengan ring
+// tipis berwarna status (busur progres kalau ada fraksi).
+fn draw_pill_avatar(
+    cr: &gtk4::cairo::Context,
+    pose: &str,
+    decor: &str,
+    costume: &str,
+    pupil: (f64, f64),
+    dot: &str,
+    progress: Option<(usize, usize)>,
+    t: f64,
+    w: f64,
+    h: f64,
+) {
+    let size = w.min(h);
+    let cx = w / 2.0;
+    let cy = h / 2.0;
+    let r = size / 2.0 - 1.5;
+    // Latar lingkaran gelap.
+    cr.save().ok();
+    cr.arc(cx, cy, r, 0.0, 2.0 * std::f64::consts::PI);
+    cr.clip();
+    cr.set_source_rgba(0.07, 0.08, 0.14, 1.0);
+    cr.paint().ok();
+    // Crop kepala maskot: viewBox lg (-150..150), pusat kepala di (0,-16),
+    // setengah-lebar 92 unit supaya wajah + telinga + aksesori muat.
+    cr.save().ok();
+    cr.translate(cx - size / 2.0, cy - size / 2.0);
+    mascot::draw_mascot_crop(cr, pose, decor, costume, size, pupil, t, (0.0, -16.0, 184.0, 184.0));
+    cr.restore().ok();
+    cr.restore().ok();
+    // Ring status tipis.
+    let (sr, sg, sb) = hex_rgb(pill_dot_hex(dot));
     if let Some((cur, total)) = progress {
         if total > 0 {
-            // Latar ring redup penuh.
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.18);
-            cr.set_line_width(3.0);
-            cr.arc(cx, cy, 11.0, 0.0, 2.0 * std::f64::consts::PI);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.16);
+            cr.set_line_width(2.0);
+            cr.arc(cx, cy, r, 0.0, 2.0 * std::f64::consts::PI);
             cr.stroke().ok();
-            // Busur progres (mulai atas, searah jarum jam).
             let frac = cur as f64 / total as f64;
-            let (r, g, b) = hex_rgb(pill_dot_hex(dot));
-            cr.set_source_rgb(r, g, b);
-            cr.arc(cx, cy, 11.0, -std::f64::consts::PI / 2.0, -std::f64::consts::PI / 2.0 + frac * 2.0 * std::f64::consts::PI);
+            cr.set_source_rgb(sr, sg, sb);
+            cr.set_line_width(2.0);
+            cr.arc(
+                cx,
+                cy,
+                r,
+                -std::f64::consts::PI / 2.0,
+                -std::f64::consts::PI / 2.0 + frac * 2.0 * std::f64::consts::PI,
+            );
             cr.stroke().ok();
         }
+    } else {
+        cr.set_source_rgba(sr, sg, sb, 0.85);
+        cr.set_line_width(1.5);
+        cr.arc(cx, cy, r, 0.0, 2.0 * std::f64::consts::PI);
+        cr.stroke().ok();
     }
-    let (r, g, b) = hex_rgb(pill_dot_hex(dot));
-    cr.set_source_rgb(r, g, b);
-    cr.arc(cx, cy, 6.0, 0.0, 2.0 * std::f64::consts::PI);
-    cr.fill().ok();
 }
 
 fn hex_rgb(hex: &str) -> (f64, f64, f64) {
@@ -1279,6 +1625,7 @@ fn rebuild_tasks(ui: &Ui, rows: &[TaskRow], tx: &Tx) {
         let (primary, show_cancel) = row_actions(&row.status, row.paused);
         if let Some(action) = primary {
             let btn = Button::with_label(if action == "pause" { "Jeda" } else { "Lanjut" });
+            btn.add_css_class("action");
             let tx2 = tx.clone();
             let task_id = row.task_id.clone();
             let goal2 = row.goal.clone();
@@ -1290,6 +1637,8 @@ fn rebuild_tasks(ui: &Ui, rows: &[TaskRow], tx: &Tx) {
         }
         if show_cancel {
             let btn = Button::with_label("Batal");
+            btn.add_css_class("action");
+            btn.add_css_class("deny");
             let tx2 = tx.clone();
             let task_id = row.task_id.clone();
             let goal2 = row.goal.clone();
@@ -1456,7 +1805,7 @@ fn chat_stream(tx: &Tx, message: &str, workspace: &str) {
             Err(_) => break,
         }
     }
-    if code != 200 {
+    if code != 200 && code != 201 {
         let mut rest = String::new();
         let _ = reader.read_to_string(&mut rest);
         let _ = tx.send(Msg::ChatError(format!("HTTP {code}: {}", truncate(&rest, 120))));
@@ -1512,10 +1861,241 @@ fn chat_stream(tx: &Tx, message: &str, workspace: &str) {
     let _ = tx.send(Msg::ChatDone);
 }
 
+// ---------------------------------------------------------------------------
+// Koneksi agent (provider LLM) lewat server Daedalus :3080.
+// Server yang memegang provider registry + session (providerId/model);
+// island cuma mengatur lewat /settings, /providers, /providers/test-input.
+// ---------------------------------------------------------------------------
+
+fn fetch_agent_config() -> Result<AgentConfig, String> {
+    let (code, body) = http_get("/settings").map_err(|e| format!("connect: {e}"))?;
+    if code != 200 {
+        return Err(format!("GET /settings -> HTTP {code}"));
+    }
+    let j = parse_json(&body).ok_or_else(|| "respons /settings bukan JSON".to_string())?;
+    let session_provider = j
+        .get("session")
+        .and_then(|s| s.get("providerId"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let session_model = j
+        .get("session")
+        .and_then(|s| s.get("model"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let providers = j.get("providers").and_then(|v| v.as_arr()).unwrap_or(&[]);
+    // Pilih provider session; kalau kosong, provider enabled pertama.
+    let picked = providers
+        .iter()
+        .find(|p| {
+            p.get("id").and_then(|v| v.as_str()) == Some(session_provider.as_str())
+                && !session_provider.is_empty()
+        })
+        .or_else(|| {
+            providers
+                .iter()
+                .find(|p| p.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true))
+        });
+    let mut cfg = AgentConfig {
+        model: session_model,
+        ..Default::default()
+    };
+    if let Some(p) = picked {
+        cfg.provider_id = p.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        cfg.name = p.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        cfg.base_url = p.get("baseUrl").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if let Some(m) = p.get("defaultModel").and_then(|v| v.as_str()) {
+            if cfg.model.is_empty() {
+                cfg.model = m.to_string();
+            }
+        }
+        if let Some(arr) = p.get("models").and_then(|v| v.as_arr()) {
+            cfg.models = arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+        }
+    }
+    Ok(cfg)
+}
+
+/// Tes base URL + daftar model (read-only di server), simpan provider
+/// `local-agent`, lalu set session providerId/model ke provider itu.
+fn connect_agent(base_url: &str, api_key: &str, model: &str) -> Result<AgentConfig, String> {
+    let base_url = base_url.trim().trim_end_matches('/').to_string();
+    if base_url.is_empty() {
+        return Err("Base URL kosong".to_string());
+    }
+    if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
+        return Err("Base URL harus diawali http:// atau https://".to_string());
+    }
+    let api_key = api_key.trim();
+    let key_part = if api_key.is_empty() {
+        String::new()
+    } else {
+        format!(",\"apiKey\":\"{}\"", json_escape(api_key))
+    };
+    // 1. Tes koneksi + ambil daftar model.
+    let test_body = format!(
+        "{{\"baseUrl\":\"{}\",\"type\":\"openai\"{}}}",
+        json_escape(&base_url),
+        key_part
+    );
+    let (code, body) = http_request("POST", "/providers/test-input", Some(&test_body), None)
+        .map_err(|e| format!("connect: {e}"))?;
+    if code != 200 {
+        return Err(format!("Tes koneksi gagal (HTTP {code}): {}", truncate(&body, 120)));
+    }
+    let tj = parse_json(&body).ok_or_else(|| "respons tes bukan JSON".to_string())?;
+    let ok = tj.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+    let models: Vec<String> = tj
+        .get("models")
+        .and_then(|v| v.as_arr())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    if !ok {
+        let msg = tj.get("message").and_then(|v| v.as_str()).unwrap_or("tidak diketahui");
+        return Err(format!("Tes koneksi gagal: {msg}"));
+    }
+    // 2. Simpan/upsert provider.
+    let chosen = if !model.trim().is_empty() {
+        model.trim().to_string()
+    } else {
+        models.first().cloned().unwrap_or_default()
+    };
+    let models_json: Vec<String> = models.iter().map(|m| format!("\"{}\"", json_escape(m))).collect();
+    let provider_body = format!(
+        "{{\"id\":\"{id}\",\"name\":\"{name}\",\"baseUrl\":\"{url}\"{key},\"models\":[{models}],\"defaultModel\":\"{model}\",\"enabled\":true,\"supportsVision\":true}}",
+        id = json_escape(AGENT_PROVIDER_ID),
+        name = json_escape(AGENT_PROVIDER_NAME),
+        url = json_escape(&base_url),
+        key = key_part,
+        models = models_json.join(","),
+        model = json_escape(&chosen),
+    );
+    let (code, body) = http_request("POST", "/providers", Some(&provider_body), None)
+        .map_err(|e| format!("connect: {e}"))?;
+    if code != 200 && code != 201 {
+        return Err(format!("Simpan provider gagal (HTTP {code}): {}", truncate(&body, 120)));
+    }
+    // 3. Set session aktif ke provider + model ini.
+    let session_body = format!(
+        "{{\"providerId\":\"{}\",\"model\":\"{}\"}}",
+        json_escape(AGENT_PROVIDER_ID),
+        json_escape(&chosen)
+    );
+    let (code, body) = http_request("POST", "/settings", Some(&session_body), None)
+        .map_err(|e| format!("connect: {e}"))?;
+    if code != 200 {
+        return Err(format!("Set session gagal (HTTP {code}): {}", truncate(&body, 120)));
+    }
+    Ok(AgentConfig {
+        provider_id: AGENT_PROVIDER_ID.to_string(),
+        name: AGENT_PROVIDER_NAME.to_string(),
+        base_url,
+        model: chosen,
+        models,
+        ..Default::default()
+    })
+}
+
+fn agent_status_text(cfg: &AgentConfig) -> String {
+    if cfg.provider_id.is_empty() || cfg.base_url.is_empty() {
+        return "Belum terhubung ke provider. Isi Base URL lalu klik Hubungkan.".to_string();
+    }
+    let model = if cfg.model.is_empty() { "(model default)".to_string() } else { cfg.model.clone() };
+    let extra = if cfg.models.is_empty() { String::new() } else { format!(" · {} model", cfg.models.len()) };
+    format!("Terhubung: {} · {} · {}{}", cfg.name, cfg.base_url, model, extra)
+}
+
+fn rebuild_peek(ui: &Ui, row: &TaskRow, tx: &Tx, state: &SharedState) {
+    while let Some(child) = ui.peek_actions.first_child() {
+        ui.peek_actions.remove(&child);
+    }
+    if row.approvals.iter().any(|a| !a.id.is_empty()) {
+        ui.peek_label.set_text(&format!(
+            "⚠ Butuh izin: {}",
+            if row.goal.is_empty() { "task".to_string() } else { truncate(&row.goal, 40) }
+        ));
+        let allow_btn = Button::with_label("Izinkan");
+        allow_btn.add_css_class("allow");
+        let deny_btn = Button::with_label("Tolak");
+        deny_btn.add_css_class("deny");
+        let ui2 = ui.clone();
+        let state2 = state.clone();
+        let tx2 = tx.clone();
+        allow_btn.connect_clicked(move |_| {
+            approve_action(&ui2, &state2, &tx2, "grant");
+        });
+        let ui3 = ui.clone();
+        let state3 = state.clone();
+        let tx3 = tx.clone();
+        deny_btn.connect_clicked(move |_| {
+            approve_action(&ui3, &state3, &tx3, "deny");
+        });
+        ui.peek_actions.append(&allow_btn);
+        ui.peek_actions.append(&deny_btn);
+        ui.peek_free_row.set_visible(false);
+    } else if let Some(q) = row.questions.first() {
+        let qtext = if q.question.is_empty() { "Ada pertanyaan dari task" } else { &q.question };
+        ui.peek_label.set_text(&format!("❓ {qtext}"));
+        let qid = q.id.clone();
+        for opt in &q.options {
+            let label = if opt.label.is_empty() { "Opsi" } else { &opt.label };
+            let desc = opt.description.clone();
+            let btn = Button::with_label(label);
+            btn.add_css_class("action");
+            if !desc.is_empty() {
+                btn.set_tooltip_text(Some(&desc));
+            }
+            let ui2 = ui.clone();
+            let state2 = state.clone();
+            let tx2 = tx.clone();
+            let ans = label.to_string();
+            let qid_opt = q.id.clone();
+            btn.connect_clicked(move |_| {
+                answer_question(&ui2, &state2, &tx2, &qid_opt, &ans);
+            });
+            ui.peek_actions.append(&btn);
+        }
+        if q.allow_free_text {
+            let ui2 = ui.clone();
+            let state2 = state.clone();
+            let tx2 = tx.clone();
+            let btn = ui.peek_free_btn.clone();
+            let entry = ui.peek_free_entry.clone();
+            let qid2 = qid.clone();
+            btn.connect_clicked(move |_| {
+                let text = entry.text().trim().to_string();
+                if text.is_empty() {
+                    return;
+                }
+                entry.set_text("");
+                answer_question(&ui2, &state2, &tx2, &qid2, &text);
+            });
+            ui.peek_free_row.set_visible(true);
+        } else {
+            ui.peek_free_row.set_visible(false);
+        }
+    } else {
+        ui.peek_label.set_text(&format!(
+            "⚠ Butuh izin: {}",
+            if row.goal.is_empty() { "task".to_string() } else { truncate(&row.goal, 40) }
+        ));
+        ui.peek_free_row.set_visible(false);
+    }
+    ui.peek_box.set_visible(true);
+}
+
 fn approve_action(ui: &Ui, state: &SharedState, tx: &Tx, decision: &str) {
-    let (task_id, goal) = match state.borrow().approval.clone() {
-        Some(t) => (t.task_id, t.goal),
-        None => return,
+    let (task_id, goal, approval_id) = {
+        let s = state.borrow();
+        let row = match s.approval.clone() {
+            Some(r) => r,
+            None => return,
+        };
+        let approval = row.approvals.iter().find(|a| !a.id.is_empty());
+        let approval_id = approval.map(|a| a.id.clone()).unwrap_or_default();
+        (row.task_id, row.goal, approval_id)
     };
     // Optimistis: peek hilang sekarang; kalau POST gagal, poll berikutnya
     // menampilkannya lagi karena approval masih pending di server.
@@ -1525,26 +2105,102 @@ fn approve_action(ui: &Ui, state: &SharedState, tx: &Tx, decision: &str) {
     let decision = decision.to_string();
     std::thread::spawn(move || {
         let token = daemon_token();
-        let body = format!("{{\"decision\":\"{}\"}}", decision);
-        let path = format!("/tasks/{}/approve", url_encode(&task_id));
-        let verb = if decision == "grant" { "Diizinkan" } else { "Ditolak" };
+        let verb = if decision == "grant" {
+            "Diizinkan"
+        } else {
+            "Ditolak"
+        };
+        let verb_lower = verb.to_lowercase();
+        let (path, body) = if approval_id.is_empty() {
+            (
+                format!("/tasks/{}/approve", url_encode(&task_id)),
+                format!("{{\"decision\":\"{}\"}}", decision),
+            )
+        } else {
+            let dec = if decision == "grant" {
+                "allow"
+            } else {
+                "deny"
+            };
+            (
+                format!(
+                    "/tasks/{}/approvals/{}",
+                    url_encode(&task_id),
+                    url_encode(&approval_id)
+                ),
+                format!("{{\"decision\":\"{}\"}}", dec),
+            )
+        };
         match http_request("POST", &path, Some(&body), token.as_deref()) {
-            Ok((200, _)) => {
-                let _ = tx2.send(Msg::Note(format!(
-                    "{verb}: {}",
-                    if goal.is_empty() { "task".to_string() } else { truncate(&goal, 40) }
-                )));
+            Ok((200, body)) => {
+                let ok = parse_json(&body)
+                    .and_then(|j| j.get("success").and_then(|v| v.as_bool()))
+                    .unwrap_or(true);
+                if ok {
+                    let _ = tx2.send(Msg::Note(format!(
+                        "{verb}: {}",
+                        if goal.is_empty() {
+                            "task".to_string()
+                        } else {
+                            truncate(&goal, 40)
+                        }
+                    )));
+                } else {
+                    let _ = tx2.send(Msg::Note(format!(
+                        "Gagal {verb_lower}: approval tidak lagi pending"
+                    )));
+                }
             }
-            Ok((code, _)) => {
+            Ok((code, body)) => {
                 let _ = tx2.send(Msg::Note(format!(
-                    "Gagal {verb_lower}: HTTP {code}",
-                    verb_lower = verb.to_lowercase()
+                    "Gagal {verb_lower}: HTTP {code} — {}",
+                    truncate(&body, 120)
                 )));
             }
             Err(e) => {
-                let _ = tx2.send(Msg::Note(format!("Gagal {verb_lower}: {e}", verb_lower = verb.to_lowercase())));
+                let _ = tx2.send(Msg::Note(format!("Gagal {verb_lower}: {e}")));
             }
         }
+    });
+}
+
+fn answer_question(ui: &Ui, state: &SharedState, tx: &Tx, question_id: &str, answer: &str) {
+    let (task_id, goal) = match state.borrow().question.clone() {
+        Some(t) => (t.task_id, t.goal),
+        None => return,
+    };
+    ui.peek_box.set_visible(false);
+    state.borrow_mut().question = None;
+    let tx2 = tx.clone();
+    let task_id = task_id.clone();
+    let question_id = question_id.to_string();
+    let answer = answer.to_string();
+    std::thread::spawn(move || {
+        let token = daemon_token();
+        let path = format!(
+            "/tasks/{}/questions/{}",
+            url_encode(&task_id),
+            url_encode(&question_id)
+        );
+        let body = format!("{{\"answer\":\"{}\"}}", json_escape(&answer));
+        match http_request("POST", &path, Some(&body), token.as_deref()) {
+            Ok((200, _)) => {
+                let _ = tx2.send(Msg::Note(format!(
+                    "Jawaban dikirim: {}",
+                    truncate(&answer, 48)
+                )));
+            }
+            Ok((code, body)) => {
+                let _ = tx2.send(Msg::Note(format!(
+                    "Gagal menjawab: HTTP {code} — {}",
+                    truncate(&body, 120)
+                )));
+            }
+            Err(e) => {
+                let _ = tx2.send(Msg::Note(format!("Gagal menjawab: {e}")));
+            }
+        }
+        let _ = goal;
     });
 }
 
@@ -1553,19 +2209,98 @@ fn approve_action(ui: &Ui, state: &SharedState, tx: &Tx, decision: &str) {
 // ---------------------------------------------------------------------------
 
 const CSS: &str = "
-.pill { background: #1e293b; border-radius: 26px; color: #f8fafc; padding: 4px 12px; }
-.dot { font-size: 14px; }
-.dot-green { color: #22c55e; }
-.dot-amber { color: #f59e0b; }
-.dot-blue { color: #38bdf8; }
-.dot-red { color: #ef4444; }
-.dot-gray { color: #94a3b8; }
-.status { color: #cbd5e1; }
-.panel { background: #0f172a; border-radius: 16px; color: #e2e8f0; padding: 12px; }
-.peek { background: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b; border-radius: 12px; padding: 8px; }
-.engine { padding: 2px 8px; border-radius: 10px; color: #94a3b8; }
-.engine-active { background: #0ea5e9; color: #ffffff; }
-.tab-active { background: #334155; color: #f8fafc; }
+/* ---- Minimal dark-glass dynamic island (dae-island) -----------------
+ * GTK CSS has no backdrop-filter; 'glass' here is layered translucency +
+ * hairline borders + soft shadow over a transparent layer-shell window.
+ * Palette: near-black indigo surfaces, slate text, cyan/indigo/violet
+ * accents carried by state classes. */
+window.background, window { background: transparent; box-shadow: none; }
+
+/* iOS Dynamic Island: solid near-black capsule, no border, no halo. */
+.pill {
+  background: #040406;
+  color: #f5f5f7;
+  border: none;
+  border-radius: 999px;
+  padding: 0 14px;
+  min-height: 42px;
+  box-shadow: none;
+  transition: background 140ms ease;
+}
+.pill:hover { background: #0c0c10; }
+
+/* Expanded: pill is the top of one continuous black sheet. */
+.expanded .pill {
+  border-radius: 28px 28px 0 0;
+  background: #040406;
+  box-shadow: none;
+}
+.expanded .panel {
+  border-radius: 0 0 28px 28px;
+  border: none;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+
+.panel {
+  background: #040406;
+  color: #e5e7eb;
+  border: none;
+  border-radius: 28px;
+  padding: 2px 18px 18px 18px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+
+.peek {
+  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  border-radius: 14px;
+  padding: 8px 10px;
+}
+
+.status { color: #d1d5db; font-size: 12.5px; font-weight: 500; }
+.clock { font-size: 13px; font-weight: 600; color: #f5f5f7; letter-spacing: 0.2px; }
+
+.panel-status { color: #f5f5f7; font-size: 15px; font-weight: 600; }
+.detail { color: #8e8e93; font-size: 12px; }
+.section-label { color: #64748b; font-size: 11px; font-weight: 600; letter-spacing: 0.4px; }
+
+progressbar.task-progress { min-height: 4px; }
+progressbar.task-progress trough {
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 999px;
+  min-height: 4px;
+  border: none;
+}
+progressbar.task-progress progress {
+  background: #0a84ff;
+  border-radius: 999px;
+  min-height: 4px;
+  border: none;
+}
+
+.engine { padding: 2px 8px; border-radius: 999px; color: #64748b; font-size: 11px; }
+.engine-active { background: rgba(56, 189, 248, 0.16); color: #e0f2fe; border: 1px solid rgba(56, 189, 248, 0.36); }
+
+button.tab { background: transparent; color: #8492a6; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; border: none; box-shadow: none; }
+button.tab:hover { background: rgba(99, 102, 241, 0.14); color: #e2e8f0; }
+button.tab-active { background: rgba(99, 102, 241, 0.22); color: #eef2ff; }
+
+button.action { border-radius: 999px; padding: 4px 12px; font-size: 12px; border: 1px solid rgba(148,163,184,0.22); background: rgba(30,36,52,0.55); color: #e2e8f0; box-shadow: none; }
+button.action:hover { background: rgba(51,65,85,0.75); }
+button.allow { background: rgba(34, 197, 94, 0.16); border-color: rgba(34,197,94,0.45); color: #d1fae5; }
+button.allow:hover { background: rgba(34, 197, 94, 0.30); }
+button.deny { background: rgba(239, 68, 68, 0.14); border-color: rgba(239,68,68,0.42); color: #fee2e2; }
+button.deny:hover { background: rgba(239, 68, 68, 0.26); }
+
+.settings { padding: 4px 0 0 0; }
+.settings label { font-size: 11.5px; color: #94a3b8; }
+
+.transcript, .transcript text { background: transparent; color: #cbd5e1; font-size: 12px; }
+.entry { background: rgba(148, 163, 184, 0.10); border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.16); padding: 4px 12px; color: #f1f5f9; font-size: 12px; }
+.entry:focus { border-color: rgba(129, 140, 248, 0.55); }
+
+scrolledwindow { background: transparent; }
+
 .pill-pulse { animation: pill-pulse 1.5s ease-in-out infinite; }
 @keyframes pill-pulse { 50% { opacity: 0.55; } }
 ";
@@ -1591,6 +2326,8 @@ fn build_ui(app: &Application) {
     // State dibuat awal: draw func dot pill + posisi corner butuh state.
     let state: SharedState = Rc::new(RefCell::new(UiState::default()));
     state.borrow_mut().prefs = load_prefs();
+    state.borrow_mut().collapsed_w = COLLAPSED_W as f64;
+    state.borrow_mut().w_pos = COLLAPSED_W as f64;
     apply_corner(&window, &state.borrow().prefs.corner);
     window.set_margin(Edge::Top, 8);
     window.set_exclusive_zone(0);
@@ -1600,54 +2337,102 @@ fn build_ui(app: &Application) {
     let root = GtkBox::new(Orientation::Vertical, 0);
     root.set_size_request(COLLAPSED_W, COLLAPSED_H);
 
-    // Pill: dot (DrawingArea: ring progres + titik status) + judul + status.
-    let pill_dot = gtk4::DrawingArea::new();
-    pill_dot.set_size_request(28, 28);
+    // Pill: avatar maskot (kepala beranimasi + ring status) + jam + status.
+    let pill_mascot = gtk4::DrawingArea::new();
+    pill_mascot.set_size_request(34, 34);
+    pill_mascot.set_valign(gtk4::Align::Center);
     {
         let state = state.clone();
-        pill_dot.set_draw_func(move |_, cr, _, _| {
+        pill_mascot.set_draw_func(move |_, cr, w, h| {
             let s = state.borrow();
-            draw_pill_dot(cr, s.pill_dot, s.pill_progress);
+            let t = s
+                .mascot_t0
+                .map(|t0| t0.elapsed().as_secs_f64())
+                .unwrap_or(0.0);
+            draw_pill_avatar(
+                cr,
+                &s.mascot_pose,
+                &s.prefs.decor,
+                &s.prefs.costume,
+                s.pupil,
+                s.pill_dot,
+                s.pill_progress,
+                t,
+                w as f64,
+                h as f64,
+            );
         });
     }
-    let title = Label::new(Some("Dae Captain"));
+    let title = Label::new(Some(&pill_clock_text()));
+    title.add_css_class("clock");
     let status = Label::new(Some("menghubungkan…"));
     status.add_css_class("status");
+    status.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     let pill_row = GtkBox::new(Orientation::Horizontal, 8);
-    pill_row.append(&pill_dot);
+    pill_row.set_halign(gtk4::Align::Center);
+    pill_row.append(&pill_mascot);
     pill_row.append(&title);
     pill_row.append(&status);
     let pill_btn = Button::new();
     pill_btn.add_css_class("pill");
     pill_btn.set_child(Some(&pill_row));
+    pill_btn.set_valign(gtk4::Align::Center);
+    pill_btn.set_hexpand(true);
 
-    // Panel: peek (approval) + tab Chat/Antrean.
+    // Panel: peek (approval) + maskot + status/tugas + tab Chat/Antrean.
     let panel = GtkBox::new(Orientation::Vertical, 8);
     panel.add_css_class("panel");
     panel.set_visible(false);
+    panel.set_valign(gtk4::Align::Start);
+    panel.set_halign(gtk4::Align::Fill);
+    panel.set_hexpand(true);
 
     let peek_label = Label::new(Some(""));
     peek_label.set_wrap(true);
     peek_label.set_xalign(0.0);
     peek_label.set_hexpand(true);
-    let allow_btn = Button::with_label("Izinkan");
-    let deny_btn = Button::with_label("Tolak");
-    let peek_box = GtkBox::new(Orientation::Horizontal, 8);
+    let peek_actions = GtkBox::new(Orientation::Horizontal, 6);
+    peek_actions.set_hexpand(true);
+    let peek_free_entry = Entry::new();
+    peek_free_entry.set_placeholder_text(Some("Jawab sendiri…"));
+    peek_free_entry.set_hexpand(true);
+    peek_free_entry.add_css_class("entry");
+    let peek_free_btn = Button::with_label("Kirim");
+    peek_free_btn.add_css_class("action");
+    peek_free_btn.add_css_class("allow");
+    let peek_free_row = GtkBox::new(Orientation::Horizontal, 6);
+    peek_free_row.append(&peek_free_entry);
+    peek_free_row.append(&peek_free_btn);
+    peek_free_row.set_visible(false);
+    let peek_box = GtkBox::new(Orientation::Vertical, 6);
     peek_box.add_css_class("peek");
     peek_box.append(&peek_label);
-    peek_box.append(&allow_btn);
-    peek_box.append(&deny_btn);
+    peek_box.append(&peek_actions);
+    peek_box.append(&peek_free_row);
     peek_box.set_visible(false);
 
     // Maskot Kapten (port mascot.js): pose ikut status pill + engine,
-    // mata mengikuti kursor.
+    // animasi CSS asli diputar native via frame-clock, mata mengikuti kursor.
     let mascot_area = gtk4::DrawingArea::new();
-    mascot_area.set_size_request(96, 96);
+    mascot_area.set_size_request(MASCOT_SIZE, MASCOT_SIZE);
+    mascot_area.set_halign(gtk4::Align::Center);
     {
         let state = state.clone();
         mascot_area.set_draw_func(move |_, cr, _, _| {
             let s = state.borrow();
-            mascot::draw_mascot(cr, &s.mascot_pose, &s.prefs.decor, &s.prefs.costume, 96.0, s.pupil);
+            let t = s
+                .mascot_t0
+                .map(|t0| t0.elapsed().as_secs_f64())
+                .unwrap_or(0.0);
+            mascot::draw_mascot_anim(
+                cr,
+                &s.mascot_pose,
+                &s.prefs.decor,
+                &s.prefs.costume,
+                MASCOT_SIZE as f64,
+                s.pupil,
+                t,
+            );
         });
     }
     {
@@ -1655,7 +2440,10 @@ fn build_ui(app: &Application) {
         let area = mascot_area.clone();
         let motion = gtk4::EventControllerMotion::new();
         motion.connect_motion(move |_, x, y| {
-            state_m.borrow_mut().pupil = (((x / 96.0) - 0.5) * 2.0, ((y / 96.0) - 0.5) * 2.0);
+            state_m.borrow_mut().pupil = (
+                ((x / MASCOT_SIZE as f64) - 0.5) * 2.0,
+                ((y / MASCOT_SIZE as f64) - 0.5) * 2.0,
+            );
             area.queue_draw();
         });
         let state2 = state.clone();
@@ -1666,19 +2454,48 @@ fn build_ui(app: &Application) {
         });
         mascot_area.add_controller(motion);
     }
-    let mascot_box = GtkBox::new(Orientation::Horizontal, 0);
-    mascot_box.set_halign(gtk4::Align::Center);
-    mascot_box.append(&mascot_area);
+
+    // Baris status + detail di panel (konteks task berjalan).
+    let panel_status = Label::new(Some("Siap"));
+    panel_status.add_css_class("panel-status");
+    panel_status.set_xalign(0.5);
+    panel_status.set_halign(gtk4::Align::Center);
+    panel_status.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    let detail = Label::new(Some(""));
+    detail.add_css_class("detail");
+    detail.set_xalign(0.5);
+    detail.set_halign(gtk4::Align::Center);
+    detail.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    let progress = gtk4::ProgressBar::new();
+    progress.set_show_text(false);
+    progress.add_css_class("task-progress");
+    progress.set_size_request(180, -1);
+    progress.set_halign(gtk4::Align::Center);
+    progress.set_visible(false);
+    let status_box = GtkBox::new(Orientation::Vertical, 5);
+    status_box.set_halign(gtk4::Align::Center);
+    status_box.append(&panel_status);
+    status_box.append(&progress);
+    status_box.append(&detail);
 
     let chat_tab = Button::with_label("Chat");
+    chat_tab.add_css_class("tab");
     chat_tab.add_css_class("tab-active");
     let tasks_tab = Button::with_label("Antrean");
+    tasks_tab.add_css_class("tab");
+    let settings_btn = Button::with_label("⚙");
+    settings_btn.add_css_class("tab");
+    settings_btn.set_tooltip_text(Some("Pengaturan"));
     let tabs_row = GtkBox::new(Orientation::Horizontal, 4);
     tabs_row.append(&chat_tab);
     tabs_row.append(&tasks_tab);
+    let spacer = GtkBox::new(Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    tabs_row.append(&spacer);
+    tabs_row.append(&settings_btn);
 
     // Baris engine (warisan Dae Captain island): engine yang sedang
-    // bekerja disorot, sisanya redup.
+    // bekerja disorot, sisanya redup. Disembunyikan di balik Settings.
     let mut engine_labels = Vec::new();
     let engine_row = GtkBox::new(Orientation::Horizontal, 4);
     for (_, label) in ENGINES {
@@ -1744,55 +2561,135 @@ fn build_ui(app: &Application) {
     mascot_row.append(&Label::new(Some("Kostum:")));
     mascot_row.append(&costume_drop);
 
+    // Bagian Agent: base URL provider LLM (mis. 9Router lokal :20128/v1),
+    // API key opsional, model, tombol Hubungkan → simpan provider di server
+    // Daedalus + set session providerId/model.
+    let agent_status = Label::new(Some("Memuat konfigurasi agent…"));
+    agent_status.set_wrap(true);
+    agent_status.set_xalign(0.0);
+    agent_status.add_css_class("detail");
+    let agent_url = Entry::new();
+    agent_url.set_placeholder_text(Some("http://localhost:20128/v1"));
+    agent_url.set_hexpand(true);
+    agent_url.add_css_class("entry");
+    let agent_key = Entry::new();
+    agent_key.set_placeholder_text(Some("API key (opsional)"));
+    agent_key.set_visibility(false);
+    agent_key.set_hexpand(true);
+    agent_key.add_css_class("entry");
+    let agent_model = Entry::new();
+    agent_model.set_placeholder_text(Some("Model (opsional, default model pertama)"));
+    agent_model.set_hexpand(true);
+    agent_model.add_css_class("entry");
+    let agent_btn = Button::with_label("Hubungkan");
+    agent_btn.add_css_class("action");
+    agent_btn.add_css_class("allow");
+    let agent_url_row = GtkBox::new(Orientation::Horizontal, 6);
+    agent_url_row.append(&Label::new(Some("Base URL")));
+    agent_url_row.append(&agent_url);
+    let agent_key_row = GtkBox::new(Orientation::Horizontal, 6);
+    agent_key_row.append(&Label::new(Some("API key")));
+    agent_key_row.append(&agent_key);
+    let agent_model_row = GtkBox::new(Orientation::Horizontal, 6);
+    agent_model_row.append(&Label::new(Some("Model")));
+    agent_model_row.append(&agent_model);
+    agent_model_row.append(&agent_btn);
+    let agent_box = GtkBox::new(Orientation::Vertical, 5);
+    agent_box.append(&Label::new(Some("Agent (provider LLM)")));
+    agent_box.append(&agent_status);
+    agent_box.append(&agent_url_row);
+    agent_box.append(&agent_key_row);
+    agent_box.append(&agent_model_row);
+
+    // Panel Pengaturan (disembunyikan default): preferensi pill + dekor/kostum.
+    let settings_box = GtkBox::new(Orientation::Vertical, 6);
+    settings_box.add_css_class("settings");
+    settings_box.set_visible(false);
+    settings_box.append(&Label::new(Some("Notifikasi & posisi")));
+    settings_box.append(&prefs_row);
+    settings_box.append(&engine_row);
+    settings_box.append(&mascot_row);
+    settings_box.append(&agent_box);
+    let tabs_holder = GtkBox::new(Orientation::Vertical, 0);
+    tabs_holder.set_hexpand(true);
+
     // Tab Chat: transkrip + entry + kirim.
     let transcript = TextView::new();
     transcript.set_editable(false);
     transcript.set_wrap_mode(gtk4::WrapMode::Word);
+    transcript.set_cursor_visible(false);
+    transcript.add_css_class("transcript");
     transcript
         .buffer()
         .set_text("Dae Island — data live dari server :3080, polling tiap 2 detik.\n");
-    let transcript_scroll = ScrolledWindow::builder().vexpand(true).hexpand(true).build();
+    let transcript_scroll = ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .min_content_height(84)
+        .max_content_height(130)
+        .build();
     transcript_scroll.set_child(Some(&transcript));
     let entry = Entry::new();
-    entry.set_placeholder_text(Some("Tanya Dae… (Fase 3)"));
+    entry.add_css_class("entry");
+    entry.set_placeholder_text(Some("Tanya Dae…"));
     entry.set_hexpand(true);
     let send_btn = Button::with_label("Kirim");
+    send_btn.add_css_class("action");
+    send_btn.add_css_class("allow");
     let entry_row = GtkBox::new(Orientation::Horizontal, 6);
     entry_row.append(&entry);
     entry_row.append(&send_btn);
     let chat_box = GtkBox::new(Orientation::Vertical, 8);
+    chat_box.set_vexpand(true);
     chat_box.append(&transcript_scroll);
     chat_box.append(&entry_row);
 
     // Tab Antrean: daftar task + tombol aksi per task.
     let tasks_inner = GtkBox::new(Orientation::Vertical, 4);
-    let tasks_scroll = ScrolledWindow::builder().vexpand(true).hexpand(true).build();
+    let tasks_scroll = ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .min_content_height(84)
+        .max_content_height(130)
+        .build();
     tasks_scroll.set_child(Some(&tasks_inner));
     let tasks_box = GtkBox::new(Orientation::Vertical, 8);
-    tasks_box.append(&Label::new(Some("Task di workspace aktif:")));
+    tasks_box.set_vexpand(true);
+    let tasks_title = Label::new(Some("Task di workspace aktif"));
+    tasks_title.add_css_class("section-label");
+    tasks_title.set_xalign(0.0);
+    tasks_box.append(&tasks_title);
     tasks_box.append(&tasks_scroll);
     tasks_box.set_visible(false);
 
     panel.append(&peek_box);
-    panel.append(&mascot_box);
-    panel.append(&engine_row);
-    panel.append(&prefs_row);
-    panel.append(&mascot_row);
+    panel.append(&mascot_area);
+    panel.append(&status_box);
     panel.append(&tabs_row);
     panel.append(&chat_box);
     panel.append(&tasks_box);
+    panel.append(&settings_box);
+    panel.append(&tabs_holder);
 
     root.append(&pill_btn);
     root.append(&panel);
     window.set_child(Some(&root));
 
     let ui = Ui {
-        pill_dot,
+        pill_mascot,
         pill_btn: pill_btn.clone(),
         mascot_area,
         status,
+        clock: title,
+        panel_status,
+        detail,
+        progress,
         peek_box,
         peek_label,
+        peek_actions,
+        peek_free_entry,
+        peek_free_btn,
+        peek_free_row,
         engine_labels,
         tasks_inner,
         transcript,
@@ -1801,8 +2698,15 @@ fn build_ui(app: &Application) {
         entry,
         chat_box,
         tasks_box,
+        settings_box,
         chat_tab,
         tasks_tab,
+        settings_btn,
+        agent_status,
+        agent_url,
+        agent_key,
+        agent_model,
+        agent_btn,
     };
 
     // Channel std mpsc + drain timer 100 ms: glib 0.21 menghapus
@@ -1814,6 +2718,7 @@ fn build_ui(app: &Application) {
     {
         let ui = ui.clone();
         let state = state.clone();
+        let root = root.clone();
         let rx = rx.clone();
         let tx = tx.clone();
         let _drain = glib::timeout_add_local(Duration::from_millis(100), move || {
@@ -1833,9 +2738,12 @@ fn build_ui(app: &Application) {
                         s.mascot_pose = "idle".to_string();
                         s.idle_since = None;
                         drop(s);
-                        ui.pill_dot.queue_draw();
+                        ui.pill_mascot.queue_draw();
                         ui.mascot_area.queue_draw();
-                        ui.status.set_text("server tidak terhubung");
+                        apply_pill_label(&ui, &state, &root, "Server tidak terhubung");
+                        ui.panel_status.set_text("Server tidak terhubung");
+                        ui.detail.set_text("Pastikan Daedalus berjalan di :3080");
+                        ui.progress.set_visible(false);
                         ui.peek_box.set_visible(false);
                         ui.pill_btn.remove_css_class("pill-pulse");
                         rebuild_tasks(&ui, &st.rows, &tx);
@@ -1868,6 +2776,7 @@ fn build_ui(app: &Application) {
                         s.pill_primary = view.primary.clone();
                         s.last_rows = st.rows.clone();
                         s.approval = st.approval.clone();
+                        s.question = st.question.clone();
                         s.workspace = st.workspace.clone();
                         // Maskot: pose ikut status pill + engine task utama;
                         // tidur setelah 120 detik idle (port SLEEP_MS).
@@ -1884,23 +2793,60 @@ fn build_ui(app: &Application) {
                         } else {
                             s.idle_since = None;
                         }
-                        s.mascot_pose = pose;
+                        if pose != s.mascot_pose {
+                            s.mascot_pose = pose;
+                            s.mascot_t0 = Some(Instant::now());
+                        }
+                        let progress = view.progress;
                         drop(s);
-                        ui.pill_dot.queue_draw();
+                        ui.pill_mascot.queue_draw();
                         ui.mascot_area.queue_draw();
-                        ui.status.set_text(&view.label);
+                        apply_pill_label(&ui, &state, &root, &view.label);
                         if pulse_on {
                             ui.pill_btn.add_css_class("pill-pulse");
                         } else {
                             ui.pill_btn.remove_css_class("pill-pulse");
                         }
-                        // Peek sticky hanya saat approval aktif DAN bukan DND:
+                        // Baris status panel + progress kontekstual.
+                        let primary_goal = view
+                            .primary
+                            .as_ref()
+                            .map(|p| p.goal.clone())
+                            .filter(|g| !g.is_empty());
+                        let detail_text = match (view.status, &primary_goal) {
+                            ("idle", _) => "Tidak ada task aktif".to_string(),
+                            (_, Some(g)) => truncate(g, 64),
+                            ("working", _) => "Engine sedang bekerja".to_string(),
+                            ("verifying", _) => "Memeriksa hasil sebelum selesai".to_string(),
+                            ("fixing", _) => "Memperbaiki hasil validasi".to_string(),
+                            ("queued", _) => "Menunggu giliran di antrean".to_string(),
+                            ("paused", _) => "Klik pill untuk melanjutkan".to_string(),
+                            ("waiting_approval", _) => "Menunggu keputusanmu".to_string(),
+                            ("error", _) => "Klik pill untuk mengakui error".to_string(),
+                            ("done", _) => "Semua task beres".to_string(),
+                            _ => String::new(),
+                        };
+                        ui.panel_status.set_text(&view.label);
+                        ui.detail.set_text(&detail_text);
+                        match progress {
+                            Some((cur, total)) if total > 0 => {
+                                ui.progress.set_visible(true);
+                                ui.progress.set_fraction(cur as f64 / total as f64);
+                            }
+                            _ => {
+                                if matches!(view.status, "working" | "verifying" | "fixing") {
+                                    ui.progress.set_visible(true);
+                                    ui.progress.set_fraction(0.0);
+                                } else {
+                                    ui.progress.set_visible(false);
+                                }
+                            }
+                        }
+                        // Peek sticky hanya saat approval/permission aktif DAN bukan DND:
                         // saat DND, approval tetap antre di tab Antrean.
                         if view.status == "waiting_approval" {
                             if let Some(a) = &view.primary {
-                                let goal = if a.goal.is_empty() { "task".to_string() } else { truncate(&a.goal, 40) };
-                                ui.peek_label.set_text(&format!("Butuh izin: {goal}"));
-                                ui.peek_box.set_visible(true);
+                                rebuild_peek(&ui, a, &tx, &state);
                             } else {
                                 ui.peek_box.set_visible(false);
                             }
@@ -1950,6 +2896,31 @@ fn build_ui(app: &Application) {
                 Msg::Note(line) => {
                     append_transcript(&ui, &format!("{line}\n"));
                 }
+                Msg::AgentLoaded(res) => match res {
+                    Ok(cfg) => {
+                        ui.agent_url.set_text(&cfg.base_url);
+                        ui.agent_model.set_text(&cfg.model);
+                        ui.agent_status.set_text(&agent_status_text(&cfg));
+                    }
+                    Err(e) => {
+                        ui.agent_status.set_text(&format!("Gagal memuat agent: {e}"));
+                    }
+                },
+                Msg::AgentSaved(res) => {
+                    ui.agent_btn.set_sensitive(true);
+                    match res {
+                    Ok(cfg) => {
+                        ui.agent_url.set_text(&cfg.base_url);
+                        ui.agent_key.set_text("");
+                        ui.agent_model.set_text(&cfg.model);
+                        ui.agent_status.set_text(&agent_status_text(&cfg));
+                        append_transcript(&ui, &format!("Agent terhubung: {} · {}\n", cfg.base_url, cfg.model));
+                    }
+                    Err(e) => {
+                        ui.agent_status.set_text(&format!("Gagal menghubungkan: {e}"));
+                    }
+                    }
+                },
             }
             }
             glib::ControlFlow::Continue
@@ -1998,14 +2969,17 @@ fn build_ui(app: &Application) {
                 s.pill_progress = view.progress;
                 s.pill_primary = view.primary;
                 drop(s);
-                ui_c.pill_dot.queue_draw();
-                ui_c.status.set_text(&view.label);
+                ui_c.pill_mascot.queue_draw();
+                apply_pill_label(&ui_c, &state, &root, &view.label);
                 return;
             }
             cancel_timer(&mut state.borrow_mut().hover_timer);
             cancel_timer(&mut state.borrow_mut().leave_timer);
             let target = !state.borrow().target_expanded;
             start_anim(&state, &root, &panel, target);
+            if target {
+                ensure_mascot_tick(&state, &ui_c.pill_mascot, &ui_c.mascot_area);
+            }
         });
     }
 
@@ -2083,6 +3057,8 @@ fn build_ui(app: &Application) {
         let state_e = state.clone();
         let root_e = root.clone();
         let panel_e = panel.clone();
+        let area_e = ui.mascot_area.clone();
+        let pill_e = ui.pill_mascot.clone();
         motion.connect_enter(move |_, _, _| {
             if state_e.borrow().target_expanded {
                 return;
@@ -2091,9 +3067,12 @@ fn build_ui(app: &Application) {
             let state2 = state_e.clone();
             let root2 = root_e.clone();
             let panel2 = panel_e.clone();
+            let area2 = area_e.clone();
+            let pill2 = pill_e.clone();
             let id = glib::timeout_add_local(Duration::from_millis(HOVER_OPEN_MS), move || {
                 state2.borrow_mut().hover_timer = None;
                 start_anim(&state2, &root2, &panel2, true);
+                ensure_mascot_tick(&state2, &pill2, &area2);
                 glib::ControlFlow::Break
             });
             state_e.borrow_mut().hover_timer = Some(id);
@@ -2117,6 +3096,9 @@ fn build_ui(app: &Application) {
         let panel_l = panel.clone();
         motion.connect_leave(move |_| {
             if !state_l.borrow().target_expanded || state_l.borrow().entry_focused {
+                return;
+            }
+            if state_l.borrow().settings_open {
                 return;
             }
             cancel_timer(&mut state_l.borrow_mut().leave_timer);
@@ -2156,13 +3138,19 @@ fn build_ui(app: &Application) {
         let chat_tab_btn = ui.chat_tab.clone();
         let chat_tab = ui.chat_tab.clone();
         let tasks_tab = ui.tasks_tab.clone();
+        let settings_btn = ui.settings_btn.clone();
         let chat_box = ui.chat_box.clone();
         let tasks_box = ui.tasks_box.clone();
+        let settings_box = ui.settings_box.clone();
+        let state_c = state.clone();
         chat_tab_btn.connect_clicked(move |_| {
             chat_box.set_visible(true);
             tasks_box.set_visible(false);
+            settings_box.set_visible(false);
+            state_c.borrow_mut().settings_open = false;
             chat_tab.add_css_class("tab-active");
             tasks_tab.remove_css_class("tab-active");
+            settings_btn.remove_css_class("tab-active");
         });
     }
     {
@@ -2170,13 +3158,56 @@ fn build_ui(app: &Application) {
         let tasks_tab_btn = ui.tasks_tab.clone();
         let chat_tab = ui.chat_tab.clone();
         let tasks_tab = ui.tasks_tab.clone();
+        let settings_btn = ui.settings_btn.clone();
         let chat_box = ui.chat_box.clone();
         let tasks_box = ui.tasks_box.clone();
+        let settings_box = ui.settings_box.clone();
+        let state_t = state.clone();
         tasks_tab_btn.connect_clicked(move |_| {
             chat_box.set_visible(false);
             tasks_box.set_visible(true);
+            settings_box.set_visible(false);
+            state_t.borrow_mut().settings_open = false;
             tasks_tab.add_css_class("tab-active");
             chat_tab.remove_css_class("tab-active");
+            settings_btn.remove_css_class("tab-active");
+        });
+    }
+    {
+        let ui = ui.clone();
+        let settings_btn_c = ui.settings_btn.clone();
+        let state_set = state.clone();
+        let chat_tab = ui.chat_tab.clone();
+        let tasks_tab = ui.tasks_tab.clone();
+        let chat_box = ui.chat_box.clone();
+        let tasks_box = ui.tasks_box.clone();
+        let settings_box = ui.settings_box.clone();
+        ui.settings_btn.connect_clicked(move |_| {
+            let show = !settings_box.is_visible();
+            settings_box.set_visible(show);
+            chat_box.set_visible(!show);
+            tasks_box.set_visible(false);
+            state_set.borrow_mut().settings_open = show;
+            if show {
+                settings_btn_c.add_css_class("tab-active");
+                chat_tab.remove_css_class("tab-active");
+                tasks_tab.remove_css_class("tab-active");
+            } else {
+                chat_box.set_visible(true);
+                chat_tab.add_css_class("tab-active");
+                settings_btn_c.remove_css_class("tab-active");
+            }
+        });
+    }
+
+    // Jam pill (isle "shows the time"): refresh menit sekali. glib DateTime
+    // adalah jam sistem lokal; tiap menit label di-update, sehingga pill
+    // selalu "hidup" walau belum ada task.
+    {
+        let clock = ui.clock.clone();
+        glib::timeout_add_local(Duration::from_secs(30), move || {
+            clock.set_text(&pill_clock_text());
+            glib::ControlFlow::Continue
         });
     }
 
@@ -2200,24 +3231,39 @@ fn build_ui(app: &Application) {
         });
     }
 
-    // Izinkan / Tolak.
+    // Muat konfigurasi agent saat start.
     {
-        let ui = ui.clone();
-        let state = state.clone();
         let tx = tx.clone();
-        allow_btn.connect_clicked(move |_| {
-            approve_action(&ui, &state, &tx, "grant");
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::AgentLoaded(fetch_agent_config()));
         });
     }
+    // Tombol Hubungkan agent.
     {
         let ui = ui.clone();
-        let state = state.clone();
         let tx = tx.clone();
-        deny_btn.connect_clicked(move |_| {
-            approve_action(&ui, &state, &tx, "deny");
+        let url_entry = ui.agent_url.clone();
+        let key_entry = ui.agent_key.clone();
+        let model_entry = ui.agent_model.clone();
+        ui.agent_btn.connect_clicked(move |btn| {
+            let url = url_entry.text().trim().to_string();
+            let key = key_entry.text().trim().to_string();
+            let model = model_entry.text().trim().to_string();
+            if url.is_empty() {
+                ui.agent_status.set_text("Base URL wajib diisi (mis. http://localhost:20128/v1).");
+                return;
+            }
+            btn.set_sensitive(false);
+            ui.agent_status.set_text("Menghubungkan ke agent…");
+            let tx2 = tx.clone();
+            std::thread::spawn(move || {
+                let res = connect_agent(&url, &key, &model);
+                let _ = tx2.send(Msg::AgentSaved(res));
+            });
         });
     }
 
+    ensure_mascot_tick(&state, &ui.pill_mascot, &ui.mascot_area);
     window.present();
 }
 
@@ -2230,6 +3276,40 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spring_overshoots_and_settles() {
+        // Advance the fixed-step spring from 0 → 1 and record peak + settle.
+        let (mut pos, mut vel) = (0.0, 0.0);
+        let mut peak = 0.0_f64;
+        let mut settled_at = None;
+        let mut t = 0.0;
+        for _ in 0..100_000 {
+            let (np, nv) = spring_rk4(1.0, pos, vel, SPRING_DT);
+            pos = np;
+            vel = nv;
+            t += SPRING_DT;
+            if pos > peak {
+                peak = pos;
+            }
+            if settled_at.is_none() && (1.0 - pos).abs() < 0.001 && vel.abs() < 0.01 {
+                settled_at = Some(t);
+            }
+        }
+        // isle spring 155/18: ~3.5% overshoot, settle well under a second.
+        assert!((1.03..=1.05).contains(&peak), "peak overshoot {peak}");
+        let t = settled_at.expect("spring must settle");
+        assert!(t < 1.0, "settle time {t} too long");
+    }
+
+    #[test]
+    fn pill_width_grows_for_long_labels() {
+        let short = pill_width_for_label("Siap");
+        let long = pill_width_for_label("⚠ 3 butuh persetujuan");
+        assert!(short >= 160.0);
+        assert!(long > short);
+        assert!(long <= 520.0);
+    }
 
     #[test]
     fn json_object_and_scalars() {
@@ -2302,7 +3382,7 @@ mod tests {
         let mut mem = std::collections::HashMap::new();
         let view = derive_pill(&[], &mut mem, false, 1_800_000_000);
         assert_eq!(view.status, "idle");
-        assert_eq!(view.label, "Dae Captain");
+        assert_eq!(view.label, "Siap");
         assert_eq!(view.dot, "green");
         assert!(view.progress.is_none());
     }
@@ -2322,6 +3402,8 @@ mod tests {
             validation_failures: if ev == "VALIDATION_FAILED" { 1 } else { 0 },
             pending: 0,
             updated_at: String::new(),
+            approvals: Vec::new(),
+            questions: Vec::new(),
         };
         let mut mem = std::collections::HashMap::new();
         let now = 1_800_000_000;

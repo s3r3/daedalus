@@ -16,22 +16,22 @@ export function ResearchVerifyPanel() {
       data-testid="research-verify-panel"
       aria-label="Verifikasi"
     >
-      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Verifikasi</h3>
-      <p className="mb-1 text-[11px]" data-testid="research-verify-summary">
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Verifikasi</h3>
+      <p className="mb-1 text-xs" data-testid="research-verify-summary">
         <span className={v.gatePassed ? 'text-green-400' : 'text-red-400'}>
           {v.gatePassed ? 'LULUS' : 'GAGAL'}
         </span>
         {' — '}{v.claimsVerified} klaim terverifikasi
         {v.claimsDropped > 0 ? `, ${v.claimsDropped} di-drop (low, tanpa sumber valid)` : null}
       </p>
-      <p className="mb-1 text-[10px] text-muted" data-testid="research-verify-budget">
+      <p className="mb-1 text-xs text-muted" data-testid="research-verify-budget">
         Budget: {report.budget.queriesUsed} query · {report.budget.sourcesFetched} sumber ter-fetch
       </p>
       {report.conflicts.length > 0 ? (
         <div data-testid="research-verify-conflicts">
-          <p className="mb-1 text-[10px] font-medium uppercase text-muted">Konflik sumber</p>
+          <p className="mb-1 text-xs font-medium uppercase text-muted">Konflik sumber</p>
           {report.conflicts.map((c, i) => (
-            <div key={i} className="mb-1 rounded border border-yellow-500/40 bg-yellow-500/5 p-1.5 text-[11px]">
+            <div key={i} className="mb-1 rounded border border-yellow-500/40 bg-yellow-500/5 p-1.5 text-xs">
               <p className="font-medium">{c.topic}</p>
               <ul className="mt-0.5 list-disc pl-4">
                 {c.positions.map((p, j) => (
@@ -42,7 +42,7 @@ export function ResearchVerifyPanel() {
           ))}
         </div>
       ) : (
-        <p className="text-[10px] text-muted">Tidak ada konflik antar sumber.</p>
+        <p className="text-xs text-muted">Tidak ada konflik antar sumber.</p>
       )}
     </section>
   )

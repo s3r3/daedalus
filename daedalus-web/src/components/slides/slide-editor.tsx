@@ -134,7 +134,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
   return (
     <div data-testid="slide-editor" className="flex flex-col gap-2 rounded-md border border-line bg-surface-base p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="text-[11px] uppercase tracking-wide text-muted">Edit slide {index + 1}</strong>
+        <strong className="text-xs uppercase tracking-wide text-muted">Edit slide {index + 1}</strong>
         <div className="ml-auto flex items-center gap-1.5">
           <Button variant="outline" size="sm" disabled={busy || index <= 0} onClick={() => void run(() => api.deckMoveSlide(root, slide.id, index - 1), 'Slide dipindah.')} data-testid="slide-move-up">
             <ArrowLeft /> Geser
@@ -165,7 +165,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
         </div>
       </div>
 
-      <label className="flex flex-col gap-1 text-[11px] text-muted">
+      <label className="flex flex-col gap-1 text-xs text-muted">
         Layout
         {slide.templateRef ? (
           // Template slides keep the imported page's layout by design (v2):
@@ -193,7 +193,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
         )}
       </label>
 
-      <label className="flex flex-col gap-1 text-[11px] text-muted">
+      <label className="flex flex-col gap-1 text-xs text-muted">
         Judul
         <input
           value={titleValue}
@@ -203,18 +203,18 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-[11px] text-muted">
+      <label className="flex flex-col gap-1 text-xs text-muted">
         Poin (satu per baris — untuk layout berbasis poin)
         <textarea
           value={pointsValue}
           onChange={(event) => patchJson({ points: event.target.value.split('\n') })}
           rows={4}
           data-testid="slide-editor-points"
-          className="rounded border border-line bg-surface-raised px-2 py-1.5 font-mono text-[11px] text-foreground"
+          className="rounded border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs text-foreground"
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-[11px] text-muted">
+      <label className="flex flex-col gap-1 text-xs text-muted">
         Konten (JSON — sumber kebenaran slide ini)
         <textarea
           value={json}
@@ -222,11 +222,11 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
           rows={7}
           spellCheck={false}
           data-testid="slide-editor-json"
-          className="rounded border border-line bg-surface-raised px-2 py-1.5 font-mono text-[11px] text-foreground"
+          className="rounded border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs text-foreground"
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-[11px] text-muted">
+      <label className="flex flex-col gap-1 text-xs text-muted">
         Catatan pembicara
         <textarea
           value={notes}
@@ -234,12 +234,12 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
           rows={3}
           data-testid="slide-editor-notes"
           placeholder="Catatan untuk presenter — ikut diekspor ke .pptx sebagai speaker notes."
-          className="rounded border border-line bg-surface-raised px-2 py-1.5 text-[11px] text-foreground"
+          className="rounded border border-line bg-surface-raised px-2 py-1.5 text-xs text-foreground"
         />
       </label>
 
-      {error ? <p data-testid="slide-editor-error" className="text-[11px] text-error">{error}</p> : null}
-      {status ? <p className="text-[11px] text-muted">{status}</p> : null}
+      {error ? <p data-testid="slide-editor-error" className="text-xs text-error">{error}</p> : null}
+      {status ? <p className="text-xs text-muted">{status}</p> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={busy} onClick={save} data-testid="slide-editor-save">Simpan slide</Button>

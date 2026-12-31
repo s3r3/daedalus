@@ -1,3 +1,14 @@
+import { afterEach } from 'vitest'
+import { __cancelPendingEventTimers } from './state/taskStore'
+
+afterEach(() => {
+  // TaskStore debounces event/revision updates via setTimeout; a suite that
+  // ends with a timer pending fires it after the jsdom environment is torn
+  // down and surfaces a spurious unhandled "window is not defined". Drop the
+  // handles after each test so the environment can tear down cleanly.
+  __cancelPendingEventTimers()
+})
+
 window.matchMedia ??= ((query: string) => ({
   matches: false,
   media: query,

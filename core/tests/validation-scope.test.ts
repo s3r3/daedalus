@@ -148,13 +148,38 @@ describe('changeset-scoped validation — discovery', () => {
   });
 
   test('(d) without a workspaces field the project is single-package and unchanged', () => {
+    // A change beneath the single package still resolves closest-package,
+    // but with root as the owner (cwd '' → undefined) and no workspaces
+    // field: the single package's checks run from the root, same place as
+    // discoverChecks before this change.
     const root = temp('daedalus-scope-single-');
     writeJson(join(root, 'package.json'), { name: 'solo', scripts: { test: 'node ok.mjs', build: 'node ok.mjs' } });
     const scoped = discoverScopedChecks(root, ['src/x.ts']);
-    expect(scoped.scoped).toBe(false);
+    expect(scoped.scoped).toBe(true);
     expect(scoped.commands.map((command) => command.name)).toEqual(['test', 'build']);
-    expect(scoped.commands.every((command) => command.cwd === undefined)).toBe(true);
-    expect(scoped.note).toBeUndefined();
+    expect(scoped.commands.every((command) => command.cwd === '' || command.cwd === undefined)).toBe(true);
+    expect(scoped.note).toBe('checks scoped to nearest package: solo');
+  });
+
+  test('(f) a bare parent root (no package.json) still validates the subpackage its change touches', async () => {
+    const root = temp('daedalus-scope-bare-');
+    // NO package.json at the root — the reported completion-gate hole.
+    writeJson(join(root, 'todo-list', 'package.json'), { name: 'todo-list', scripts: { build: 'node check.mjs' } });
+    writeScript(join(root, 'todo-list'), 'check.mjs', 0);
+    mkdirSync(join(root, 'todo-list', 'src'), { recursive: true });
+
+    const scoped = discoverScopedChecks(root, ['todo-list/src/App.tsx']);
+    expect(scoped.scoped).toBe(true);
+    expect(scoped.packages).toEqual(['todo-list']);
+    expect(scoped.commands).toHaveLength(1);
+    expect(scoped.commands[0]).toMatchObject({ name: 'build', cmd: 'npm', cwd: 'todo-list' });
+    expect(scoped.note).toBe('checks scoped to nearest package: todo-list');
+
+    // A failing build in the subpackage is now surfaced (blocking), not skipped.
+    writeScript(join(root, 'todo-list'), 'check.mjs', 1);
+    const result = await new CommandValidator().validate({ workspaceRoot: root, changedFiles: ['todo-list/src/App.tsx'] });
+    expect(result.checks).toHaveLength(1);
+    expect(result.checks[0]).toMatchObject({ name: 'build', status: 'fail' });
   });
 
   test('simple dir/* workspace globs resolve their members (incl. dir-valued changes)', () => {

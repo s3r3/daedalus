@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daedalus — agen koding yang menyelesaikan pekerjaan</title>
+    <meta name="description" content="Daedalus membaca repo, menulis kode, menjalankan validasi, dan melaporkan hasil. Satu perintah, satu diff yang bisa direview." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Lompat ke konten</a>
+
+    <header class="nav">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">◮</span>
+        Daedalus
+      </a>
+      <nav aria-label="Navigasi utama">
+        <ul class="nav-links" id="nav-links">
+          <li><a href="#cara">Cara kerja</a></li>
+          <li><a href="#fitur">Fitur</a></li>
+          <li><a href="#harga">Harga</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-ghost" href="#docs">Dokumentasi</a>
+        <a class="btn btn-solid" href="#mulai">Mulai gratis</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="nav-links" aria-label="Buka menu">
+          <span></span><span></span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span>v0.9 — open source, MIT</p>
+        <h1>
+          Agen koding yang <em>benar-benar</em><br />
+          menyelesaikan repo-mu.
+        </h1>
+        <p class="lede">
+          Daedalus membaca struktur proyek, menulis perubahan, menjalankan test, lalu
+          melapor. Bukan saran di chat — diff yang bisa langsung kamu review.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-solid btn-lg" href="#mulai">Pasang sekarang</a>
+          <a class="btn btn-outline btn-lg" href="#cara">Lihat cara kerja</a>
+        </div>
+        <div class="terminal" role="img" aria-label="Contoh sesi terminal Daedalus">
+          <div class="terminal-bar"><i></i><i></i><i></i><span>~/proyek</span></div>
+          <pre><code><span class="p">$</span> npx daedalus "tambahkan rate limit di endpoint login"
+<span class="m">›</span> memindai 214 file… 12 relevan
+<span class="m">›</span> rencana: middleware + 1 test + migrasi env
+<span class="g">✓</span> 3 file diubah · test lulus 14/14
+<span class="g">✓</span> siap direview — <span class="u">git diff</span></code></pre>
+        </div>
+      </section>
+
+      <section class="logos" aria-label="Dipakai bersama">
+        <p>Berjalan di atas tooling yang sudah kamu pakai</p>
+        <ul>
+          <li>Git</li><li>Node</li><li>Python</li><li>Rust</li><li>Docker</li><li>pnpm</li>
+        </ul>
+      </section>
+
+      <section id="cara" class="steps">
+        <h2>Tiga langkah, nol drama</h2>
+        <ol>
+          <li>
+            <span class="num">01</span>
+            <h3>Arahkan ke repo</h3>
+            <p>Daedalus memetakan struktur, dependency, dan konvensi kode yang sudah ada. Tanpa konfigurasi.</p>
+          </li>
+          <li>
+            <span class="num">02</span>
+            <h3>Beri satu tugas</h3>
+            <p>Bahasa natural. Agen menyusun rencana, memilih file, dan menulis perubahan terkecil yang bekerja.</p>
+          </li>
+          <li>
+            <span class="num">03</span>
+            <h3>Review diff-nya</h3>
+            <p>Test dan lint dijalankan sebelum laporan. Kalau gagal, agen memperbaiki sendiri sampai hijau.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="fitur" class="features">
+        <h2>Yang bikin beda</h2>
+        <div class="grid">
+          <article>
+            <h3>Konteks repo, bukan tebakan</h3>
+            <p>Pencarian semantik plus struktur AST: agen tahu di mana hal serupa sudah pernah ditulis.</p>
+          </article>
+          <article>
+            <h3>Validasi sebelum lapor</h3>
+            <p>Test, typecheck, dan lint dijalankan otomatis. Klaim “selesai” harus dibuktikan perintah.</p>
+          </article>
+          <article>
+            <h3>Diff kecil, mudah direview</h3>
+            <p>Deletion dulu, addition belakangan. Tidak ada abstraksi yang tidak diminta.</p>
+          </article>
+          <article>
+            <h3>Jalan lokal</h3>
+            <p>Kode tidak meninggalkan mesinmu kecuali kamu mengizinkannya. Model bisa lokal.</p>
+          </article>
+          <article>
+            <h3>Sub-agen paralel</h3>
+            <p>Tugas independen dikerjakan bersamaan, hasilnya digabung jadi satu laporan.</p>
+          </article>
+          <article>
+            <h3>Bisa dihentikan</h3>
+            <p>Setiap langkah punya titik konfirmasi. Mode auto untuk yang sudah percaya.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="harga" class="pricing">
+        <h2>Harga yang tidak mengganggu</h2>
+        <div class="plans">
+          <article class="plan">
+            <h3>Hobby</h3>
+            <p class="price">Rp0<span>/selamanya</span></p>
+            <ul>
+              <li>Repo tanpa batas</li>
+              <li>Model lokal</li>
+              <li>Komunitas Discord</li>
+            </ul>
+            <a class="btn btn-outline" href="#mulai">Mulai</a>
+          </article>
+          <article class="plan plan-featured">
+            <p class="badge">Paling dipilih</p>
+            <h3>Pro</h3>
+            <p class="price">Rp149rb<span>/bulan</span></p>
+            <ul>
+              <li>Sub-agen paralel</li>
+              <li>Riwayat sesi tanpa batas</li>
+              <li>Prioritas antrean model</li>
+              <li>Dukungan email 24 jam</li>
+            </ul>
+            <a class="btn btn-solid" href="#mulai">Coba 14 hari</a>
+          </article>
+          <article class="plan">
+            <h3>Tim</h3>
+            <p class="price">Rp499rb<span>/bulan</span></p>
+            <ul>
+              <li>Semua di Pro</li>
+              <li>Policy repo bersama</li>
+              <li>SSO &amp; audit log</li>
+            </ul>
+            <a class="btn btn-outline" href="#mulai">Hubungi kami</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="mulai" class="final">
+        <h2>Satu perintah. Satu diff.</h2>
+        <p>Pasang dalam 30 detik, lalu beri tugas pertama yang biasanya kamu tunda.</p>
+        <div class="copy">
+          <code id="install">npm i -g daedalus</code>
+          <button class="btn btn-solid" id="copy-btn" type="button">Salin</button>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p class="brand"><span class="brand-mark" aria-hidden="true">◮</span> Daedalus</p>
+      <nav aria-label="Tautan footer">
+        <a href="#docs">Dokumentasi</a>
+        <a href="#fitur">Fitur</a>
+        <a href="#harga">Harga</a>
+        <a href="#privasi">Privasi</a>
+      </nav>
+      <p class="fine">© <span id="year">2025</span> Daedalus. Dibangun dengan Vite.</p>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

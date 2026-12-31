@@ -1,0 +1,74 @@
+{
+  "id": "eval-live-feature-unique-array",
+  "goal": "Add a unique(values) helper that removes duplicates while preserving first-seen order.",
+  "repo_path": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-deepseek-2026-12-31/workspaces/feature-unique-array",
+  "constraints": [],
+  "done_criteria": [
+    "Inspect the current array helpers",
+    "unique() is exported, removes duplicates, and preserves first-seen order"
+  ],
+  "created_at": "2026-12-31T09:45:27.273Z",
+  "mode": "auto",
+  "provider_id": "9router",
+  "model": "cbai/deepseek-v4.1-flash",
+  "thinking": true,
+  "turns": 2,
+  "plan": {
+    "id": "6766994f-76c0-4dd3-9e06-fbee6a6238f6",
+    "task_id": "eval-live-feature-unique-array",
+    "steps": [
+      {
+        "id": "eval-live-feature-unique-array-step-1",
+        "intent": "Satisfy: Inspect the current array helpers",
+        "status": "done",
+        "evidence": [
+          "ok: [read_file src/arrays.js — lines 1–2 of 2]\n1: export function first(values) { return values[0]; }\n2: \n\n[read_file package.json — lines 1–4 of 4]\n1: {\n2:   \"type\": \"module\"\n3: }\n4: \n\n[read_file validate.mjs — lines 1–7 of 7]\n1: import assert from 'node:assert/strict';\n2: import { first, unique } from './src/arrays.js';\n3: assert.equal(first(['a', 'b']), 'a');\n4: assert.deepEqual(unique(['a', 'b', 'a', 'c', 'b']), ['a', 'b', 'c']);\n5: assert.deepEqual(unique([]), []);\n6: console.log('unique valida"
+        ]
+      },
+      {
+        "id": "eval-live-feature-unique-array-step-2",
+        "intent": "Satisfy: unique() is exported, removes duplicates, and preserves first-seen order",
+        "status": "done",
+        "evidence": [
+          "ok: edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+// ponytail: Set-based — objects dedupe by reference; add a key fn only when callers need it.\n+export function unique(values) { return [...new Set(values)]; }\nedit guard: ok"
+        ]
+      }
+    ],
+    "version": 1,
+    "status": "complete"
+  },
+  "steps": [
+    {
+      "id": "eval-live-feature-unique-array-step-1",
+      "intent": "Satisfy: Inspect the current array helpers",
+      "status": "done",
+      "evidence": [
+        "ok: [read_file src/arrays.js — lines 1–2 of 2]\n1: export function first(values) { return values[0]; }\n2: \n\n[read_file package.json — lines 1–4 of 4]\n1: {\n2:   \"type\": \"module\"\n3: }\n4: \n\n[read_file validate.mjs — lines 1–7 of 7]\n1: import assert from 'node:assert/strict';\n2: import { first, unique } from './src/arrays.js';\n3: assert.equal(first(['a', 'b']), 'a');\n4: assert.deepEqual(unique(['a', 'b', 'a', 'c', 'b']), ['a', 'b', 'c']);\n5: assert.deepEqual(unique([]), []);\n6: console.log('unique valida"
+      ]
+    },
+    {
+      "id": "eval-live-feature-unique-array-step-2",
+      "intent": "Satisfy: unique() is exported, removes duplicates, and preserves first-seen order",
+      "status": "done",
+      "evidence": [
+        "ok: edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+// ponytail: Set-based — objects dedupe by reference; add a key fn only when callers need it.\n+export function unique(values) { return [...new Set(values)]; }\nedit guard: ok"
+      ]
+    }
+  ],
+  "status": "done",
+  "last_observation": "ok: edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+// ponytail: Set-based — objects dedupe by reference; add a key fn only when callers need it.\n+export function unique(values) { return [...new Set(values)]; }\nedit guard: ok",
+  "last_tool_call_id": "call_00_2RF62aPTrP5wDTznSid97023",
+  "tool_result": {
+    "call_id": "call_00_2RF62aPTrP5wDTznSid97023",
+    "status": "ok",
+    "output": "edited src/arrays.js\nchanged hunk now in the file:\n export function first(values) { return values[0]; }\n+// ponytail: Set-based — objects dedupe by reference; add a key fn only when callers need it.\n+export function unique(values) { return [...new Set(values)]; }\nedit guard: ok",
+    "truncated": false,
+    "meta": {
+      "path": "src/arrays.js",
+      "replacements": 1,
+      "edits": 1,
+      "tool": "edit_file",
+      "mutating": true
+    }
+  }
+}

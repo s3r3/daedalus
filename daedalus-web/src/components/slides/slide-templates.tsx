@@ -66,8 +66,8 @@ export function SlideTemplatesPanel({ bare = false }: { bare?: boolean }) {
   // panel's bare section: same fetch, same pick logic, same card testids.
   const body = (
     <>
-      {error ? <p className="px-1 py-1 text-[11px] text-muted">{error}</p> : null}
-      {templates.length === 0 && !error ? <p className="px-1 py-1 text-[11px] text-muted">Memuat warna & font…</p> : null}
+      {error ? <p className="px-1 py-1 text-xs text-muted">{error}</p> : null}
+      {templates.length === 0 && !error ? <p className="px-1 py-1 text-xs text-muted">Memuat warna & font…</p> : null}
       <div className="flex flex-col gap-1.5">
         {templates.map((template) => {
           const active = template.id === activeId
@@ -90,12 +90,12 @@ export function SlideTemplatesPanel({ bare = false }: { bare?: boolean }) {
                 ))}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 text-[11px] font-medium text-foreground">
+                <span className="flex items-center gap-1 text-xs font-medium text-foreground">
                   {template.name}
                   {active ? <Check className="size-3 text-primary" aria-hidden /> : null}
                 </span>
-                <span className="block truncate text-[10px] text-muted">{template.description}</span>
-                <span className="block text-[10px] text-muted opacity-80">
+                <span className="block truncate text-xs text-muted">{template.description}</span>
+                <span className="block text-xs text-muted opacity-80">
                   {template.theme.headingFont ?? 'Arial'} / {template.theme.bodyFont ?? 'Arial'}
                 </span>
               </span>
@@ -111,7 +111,7 @@ export function SlideTemplatesPanel({ bare = false }: { bare?: boolean }) {
   if (bare) {
     return (
       <section data-testid="slide-templates">
-        <p className="px-1 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted">Warna &amp; Font</p>
+        <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Warna &amp; Font</p>
         {body}
       </section>
     )
@@ -120,7 +120,7 @@ export function SlideTemplatesPanel({ bare = false }: { bare?: boolean }) {
   return (
     <Panel title="Warna & Font" data-testid="slide-templates">
       {body}
-      <p className="px-1 pt-1.5 text-[10px] text-muted">
+      <p className="px-1 pt-1.5 text-xs text-muted">
         {deck ? 'Klik warna & font untuk menerapkannya ke deck ini.' : 'Warna & font terpilih dipakai saat deck berikutnya dibuat.'}
       </p>
     </Panel>

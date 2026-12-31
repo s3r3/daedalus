@@ -904,20 +904,20 @@ export function Composer() {
         ) : (
           <>
             <span
-              className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+              className="inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide"
               style={{ borderColor: modeCssVar(composer.mode), color: modeCssVar(composer.mode) }}
               data-testid="mode-badge"
               data-mode={composer.mode}
-              title="Shift+Tab cycles Ask → Manual → Auto → Plan"
+              title="Shift+Tab berputar: Ask → Manual → Auto → Plan"
             >
               {MODE_LABELS[composer.mode]}
             </span>
-            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
-              mode
+            <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
+              <span className="uppercase">mode</span>
               <select
                 aria-label="agent mode"
                 data-testid="mode-select"
-                className="h-6 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+                className="h-6 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
                 style={{ borderColor: modeCssVar(composer.mode) }}
                 value={composer.mode}
                 onChange={(event) => onModeSelect(event.target.value as AgentMode)}
@@ -929,10 +929,10 @@ export function Composer() {
                 ))}
               </select>
             </label>
-            <span className="text-[10px] text-muted">Shift+Tab switches mode at the next turn boundary · Enter sends · Shift+Enter = new line</span>
+            <span className="text-xs text-muted">Shift+Tab pindah mode di batas giliran berikutnya · Enter kirim · Shift+Enter baris baru</span>
           </>
         )}
-        <span className="ml-auto text-[10px] text-muted" data-testid="composer-session-summary">
+        <span className="ml-auto text-xs text-muted" data-testid="composer-session-summary">
           {providers.length ? `${providers.filter((provider) => provider.enabled).length} providers · ` : ''}
           {models.length ? `${models.length} models` : 'models load from settings'}
         </span>
@@ -984,13 +984,13 @@ export function Composer() {
               data-testid="mention-suggestion"
               data-path={entry.path}
               data-type={entry.type}
-              className={`flex items-center gap-2 rounded border px-1.5 py-0.5 text-left text-[11px] ${index === activeMention ? 'border-primary text-primary' : 'border-line text-muted'}`}
+              className={`flex items-center gap-2 rounded border px-1.5 py-0.5 text-left text-xs ${index === activeMention ? 'border-primary text-primary' : 'border-line text-muted'}`}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveMention(index)}
               onClick={() => insertMention(entry)}
             >
               <span className="truncate">{entry.path}</span>
-              <span className="ml-auto shrink-0 text-[10px] text-muted">{entry.type === 'dir' ? 'folder' : 'file'}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted">{entry.type === 'dir' ? 'folder' : 'file'}</span>
             </button>
           ))}
         </div>
@@ -1006,7 +1006,7 @@ export function Composer() {
               aria-selected={index === activeSuggestion}
               data-testid="slash-suggestion"
               data-command={command.name}
-              className={`rounded border px-1.5 py-0.5 text-left text-[10px] ${index === activeSuggestion ? 'border-primary text-primary' : 'border-line text-muted'}`}
+              className={`rounded border px-1.5 py-0.5 text-left text-xs ${index === activeSuggestion ? 'border-primary text-primary' : 'border-line text-muted'}`}
               onClick={() => setComposer({ goal: `/${command.name} ` })}
             >
               {command.usage} <span className="text-muted">— {command.description}</span>
@@ -1025,7 +1025,7 @@ export function Composer() {
               aria-selected={index === activeSkill}
               data-testid="skill-suggestion"
               data-skill={skill.name}
-              className={`flex items-center gap-2 rounded border px-1.5 py-0.5 text-left text-[11px] ${index === activeSkill ? 'border-primary text-primary' : 'border-line text-muted'}`}
+              className={`flex items-center gap-2 rounded border px-1.5 py-0.5 text-left text-xs ${index === activeSkill ? 'border-primary text-primary' : 'border-line text-muted'}`}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveSkill(index)}
               onClick={() => {
@@ -1035,8 +1035,8 @@ export function Composer() {
               }}
             >
               <span className="truncate">{skill.name}</span>
-              {skill.origin ? <span className="shrink-0 text-[10px] text-muted">{formatSkillOrigin(skill.origin as SkillOrigin)}</span> : null}
-              <span className="ml-auto shrink-0 text-[10px] text-muted">force-load on next task</span>
+              {skill.origin ? <span className="shrink-0 text-xs text-muted">{formatSkillOrigin(skill.origin as SkillOrigin)}</span> : null}
+              <span className="ml-auto shrink-0 text-xs text-muted">force-load on next task</span>
             </button>
           ))}
         </div>
@@ -1047,7 +1047,7 @@ export function Composer() {
       <input ref={imageInputRef} type="file" multiple accept="image/*" className="hidden" data-testid="composer-image-input" onChange={(event) => void uploadFiles(event.target.files ?? [], 'image').then((result) => setSlashOutput(result.text))} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           <input
             type="checkbox"
             className="size-3 accent-primary"
@@ -1057,12 +1057,12 @@ export function Composer() {
           auto-approve
         </label>
 
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           model
           <ModelPicker models={models} providerId={composer.providerId} model={composer.model} onSelect={onModelSelect} />
         </label>
 
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted" title="Satu task ini saja; kosong = ikut model sesi">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted" title="Satu task ini saja; kosong = ikut model sesi">
           model tugas ini
           <ModelPicker
             models={models}
@@ -1073,7 +1073,7 @@ export function Composer() {
           />
         </label>
 
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted" title="Batas token untuk task ini; kosong = tanpa batas">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted" title="Batas token untuk task ini; kosong = tanpa batas">
           budget token
           <input
             type="number"
@@ -1081,7 +1081,7 @@ export function Composer() {
             aria-label="token budget"
             data-testid="composer-token-budget"
             placeholder="budget token · kosong = tanpa batas"
-            className="h-6 w-28 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+            className="h-6 w-28 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
             value={composer.tokenBudget ?? ''}
             onChange={(event) => {
               const raw = event.target.value.trim()
@@ -1128,38 +1128,38 @@ export function Composer() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2" data-testid="composer-tool-rules">
-        <span className="text-[10px] uppercase tracking-wider text-muted" title="Aturan persetujuan tool untuk task ini saja (allow → lewati approval, ask → paksa tanya, deny → tolak)">
+        <span className="text-xs uppercase tracking-wider text-muted" title="Aturan persetujuan tool untuk task ini saja (allow → lewati approval, ask → paksa tanya, deny → tolak)">
           aturan tool
         </span>
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           selalu izinkan
           <input
             aria-label="selalu izinkan"
             data-testid="composer-tool-rules-allow"
             placeholder="read_file, list_dir"
-            className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+            className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
             value={composer.toolRules.allow.join(', ')}
             onChange={(event) => setToolRules('allow', event.target.value)}
           />
         </label>
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           selalu tanya
           <input
             aria-label="selalu tanya"
             data-testid="composer-tool-rules-ask"
             placeholder="run_command"
-            className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+            className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
             value={composer.toolRules.ask.join(', ')}
             onChange={(event) => setToolRules('ask', event.target.value)}
           />
         </label>
-        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted">
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
           jangan pernah
           <input
             aria-label="jangan pernah"
             data-testid="composer-tool-rules-deny"
             placeholder="delete_file"
-            className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-[11px] normal-case text-foreground"
+            className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
             value={composer.toolRules.deny.join(', ')}
             onChange={(event) => setToolRules('deny', event.target.value)}
           />
@@ -1171,7 +1171,7 @@ export function Composer() {
           {composer.attachments.map((attachment) => (
             <li
               key={attachment.id}
-              className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[10px] text-foreground"
+              className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-foreground"
               data-testid="attachment-chip"
               data-kind={attachment.kind}
             >
@@ -1201,7 +1201,7 @@ export function Composer() {
           {invokedSkills.map((name) => (
             <li
               key={name}
-              className="flex items-center gap-1 rounded border border-primary/50 bg-primary/10 px-1.5 py-0.5 text-[10px] text-foreground"
+              className="flex items-center gap-1 rounded border border-primary/50 bg-primary/10 px-1.5 py-0.5 text-xs text-foreground"
               data-testid="invoked-skill-chip"
               data-skill={name}
             >
@@ -1220,7 +1220,7 @@ export function Composer() {
 
       {slashOutput ? (
         <div className="relative" data-testid="slash-output-block">
-          <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-surface px-2 py-1 pr-6 text-[11px] text-foreground" data-testid="slash-output">
+          <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-surface px-2 py-1 pr-6 text-xs text-foreground" data-testid="slash-output">
             {slashOutput}
           </pre>
           <button
@@ -1228,7 +1228,7 @@ export function Composer() {
             aria-label="close output"
             title="Close (Esc)"
             data-testid="slash-output-close"
-            className="absolute right-1 top-1 rounded border border-line bg-surface px-1 py-0.5 text-[10px] font-semibold text-foreground hover:border-primary"
+            className="absolute right-1 top-1 rounded border border-line bg-surface px-1 py-0.5 text-xs font-semibold text-foreground hover:border-primary"
             onClick={() => setSlashOutput(null)}
           >
             <X className="size-3" />
@@ -1236,12 +1236,12 @@ export function Composer() {
         </div>
       ) : null}
       {touched && composer.goal.trim().length === 0 ? (
-        <p role="alert" className="text-[11px] text-error">
+        <p role="alert" className="text-xs text-error">
           a task description is required
         </p>
       ) : null}
       {composer.error ? (
-        <p role="alert" className="text-[11px] text-error">
+        <p role="alert" className="text-xs text-error">
           {composer.error}
         </p>
       ) : null}

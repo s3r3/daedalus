@@ -111,7 +111,7 @@ export function SheetStage() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center" data-testid="sheet-stage-empty">
         <p className="text-sm font-semibold text-foreground">Belum ada workbook</p>
-        <p className="max-w-md text-[11px] text-muted">
+        <p className="max-w-md text-xs text-muted">
           {loading
             ? 'Memuat workbook…'
             : error
@@ -357,7 +357,7 @@ export function SheetStage() {
               data-testid="sheet-view-edit"
               aria-pressed={view === 'edit'}
               onClick={() => setView('edit')}
-              className={`px-2.5 py-1 text-[11px] font-medium ${view === 'edit' ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground'}`}
+              className={`px-2.5 py-1 text-xs font-medium ${view === 'edit' ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground'}`}
             >
               Edit
             </button>
@@ -366,7 +366,7 @@ export function SheetStage() {
               data-testid="sheet-view-preview"
               aria-pressed={view === 'preview'}
               onClick={() => setView('preview')}
-              className={`px-2.5 py-1 text-[11px] font-medium ${view === 'preview' ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground'}`}
+              className={`px-2.5 py-1 text-xs font-medium ${view === 'preview' ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground'}`}
             >
               Pratinjau
             </button>
@@ -398,7 +398,7 @@ export function SheetStage() {
               setSelected({ col: 0, row: 0 })
             }}
             className={cn(
-              'rounded-t border border-b-0 px-2.5 py-1 text-[11px] font-medium',
+              'rounded-t border border-b-0 px-2.5 py-1 text-xs font-medium',
               index === Math.min(activeSheet, workbook.sheets.length - 1)
                 ? 'border-line bg-surface text-foreground'
                 : 'border-transparent text-muted hover:text-foreground',
@@ -411,10 +411,10 @@ export function SheetStage() {
       </div>
 
       <div className="flex items-center gap-2 border-b border-line bg-surface px-2 py-1.5" data-testid="sheet-formula-bar">
-        <span className="min-w-10 rounded border border-line bg-surface-base px-1.5 py-0.5 text-center font-mono text-[11px] text-foreground" data-testid="sheet-selected-ref">
+        <span className="min-w-10 rounded border border-line bg-surface-base px-1.5 py-0.5 text-center font-mono text-xs text-foreground" data-testid="sheet-selected-ref">
           {selectedRef}
         </span>
-        <span className="font-mono text-[11px] text-muted">fx</span>
+        <span className="font-mono text-xs text-muted">fx</span>
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -426,34 +426,34 @@ export function SheetStage() {
           }}
           placeholder={selectedCell?.f ? 'formula…' : 'nilai atau =formula…'}
           data-testid="sheet-formula-input"
-          className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+          className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-2 font-mono text-xs text-foreground outline-none focus:border-primary"
         />
-        {selectedCell?.f ? <span className="text-[10px] text-emerald-300">formula live</span> : null}
+        {selectedCell?.f ? <span className="text-xs text-emerald-300">formula live</span> : null}
         {selectedCell?.f ? (
           <button
             type="button"
             onClick={explainFormula}
             data-testid="sheet-explain-formula"
             title="Taruh pertanyaan tentang formula ini ke chat"
-            className="rounded border border-line px-1.5 py-0.5 text-[10px] text-muted hover:border-primary hover:text-foreground"
+            className="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:border-primary hover:text-foreground"
           >
             Jelaskan
           </button>
         ) : null}
       </div>
 
-      {note ? <p className="border-b border-line bg-emerald-500/10 px-3 py-1 text-[10px] text-emerald-200" data-testid="sheet-stage-note">{note}</p> : null}
-      {actionError ? <p className="border-b border-line bg-red-500/10 px-3 py-1 text-[10px] text-red-200" data-testid="sheet-stage-error">Ditolak: {actionError}</p> : null}
+      {note ? <p className="border-b border-line bg-emerald-500/10 px-3 py-1 text-xs text-emerald-200" data-testid="sheet-stage-note">{note}</p> : null}
+      {actionError ? <p className="border-b border-line bg-red-500/10 px-3 py-1 text-xs text-red-200" data-testid="sheet-stage-error">Ditolak: {actionError}</p> : null}
 
       {sheet?.kind === 'dashboard' ? (
         <div className="flex items-center gap-1 border-b border-line px-3 py-1" data-testid="sheet-dash-toggle">
-          <span className="mr-1 text-[10px] uppercase tracking-wider text-muted">Dashboard</span>
+          <span className="mr-1 text-xs uppercase tracking-wider text-muted">Dashboard</span>
           <button
             type="button"
             data-testid="sheet-dash-view-canvas"
             aria-pressed={dashView === 'canvas'}
             onClick={() => setDashView('canvas')}
-            className={cn('rounded border px-2 py-0.5 text-[10px]', dashView === 'canvas' ? 'border-primary text-foreground' : 'border-line text-muted')}
+            className={cn('rounded border px-2 py-0.5 text-xs', dashView === 'canvas' ? 'border-primary text-foreground' : 'border-line text-muted')}
           >
             Kanvas
           </button>
@@ -462,7 +462,7 @@ export function SheetStage() {
             data-testid="sheet-dash-view-grid"
             aria-pressed={dashView === 'grid'}
             onClick={() => setDashView('grid')}
-            className={cn('rounded border px-2 py-0.5 text-[10px]', dashView === 'grid' ? 'border-primary text-foreground' : 'border-line text-muted')}
+            className={cn('rounded border px-2 py-0.5 text-xs', dashView === 'grid' ? 'border-primary text-foreground' : 'border-line text-muted')}
           >
             Grid sel
           </button>
@@ -473,7 +473,7 @@ export function SheetStage() {
         <DashboardCanvas workbook={workbook} sheet={sheet} evaluation={evaluation} />
       ) : (
       <div className="min-h-0 flex-1 overflow-auto" data-testid="sheet-grid-scroll">
-        <table className="border-collapse text-[11px]" data-testid="sheet-grid">
+        <table className="border-collapse text-xs" data-testid="sheet-grid">
           <thead>
             <tr>
               <th className="sticky left-0 top-0 z-10 border border-line bg-surface px-1.5 py-1 text-muted" />
@@ -522,7 +522,7 @@ export function SheetStage() {
           </tbody>
         </table>
         {bounds.truncated ? (
-          <p className="px-3 py-2 text-[10px] text-muted">Grid menampilkan sebagian ({MAX_GRID_ROWS}×{MAX_GRID_COLS}) — file lengkapnya ada di workbook/workbook.json dan ekspor.</p>
+          <p className="px-3 py-2 text-xs text-muted">Grid menampilkan sebagian ({MAX_GRID_ROWS}×{MAX_GRID_COLS}) — file lengkapnya ada di workbook/workbook.json dan ekspor.</p>
         ) : null}
       </div>
       )}
@@ -647,7 +647,7 @@ function SheetPreviewPane({
         </div>
       )}
 
-      <p className="text-[10px] leading-relaxed text-muted" data-testid="sheet-preview-caption">
+      <p className="text-xs leading-relaxed text-muted" data-testid="sheet-preview-caption">
         {engineLabel
           ? `Pratinjau · ${engineLabel}: berkas .xlsx hasil ekspor workbook saat ini dirender halaman per halaman — chart & pivot asli tampil persis seperti di file. Slicer di LibreOffice tampil sebagai placeholder dan di gambar mana pun tidak bisa diklik; interaktivitas slicer hanya terbukti di Excel asli. Mengedit tetap di mode Edit.`
           : 'Pratinjau merender berkas .xlsx hasil ekspor dengan mesin asli (Excel di Windows, atau LibreOffice) — chart & pivot terlihat persis seperti di file. Slicer tampil sebagai placeholder di LibreOffice dan tidak bisa diklik di gambar mana pun; interaktivitasnya hanya terbukti di Excel.'}
@@ -683,7 +683,7 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
             const value = refs ? displayValue(workbook, evaluation, sheet, refs.valueRef) : '—'
             return (
               <div key={tile.id} className="w-52 overflow-hidden rounded border border-line bg-surface" data-testid={`sheet-tile-${tile.id}`}>
-                <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: tile.accent ?? 'var(--color-primary)' }}>
+                <p className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: tile.accent ?? 'var(--color-primary)' }}>
                   {tile.label}
                 </p>
                 <p className="px-2 pt-1.5 text-base font-bold text-foreground" data-testid={`sheet-tile-value-${tile.id}`}>{value}</p>
@@ -693,16 +693,16 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
           })}
         </div>
       ) : (
-        <p className="text-[11px] text-muted">Belum ada kartu KPI di dashboard ini — minta lewat chat, mis. “tambah KPI total pendapatan”.</p>
+        <p className="text-xs text-muted">Belum ada kartu KPI di dashboard ini — minta lewat chat, mis. “tambah KPI total pendapatan”.</p>
       )}
 
       {charts.length > 0 ? (
         <div className="mt-3" data-testid="sheet-dash-charts">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Chart native ({charts.length})</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Chart native ({charts.length})</p>
           <div className="mt-1 flex flex-wrap gap-2">
             {charts.map((chart) => (
               <div key={chart.id} className="flex h-28 flex-col justify-between rounded border border-dashed border-line bg-surface-base p-2" style={{ width: Math.min(chart.width ?? 460, 560) }} data-testid={`sheet-chart-${chart.id}`}>
-                <p className="text-[11px] font-medium text-foreground">{chart.title ?? `Chart ${chart.type}`}</p>
+                <p className="text-xs font-medium text-foreground">{chart.title ?? `Chart ${chart.type}`}</p>
                 <p className="font-mono text-[9px] text-muted">{chart.type} · {chart.range} @ {chart.anchor}</p>
                 <p className="text-[9px] text-muted">Dirender sebagai chart native di file .xlsx hasil ekspor — kanvas ini placeholder, bukan grafik.</p>
               </div>
@@ -713,10 +713,10 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
 
       {slicers.length > 0 ? (
         <div className="mt-3" data-testid="sheet-dash-slicers">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Slicer ({slicers.length})</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Slicer ({slicers.length})</p>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {slicers.map((slicer) => (
-              <span key={slicer.id} className="rounded border border-line bg-surface px-2 py-1 text-[10px] text-foreground" data-testid={`sheet-slicer-${slicer.id}`}>
+              <span key={slicer.id} className="rounded border border-line bg-surface px-2 py-1 text-xs text-foreground" data-testid={`sheet-slicer-${slicer.id}`}>
                 {slicer.field}
                 <span className="ml-1 text-muted">{slicer.kind === 'timeline' ? 'timeline → slicer tanggal di ekspor' : 'aktif di file ekspor (Excel)'}</span>
               </span>
@@ -726,7 +726,7 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
       ) : null}
 
       {pivots.length > 0 ? (
-        <p className="mt-3 text-[10px] text-muted" data-testid="sheet-dash-pivots">
+        <p className="mt-3 text-xs text-muted" data-testid="sheet-dash-pivots">
           Pivot native pendukung: {pivots.map((p) => `${p.rows.join(' × ')} → sheet ${p.target}`).join(' · ')} (refresh saat file dibuka; tanpa makro).
         </p>
       ) : null}

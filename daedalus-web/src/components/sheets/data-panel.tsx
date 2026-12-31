@@ -34,7 +34,7 @@ export function SheetDataPanel() {
   if (!workbook) {
     return (
       <Panel title="Data" data-testid="sheet-data">
-        <p className="px-1 py-1 text-[11px] text-muted">Belum ada workbook di workspace ini.</p>
+        <p className="px-1 py-1 text-xs text-muted">Belum ada workbook di workspace ini.</p>
       </Panel>
     )
   }
@@ -42,7 +42,7 @@ export function SheetDataPanel() {
   return (
     <Panel title="Data" data-testid="sheet-data">
       <div className="flex flex-col gap-2 px-1 py-1">
-        <p className="flex items-center gap-1 text-[11px] text-muted">
+        <p className="flex items-center gap-1 text-xs text-muted">
           <Database className="size-3" aria-hidden />
           workbook/workbook.json · stage: {workbook.stage}
         </p>
@@ -64,7 +64,7 @@ export function SheetDataPanel() {
             }
             void refs
             return (
-              <li key={sheet.id} className="flex items-baseline justify-between rounded border border-line bg-surface px-2 py-1 text-[10px]">
+              <li key={sheet.id} className="flex items-baseline justify-between rounded border border-line bg-surface px-2 py-1 text-xs">
                 <span className="mr-1 font-semibold text-foreground">{sheet.name}</span>
                 <span className="text-muted">
                   {maxRow} baris × {maxCol} kolom · {formulas} formula · {Object.keys(sheet.cells).length - formulas} nilai
@@ -73,7 +73,7 @@ export function SheetDataPanel() {
             )
           })}
         </ul>
-        <p className="text-[10px] text-muted" data-testid="sheet-data-sidecar">
+        <p className="text-xs text-muted" data-testid="sheet-data-sidecar">
           {sidecar === null
             ? 'Sidecar Go: memeriksa…'
             : sidecar.available

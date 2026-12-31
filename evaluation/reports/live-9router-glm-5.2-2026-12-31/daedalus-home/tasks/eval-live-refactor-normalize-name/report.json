@@ -1,0 +1,34 @@
+{
+  "task_id": "eval-live-refactor-normalize-name",
+  "outcome": "success",
+  "diff": "--- a/src/input.js\n+++ b/src/input.js\n@@ +3 -1 @@\n-export function normalize_input(value) {\n+export function normalizeInput(value) {\n   return String(value).trim().toLowerCase();\n }\n+\n+export const normalize_input = normalizeInput;\n",
+  "evidence": [
+    "syntax: pass (node --check src/input.js)",
+    "behavior: pass (node validate.mjs)",
+    "modified src/input.js (+3/-1)"
+  ],
+  "validation_source": "default",
+  "metrics": {
+    "turns": 4,
+    "tool_calls": 4,
+    "events": 20,
+    "commands": 0,
+    "files_changed": 1,
+    "recoveries": 0,
+    "replans": 0,
+    "approvals": 0,
+    "child_tasks": 0,
+    "child_tasks_done": 0,
+    "child_tasks_failed": 0,
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "model_requests": 2,
+    "tokens_input": 15052,
+    "tokens_output": 150,
+    "tokens_total": 15202,
+    "token_requests_reported": 2,
+    "review_findings": 0,
+    "review_blocking": 0,
+    "duration_ms": 4700
+  }
+}

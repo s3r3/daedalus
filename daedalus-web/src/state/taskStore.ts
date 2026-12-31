@@ -9,6 +9,86 @@ import { composerPrefsOf, domainFromPathname, saveComposerPrefs, type WebDomain 
 export type { WebDomain }
 
 /**
+ * The wildcard WS replay can deliver hundreds of FILE_CHANGED events back
+ * to back on a reload. Bumping `workspaceRevision` once per event made every
+ * revision-subscribed panel (useDeck, workspace/slide trees) re-render once
+ * per event in the same batch, and a large history drove React into
+ * "Maximum update depth exceeded". The revision bump is therefore coalesced:
+ * a burst of revision-bumping events collapses into a single bump flushed by
+ * a short scheduler task, so re-render storms stay bounded at one refresh.
+ */
+let revisionBumpTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * The wildcard WS replay can deliver hundreds of events back to back on a
+ * reload. Each `appendEvent` produced its own `set()` (a new `events` array),
+ * and 1500+ store updates in one drain drove every `useTaskEvents` /
+ * `events.length` subscriber into a re-render storm — "Maximum update depth
+ * exceeded". Events are therefore buffered: a burst collapses into ONE store
+ * update (all events appended at once), and the revision bump debounces too.
+ */
+let eventBuffer: Event[] = []
+let eventBufferTimer: ReturnType<typeof setTimeout> | null = null
+
+function flushEventBuffer(set: (partial: (state: DaedalusState) => Partial<DaedalusState>) => void): void {
+  const batch = eventBuffer
+  eventBuffer = []
+  eventBufferTimer = null
+  if (batch.length === 0) return
+  set((state) => ({ events: [...state.events, ...batch] }))
+}
+
+/** Queue one decoded WS event into the shared burst buffer. */
+function bufferEvent(event: Event, set: (partial: (state: DaedalusState) => Partial<DaedalusState>) => void): void {
+  if (eventBuffer.some((existing) => existing.task_id === event.task_id && existing.seq === event.seq)) return
+  const state = useDaedalusStore.getState()
+  if (state.events.some((existing) => existing.task_id === event.task_id && existing.seq === event.seq)) return
+  eventBuffer.push(event)
+  if (event.type === 'FILE_CHANGED' || event.type === 'TASK_COMPLETED') bumpWorkspaceRevisionCoalesced(set)
+  if (eventBufferTimer === null) {
+    eventBufferTimer = setTimeout(() => flushEventBuffer(set), 0)
+  }
+}
+
+function bumpWorkspaceRevisionCoalesced(set: (partial: (state: DaedalusState) => Partial<DaedalusState>) => void): void {
+  // Debounce across the burst: each pending flush is pushed back, so a
+  // flood of FILE_CHANGED messages collapses into one tree refresh.
+  // `clearTimeout` accepts null per the timers spec; the guard exists to
+  // satisfy the DOM+Node timer union.
+  if (revisionBumpTimer !== null) clearTimeout(revisionBumpTimer)
+  revisionBumpTimer = setTimeout(() => {
+    revisionBumpTimer = null
+    set((state) => ({ workspaceRevision: state.workspaceRevision + 1 }))
+  }, 50)
+}
+
+/** Turn off debounce so tests can assert synchronous revision bumps. */
+export function __flushWorkspaceRevisionBump(): void {
+  if (eventBufferTimer !== null) {
+    clearTimeout(eventBufferTimer)
+    flushEventBuffer(useDaedalusStore.setState)
+  }
+  if (revisionBumpTimer !== null) {
+    clearTimeout(revisionBumpTimer)
+    revisionBumpTimer = null
+    useDaedalusStore.setState((state) => ({ workspaceRevision: state.workspaceRevision + 1 }))
+  }
+}
+
+/** Drop the pending buffer/timer handles without firing them (test teardown). */
+export function __cancelPendingEventTimers(): void {
+  if (eventBufferTimer !== null) {
+    clearTimeout(eventBufferTimer)
+    eventBufferTimer = null
+  }
+  eventBuffer = []
+  if (revisionBumpTimer !== null) {
+    clearTimeout(revisionBumpTimer)
+    revisionBumpTimer = null
+  }
+}
+
+/**
  * Client state for the control plane. Only genuinely shared state lives here
  * (task list, active task, the event log, connection health); panel-local UI
  * state stays in the components (Zustand is used where the architecture needs it).
@@ -246,7 +326,7 @@ const initialComposer: ComposerState = {
   mode: 'auto',
   providerId: '',
   model: '',
-  autoApprove: false,
+  autoApprove: true,
   tokenBudget: undefined,
   taskModel: '',
   toolRules: { allow: [], ask: [], deny: [] },
@@ -330,21 +410,7 @@ export const useDaedalusStore = create<DaedalusState>((set) => ({
       workspace: { ...initialWorkspace, root: state.workspace.root },
       ...(goal === undefined ? {} : { composer: { ...state.composer, goal } }),
     })),
-  appendEvent: (event) =>
-    set((state) => {
-      if (state.events.some((existing) => existing.task_id === event.task_id && existing.seq === event.seq)) return state
-      // Any recorded file change — the selected task's own writes and the
-      // mirrored copies of orchestrator children's writes alike — bumps
-      // the workspace revision so the file tree refreshes on agent writes,
-      // not only on editor saves. A finished task bumps once more as the
-      // safety net: writes that produce no per-file event (binary
-      // artifacts like an exported .pptx) still refresh the trees when
-      // the run ends instead of leaving a stale panel.
-      return {
-        events: [...state.events, event],
-        ...(event.type === 'FILE_CHANGED' || event.type === 'TASK_COMPLETED' ? { workspaceRevision: state.workspaceRevision + 1 } : {}),
-      }
-    }),
+  appendEvent: (event) => bufferEvent(event, set),
   seedEvents: (events) =>
     set((state) => {
       const seen = new Set(state.events.map((event) => `${event.task_id}:${event.seq}`))
@@ -475,8 +541,17 @@ export const useDaedalusStore = create<DaedalusState>((set) => ({
     }),
   setOpenFile: (openFilePath) => set({ openFilePath }),
   setError: (error) => set({ error }),
-  reset: () =>
-    set((state) => ({
+  reset: () => {
+    if (eventBufferTimer !== null) {
+      clearTimeout(eventBufferTimer)
+      eventBufferTimer = null
+    }
+    eventBuffer = []
+    if (revisionBumpTimer !== null) {
+      clearTimeout(revisionBumpTimer)
+      revisionBumpTimer = null
+    }
+    return set((state) => ({
       connection: 'idle',
       reconnectAttempt: 0,
       tasks: [],
@@ -518,7 +593,8 @@ export const useDaedalusStore = create<DaedalusState>((set) => ({
   researchTraceSourceIds: [],
       openFilePath: null,
       error: null,
-    })),
+    }))
+  },
 }))
 
 /** Events for the active task in seq order — the single feed every panel reads. */

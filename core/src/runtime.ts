@@ -74,10 +74,9 @@ import {
   createReadSkillTool,
   ensureBundledSkillsInstalled,
   loadSkillConfig,
-  loadSkillInventory,
-  loadSkills,
   renderSkillBody,
   resolveSkillSearchDirs,
+  scanSkillDirs,
   type SkillInventoryEntry,
   type SkillLoadedPayload,
   type SkillSearchDir,
@@ -602,8 +601,16 @@ export class TaskRunner {
     // ever see them, freeing index slots for enabled skills. The
     // inventory (with disabled + shadowed copies) is kept for UIs.
     const skillConfig = await loadSkillConfig(this.#workspaceRoot);
-    const skills = await loadSkills(skillDirs, { disabledNames: skillConfig.disabled });
-    const skillInventory = await loadSkillInventory(skillDirs, { disabledNames: skillConfig.disabled });
+    // One filesystem scan serves both the loadable registry (read_skill)
+    // and the inventory the UIs render. Scanning twice re-reads every
+    // SKILL.md on machines with large other-AI-tool skill dirs (~/.claude
+    // and friends), which dominated task startup under parallel suites.
+    const { registry: skills, inventory: skillInventory } = await scanSkillDirs(
+      skillDirs.map((entry) =>
+        typeof entry === 'string' ? { dir: entry, origin: 'workspace' as const } : entry,
+      ),
+      new Set(skillConfig.disabled),
+    );
     const agents = await loadAgents([workspaceAgentsDir(this.#workspaceRoot)]);
 
     const tools: ToolDefinition[] = [];
@@ -794,6 +801,12 @@ export class TaskRunner {
 
   cancel(taskId: string, reason: 'user' | 'watchdog' = 'user'): void {
     this.harness.cancelTask(taskId);
+    // A Stop before this run finished bootstrapping (extension/skill scan,
+    // slow first resume) finds no AgentLoop and no spawner to abort. Send
+    // the cross-process marker too: the loop-top checkpoint and isCancelled
+    // both read it, so a pre-bootstrap cancel is honored the instant the
+    // run actually starts instead of being silently dropped.
+    this.store.requestCancel(taskId);
     // Background jobs belong to the task: a stopped run leaves no
     // install or server process running behind it.
     this.#jobManagers.get(taskId)?.killAll(taskId);
@@ -2360,7 +2373,13 @@ export class TaskRunner {
       },
       stop: () => {
         stopped = true;
-        for (const childId of background.keys()) this.cancel(childId);
+        for (const childId of background.keys()) {
+          // The child may still be outside #activeLoops (setup/scan) when
+          // its parent is Stopped. Persist the request so the child honors
+          // it at its loop-top checkpoint as soon as it starts.
+          this.store.requestCancel(childId);
+          this.cancel(childId);
+        }
       },
     };
   }

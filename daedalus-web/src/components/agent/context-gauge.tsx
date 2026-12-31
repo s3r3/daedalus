@@ -60,7 +60,7 @@ export function ContextGauge() {
       <Badge tone={tone} data-testid="context-gauge-label">
         {label}
       </Badge>
-      <span className="font-mono text-[10px] text-muted" data-testid="context-gauge-tokens">
+      <span className="font-mono text-xs text-muted" data-testid="context-gauge-tokens">
         {formatCount(gauge.usage.totalTokens)} tokens{windowTokens ? ` / ${formatCount(windowTokens)}` : ''}
       </span>
     </span>

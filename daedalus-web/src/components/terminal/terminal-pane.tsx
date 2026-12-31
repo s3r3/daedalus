@@ -182,7 +182,7 @@ export function TerminalPane() {
           {sessions.map((session) => (
             <span
               key={session.id}
-              className={`flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] ${
+              className={`flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
                 active?.id === session.id ? 'border-primary text-foreground' : 'border-line text-muted'
               }`}
             >
@@ -218,7 +218,7 @@ export function TerminalPane() {
             type="button"
             aria-label="new terminal"
             data-testid="terminal-new"
-            className="flex shrink-0 items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[11px] text-muted hover:border-primary hover:text-foreground"
+            className="flex shrink-0 items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:border-primary hover:text-foreground"
             onClick={() => void createUserSession()}
           >
             <Plus className="size-3" /> new
@@ -322,18 +322,18 @@ function UserTerminal({
       <pre
         ref={outputRef}
         data-testid="terminal-user-output"
-        className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-surface-base p-2 font-mono text-[11px] text-foreground"
+        className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-surface-base p-2 font-mono text-xs text-foreground"
       >
         {buffer}
       </pre>
       {running ? (
         <div className="flex shrink-0 items-center gap-1">
-          <span className="font-mono text-[11px] text-muted">$</span>
+          <span className="font-mono text-xs text-muted">$</span>
           <input
             aria-label={`input for ${session.title}`}
             data-testid="terminal-input"
             autoFocus
-            className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-2 font-mono text-[11px] text-foreground"
+            className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-2 font-mono text-xs text-foreground"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onInputKeyDown}
@@ -352,7 +352,7 @@ function UserTerminal({
           </Button>
         </div>
       ) : (
-        <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted" data-testid="terminal-exited">
+        <div className="flex shrink-0 items-center gap-2 text-xs text-muted" data-testid="terminal-exited">
           <span>
             process exited{session.exitCode === null ? '' : ` with code ${session.exitCode}`} — this shell is closed.
           </span>
@@ -375,7 +375,7 @@ export function ProcessStatus({
   lastStatus: string | null
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 text-[10px] uppercase tracking-wider text-muted" data-testid="process-status">
+    <div className="flex shrink-0 items-center gap-2 text-xs uppercase tracking-wider text-muted" data-testid="process-status">
       {running > 0 ? (
         <span className="flex items-center gap-1 text-info">
           <Spinner label="process running" /> running ({running})

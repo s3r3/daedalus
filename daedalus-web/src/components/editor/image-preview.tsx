@@ -24,10 +24,10 @@ export function ImagePreview({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="image-preview">
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="truncate text-[11px] text-foreground">{path}</span>
+        <span className="truncate text-xs text-foreground">{path}</span>
         <Badge tone="success">image</Badge>
         {mediaType ? <Badge tone="neutral">{mediaType}</Badge> : null}
-        <span className="ml-auto text-[10px] text-muted">
+        <span className="ml-auto text-xs text-muted">
           {size} bytes
           {dimensions ? (
             <>
@@ -41,7 +41,7 @@ export function ImagePreview({
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-surface p-4">
         {failed ? (
-          <p role="alert" className="text-[11px] text-error">
+          <p role="alert" className="text-xs text-error">
             could not render {name} as an image
           </p>
         ) : (

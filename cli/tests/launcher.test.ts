@@ -473,7 +473,7 @@ describe('daemon state', () => {
   test('reports a stale state when the pid is gone and health fails', async () => {
     const home = temp('daedalus-daemon-stale-');
     await writeDaemonState(state(999_999), { home });
-    const status = await getDaemonStatus({ home, fetchImpl: async () => healthResponse(false), isAlive: () => false });
+    const status = await getDaemonStatus({ home, fetchImpl: async () => healthResponse(false), isAlive: () => false, trayProbe: () => false });
     expect(status.healthy).toBe(false);
     expect(status.running).toBe(false);
     expect(status.reason).toContain('stale');
@@ -861,6 +861,7 @@ describe('tray manager', () => {
       backend,
       { DISPLAY: ':0' },
       'linux',
+      () => false,
     );
     const started = await tray.start();
     expect(started.available).toBe(true);

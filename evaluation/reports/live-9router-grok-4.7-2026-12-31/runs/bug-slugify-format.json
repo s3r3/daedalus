@@ -1,0 +1,63 @@
+{
+  "run_id": "eval-live-bug-slugify-format",
+  "task_id": "bug-slugify-format",
+  "title": "Slugify produces URL-safe slugs",
+  "category": "bug_fix",
+  "mode": "live",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 4,
+  "tool_calls_by_name": {
+    "read_file": 3,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 7323,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 20,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/slug.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "final_diff": "--- a//home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/bug-slugify-format/src/slug.js\n+++ b//home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/bug-slugify-format/src/slug.js\n@@ +1 -1 @@\n export function slugify(text) {\n-  return text.trim().replace(/^-+|-+$/g, '');\n+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n }\n",
+  "provider": {
+    "name": "provider-registry:9router",
+    "id": "9router",
+    "model": "gcli/grok-4.7"
+  },
+  "config": {
+    "mode": "live",
+    "providerName": "configured-live-provider",
+    "providerId": "9router",
+    "model": "gcli/grok-4.7",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 20,
+    "maxErrors": 3
+  },
+  "workspace": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-grok-4.7-2026-12-31/workspaces/bug-slugify-format",
+  "event_log": "runs/bug-slugify-format.events.jsonl",
+  "started_at": "2026-12-31T09:54:27.088Z",
+  "finished_at": "2026-12-31T09:54:34.412Z",
+  "failure_taxonomy": "none"
+}

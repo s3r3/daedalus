@@ -12,7 +12,6 @@ import {
   defaultResearchHooks,
   detectResearchDocKind,
   expireStagedResearchPlanForTest,
-  parseDdgHits,
   probeFrameable,
   storeResearchReport,
   type ResearchCoreHooks,
@@ -387,40 +386,45 @@ describe('GET /research/report/:reportId/source/:sourceId/document', () => {
   })
 })
 
-describe('defaultSearchWeb (DuckDuckGo)', () => {
-  test('parseDdgHits mengekstrak url dari pola uddg', () => {
-    const html = `<html><body>
-      <a href="/l/?uddg=https%3A%2F%2Fcontoh.id%2Fartikel&rut=abc">Judul Artikel</a>
-      <a href="https://langsung.id/x">Langsung</a>
-      <a href="/l/?uddg=https%3A%2F%2Fduckduckgo.com%2Fy">skip ddg</a>
-    </body></html>`
-    const hits = parseDdgHits(html)
-    expect(hits.map((h) => h.url)).toEqual(['https://contoh.id/artikel', 'https://langsung.id/x'])
-    expect(hits[0]!.title).toBe('Judul Artikel')
-  })
-
-  test('parseDdgHits: HTML challenge/kosong -> []', () => {
-    expect(parseDdgHits('<html><title>Just a moment...</title></html>')).toEqual([])
-    expect(parseDdgHits('')).toEqual([])
-  })
-
-  test('retry + fallback: lite gagal -> coba html endpoint', async () => {
-    const goodHtml = '<html><body>' + 'x'.repeat(1200) +
-      '<a href="/l/?uddg=https%3A%2F%2Fcontoh.id%2Fok">OK</a></body></html>'
-    const calls: string[] = []
+describe('defaultSearchWeb (keyless)', () => {
+  test('Bing RSS dipakai dulu: item diambil saat response bukan RSS kosong/janji ulang', async () => {
+    const fetchCalls: string[] = []
     const origFetch = globalThis.fetch
-    globalThis.fetch = (async (url: unknown) => {
-      calls.push(String(url))
-      if (String(url).includes('lite.duckduckgo.com')) throw new Error('timeout')
-      return new Response(goodHtml, { status: 200, headers: { 'content-type': 'text/html' } })
+    globalThis.fetch = (async (url: unknown, init?: unknown) => {
+      const u = String(url)
+      fetchCalls.push(u)
+      expect(u).toContain('bing.com')
+      expect(u).toContain('format=rss')
+      return new Response('<rss version="2.0"><channel><item><title>Judul</title><link>https://contoh.id/a</link><description>desc</description></item></channel></rss>', {
+        status: 200,
+        headers: { 'content-type': 'application/rss+xml' },
+      })
     }) as typeof fetch
     try {
       const hooks = defaultResearchHooks()
       const hits = await hooks.searchWeb('uji coba')
-      expect(hits.length).toBe(1)
-      expect(hits[0]!.url).toBe('https://contoh.id/ok')
-      expect(calls.some((u) => u.includes('lite.duckduckgo.com'))).toBe(true)
-      expect(calls.some((u) => u.includes('html.duckduckgo.com'))).toBe(true)
+      expect(hits.map((h) => h.url)).toEqual(['https://contoh.id/a'])
+      expect(hits[0]!.title).toBe('Judul')
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  test('keyless chain: Bing tidak dapat item -> OpenAlex -> Crossref -> arXiv, atau []', async () => {
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async (url: unknown) => {
+      const u = String(url)
+      // Semua backend keyless tebus kosong: kembalikan respons yang sah
+      // tapi tanpa item APA PUN, sehingga rantai berlanjut sampai [].
+      if (u.includes('bing.com') || u.includes('openalex.org') || u.includes('crossref.org') || u.includes('arxiv.org')) {
+        if (u.includes('arxiv.org')) return new Response('<feed xmlns="http://www.w3.org/2005/Atom"></feed>', { status: 200, headers: { 'content-type': 'application/atom+xml' } })
+        return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      throw new Error('tidak boleh dipanggil: ' + u)
+    }) as typeof fetch
+    try {
+      const hits = await defaultResearchHooks().searchWeb('uji coba')
+      expect(hits).toEqual([])
     } finally {
       globalThis.fetch = origFetch
     }
@@ -435,80 +439,6 @@ describe('defaultSearchWeb (DuckDuckGo)', () => {
     } finally {
       globalThis.fetch = origFetch
     }
-  })
-})
-
-describe('defaultSearchWeb: rantai backend gratis', () => {
-  const OLD_ENV = { ...process.env }
-
-  function setKeys(keys: Record<string, string | undefined>) {
-    for (const k of ['BRAVE_SEARCH_API_KEY', 'TAVILY_API_KEY', 'GOOGLE_CSE_API_KEY', 'GOOGLE_CSE_CX']) {
-      if (keys[k] === undefined) delete process.env[k]
-      else process.env[k] = keys[k]
-    }
-  }
-
-  function mockFetch(handler: (url: string, init?: unknown) => Promise<Response>) {
-    const orig = globalThis.fetch
-    globalThis.fetch = handler as typeof fetch
-    return () => { globalThis.fetch = orig }
-  }
-
-  function restoreEnv() {
-    for (const k of ['BRAVE_SEARCH_API_KEY', 'TAVILY_API_KEY', 'GOOGLE_CSE_API_KEY', 'GOOGLE_CSE_CX']) {
-      delete process.env[k]
-      if (OLD_ENV[k] !== undefined) process.env[k] = OLD_ENV[k]!
-    }
-  }
-
-  test('Brave dipakai dulu bila ada key', async () => {
-    setKeys({ BRAVE_SEARCH_API_KEY: 'bkey' })
-    const restore = mockFetch(async (url) => {
-      if (String(url).includes('api.search.brave.com')) {
-        return new Response(JSON.stringify({ web: { results: [{ url: 'https://brave.id/a', title: 'A' }] } }), { status: 200 })
-      }
-      throw new Error('tidak boleh dipanggil: ' + url)
-    })
-    try {
-      const hits = await defaultResearchHooks().searchWeb('uji')
-      expect(hits.map((h) => h.url)).toEqual(['https://brave.id/a'])
-    } finally { restore(); restoreEnv() }
-  })
-
-  test('Brave gagal -> Tavily -> Google CSE -> DDG', async () => {
-    setKeys({ BRAVE_SEARCH_API_KEY: 'bkey', TAVILY_API_KEY: 'tkey', GOOGLE_CSE_API_KEY: 'gkey', GOOGLE_CSE_CX: 'cx1' })
-    const seen: string[] = []
-    const restore = mockFetch(async (url) => {
-      const u = String(url)
-      seen.push(u)
-      if (u.includes('api.search.brave.com')) return new Response('{}', { status: 500 })
-      if (u.includes('api.tavily.com')) return new Response(JSON.stringify({ results: [] }), { status: 200 })
-      if (u.includes('googleapis.com')) {
-        return new Response(JSON.stringify({ items: [{ link: 'https://g.id/x', title: 'GX' }] }), { status: 200 })
-      }
-      throw new Error('tidak boleh sampai DDG: ' + u)
-    })
-    try {
-      const hits = await defaultResearchHooks().searchWeb('uji')
-      expect(hits.map((h) => h.url)).toEqual(['https://g.id/x'])
-      expect(seen.some((u) => u.includes('brave'))).toBe(true)
-      expect(seen.some((u) => u.includes('tavily'))).toBe(true)
-    } finally { restore(); restoreEnv() }
-  })
-
-  test('tanpa key -> langsung DDG (perilaku lama)', async () => {
-    setKeys({})
-    const seen: string[] = []
-    const goodHtml = '<html><body>' + 'x'.repeat(1200) + '<a href="https://ddg.id/a">A</a></body></html>'
-    const restore = mockFetch(async (url) => {
-      seen.push(String(url))
-      return new Response(goodHtml, { status: 200, headers: { 'content-type': 'text/html' } })
-    })
-    try {
-      const hits = await defaultResearchHooks().searchWeb('uji')
-      expect(hits.map((h) => h.url)).toEqual(['https://ddg.id/a'])
-      expect(seen.some((u) => u.includes('brave') || u.includes('tavily') || u.includes('google'))).toBe(false)
-    } finally { restore(); restoreEnv() }
   })
 })
 

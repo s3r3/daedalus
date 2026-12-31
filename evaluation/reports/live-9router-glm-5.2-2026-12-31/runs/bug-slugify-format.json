@@ -1,0 +1,63 @@
+{
+  "run_id": "eval-live-bug-slugify-format",
+  "task_id": "bug-slugify-format",
+  "title": "Slugify produces URL-safe slugs",
+  "category": "bug_fix",
+  "mode": "live",
+  "outcome": "success",
+  "state_status": "done",
+  "turns": 2,
+  "iterations": 2,
+  "tool_calls": 3,
+  "tool_calls_by_name": {
+    "read_file": 2,
+    "edit_file": 1
+  },
+  "wall_clock_ms": 4531,
+  "retries": 0,
+  "recovery_events": 0,
+  "replans": 0,
+  "approvals": 0,
+  "events": 18,
+  "files_changed": 1,
+  "commands": 0,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/slug.js",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "exit_code": 0,
+      "summary": "passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "final_diff": "--- a/src/slug.js\n+++ b/src/slug.js\n@@ +1 -1 @@\n export function slugify(text) {\n-  return text.trim().replace(/^-+|-+$/g, '');\n+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n }\n",
+  "provider": {
+    "name": "provider-registry:9router",
+    "id": "9router",
+    "model": "cbai/glm-5.2"
+  },
+  "config": {
+    "mode": "live",
+    "providerName": "configured-live-provider",
+    "providerId": "9router",
+    "model": "cbai/glm-5.2",
+    "seed": 42,
+    "temperature": 0,
+    "maxIterations": 20,
+    "maxErrors": 3
+  },
+  "workspace": "/home/xyconix11x/Ayid/xyconix11x/Skripsi/daedalus/evaluation/reports/live-9router-glm-5.2-2026-12-31/workspaces/bug-slugify-format",
+  "event_log": "runs/bug-slugify-format.events.jsonl",
+  "started_at": "2026-12-31T09:48:25.212Z",
+  "finished_at": "2026-12-31T09:48:29.744Z",
+  "failure_taxonomy": "none"
+}

@@ -159,6 +159,7 @@ export {
   parseSkillMarkdown,
   renderSkillBody,
   resolveSkillSearchDirs,
+  scanSkillDirs,
   setSkillDisabled,
   skillsConfigPath,
   workspaceSkillsDir,
@@ -166,6 +167,8 @@ export {
   WORKSPACE_SKILLS_RELATIVE_PATH,
   bundledSkillsDir,
   ensureBundledSkillsInstalled,
+  createSkill,
+  type AuthoredSkill,
   type BundledInstallOptions,
   type BundledInstallResult,
   type Skill,
@@ -176,6 +179,7 @@ export {
   type SkillLoadedPayload,
   type SkillOrigin,
   type SkillSearchDir,
+  type WriteSkillResult,
 } from "./skills/index.ts";
 
 export {

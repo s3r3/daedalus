@@ -250,6 +250,12 @@ describe('shared local core, Web prompts, extensions, and shared workspace', () 
     const globalHome = mkdtempSync(join(tmpdir(), 'daedalus-ext-status-home-'));
     const previousDaedalusHome = process.env.DAEDALUS_HOME;
     process.env.DAEDALUS_HOME = globalHome;
+    // The skill loader scans other-AI-tool dirs under os.homedir()
+    // (~/.claude/skills, ~/.codex/skills, …). Point HOME at the temp home
+    // too, otherwise the real machine's skills (thousands) leak into the
+    // inventory and this assertion sees 2093 names instead of eight.
+    const previousHome = process.env.HOME;
+    process.env.HOME = globalHome;
     try {
       await ensureBundledSkillsInstalled();
 
@@ -292,6 +298,8 @@ describe('shared local core, Web prompts, extensions, and shared workspace', () 
     } finally {
       if (previousDaedalusHome === undefined) delete process.env.DAEDALUS_HOME;
       else process.env.DAEDALUS_HOME = previousDaedalusHome;
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
       rmSync(globalHome, { recursive: true, force: true });
     }
   });

@@ -52,14 +52,14 @@ export function AttachmentsPanel() {
     <Panel title="attachments" data-testid="attachments-panel" action={<Badge tone="neutral">{attachments.length}</Badge>} bodyClassName="flex flex-col gap-1">
         <ul className="flex flex-col gap-0.5">
           {attachments.map((attachment) => (
-            <li key={attachment.id} className="flex items-center gap-1.5 text-[11px]" data-testid="attachment-entry" data-kind={attachment.kind}>
+            <li key={attachment.id} className="flex items-center gap-1.5 text-xs" data-testid="attachment-entry" data-kind={attachment.kind}>
               {attachment.kind === 'image' && attachment.workspacePath ? <ToolResultImage path={attachment.workspacePath} thumb /> : null}
               <Badge tone={attachment.kind === 'image' ? 'info' : 'neutral'}>{attachment.kind}</Badge>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-foreground">{attachment.name}</span>
-                <span className="block truncate text-[10px] text-muted">{attachment.workspacePath}</span>
+                <span className="block truncate text-xs text-muted">{attachment.workspacePath}</span>
               </span>
-              <span className="text-[10px] text-muted">{attachment.size} B</span>
+              <span className="text-xs text-muted">{attachment.size} B</span>
             </li>
           ))}
         </ul>
@@ -80,21 +80,21 @@ export function ChildTasksPanel() {
     <Panel title="child tasks" data-testid="child-tasks-panel" action={<Badge tone="neutral">{children.length}</Badge>} bodyClassName="flex flex-col gap-1">
         <ul className="flex flex-col gap-0.5">
           {children.map((child) => (
-            <li key={child.id} className="rounded border border-line px-1.5 py-1 text-[11px]" data-testid="child-task-entry" data-status={child.status}>
+            <li key={child.id} className="rounded border border-line px-1.5 py-1 text-xs" data-testid="child-task-entry" data-status={child.status}>
               <div className="flex items-center gap-1.5">
                 <Badge tone={child.status === 'done' ? 'success' : child.status === 'failed' ? 'error' : child.status === 'running' ? 'info' : 'neutral'}>{child.status}</Badge>
                 <span className="truncate text-foreground">{child.label ?? child.goal}</span>
               </div>
-              {child.result_summary ? <p className="mt-0.5 text-[10px] text-muted">{child.result_summary}</p> : null}
+              {child.result_summary ? <p className="mt-0.5 text-xs text-muted">{child.result_summary}</p> : null}
               {typeof child.usage?.total_tokens === 'number' ? (
-                <p className="text-[10px] text-muted" data-testid="child-task-usage">
+                <p className="text-xs text-muted" data-testid="child-task-usage">
                   tokens {child.usage.total_tokens} total
                   {typeof child.usage.input_tokens === 'number' ? ` (${child.usage.input_tokens} in · ${child.usage.output_tokens ?? 0} out)` : ''} · {child.usage.requests}{' '}
                   requests
                 </p>
               ) : null}
               {child.budget ? (
-                <p className="text-[10px] text-muted">
+                <p className="text-xs text-muted">
                   budget: {child.budget.max_iterations} iterations / {child.budget.max_errors} errors
                 </p>
               ) : null}
@@ -145,7 +145,7 @@ export function FinalReportView({ report }: { report: FinalReport | null }) {
       action={<Badge tone={STATUS_TONE[status]}>{derived.outcome}</Badge>}
       bodyClassName="flex flex-col gap-2"
     >
-      <div className="motion-report-expand flex flex-col gap-1 text-[11px]">
+      <div className="motion-report-expand flex flex-col gap-1 text-xs">
         {outcome ? <p className="text-muted">reason: {outcome.reason}</p> : null}
 
         <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5" data-testid="report-metrics">
@@ -159,10 +159,10 @@ export function FinalReportView({ report }: { report: FinalReport | null }) {
 
         {derived.evidence.length > 0 ? (
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-muted">evidence</p>
+            <p className="text-xs uppercase tracking-wider text-muted">evidence</p>
             <ul className="flex flex-col gap-0.5" data-testid="report-evidence">
               {derived.evidence.map((item) => (
-                <li key={item} className="truncate text-[10px] text-foreground">
+                <li key={item} className="truncate text-xs text-foreground">
                   • {item}
                 </li>
               ))}

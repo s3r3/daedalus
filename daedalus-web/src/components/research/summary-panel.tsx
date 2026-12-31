@@ -15,7 +15,7 @@ export function ResearchSummaryPanel() {
       data-testid="research-summary-panel"
       aria-label="Ringkasan"
     >
-      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Ringkasan</h3>
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Ringkasan</h3>
       <p className="text-[12px] leading-relaxed" data-testid="research-summary-text">{report.summary}</p>
     </section>
   )

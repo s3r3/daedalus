@@ -112,7 +112,7 @@ export function ModelPicker({
         data-testid={buttonTestId}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex h-6 max-w-[260px] items-center gap-1 rounded border border-line bg-surface px-1.5 text-[11px] text-foreground"
+        className="flex h-6 max-w-[260px] items-center gap-1 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
         onClick={() => setOpen((current) => !current)}
         title="Search and pick a model"
       >
@@ -125,7 +125,7 @@ export function ModelPicker({
           <input
             data-testid="model-picker-filter"
             aria-label="filter models"
-            className="h-7 w-full border-b border-line bg-surface px-2 text-[11px] text-foreground outline-none"
+            className="h-7 w-full border-b border-line bg-surface px-2 text-xs text-foreground outline-none"
             placeholder="Type to filter models…"
             value={filter}
             autoFocus
@@ -139,7 +139,7 @@ export function ModelPicker({
               aria-selected={active === 0}
               data-testid="model-option"
               data-value=""
-              className={`cursor-pointer truncate px-2 py-1 text-[11px] ${active === 0 ? 'bg-primary/15 text-primary' : 'text-foreground'}`}
+              className={`cursor-pointer truncate px-2 py-1 text-xs ${active === 0 ? 'bg-primary/15 text-primary' : 'text-foreground'}`}
               onMouseEnter={() => setActive(0)}
               onClick={() => choose(0)}
             >
@@ -153,7 +153,7 @@ export function ModelPicker({
                 aria-selected={active === index + 1}
                 data-testid="model-option"
                 data-value={`${entry.providerId}/${entry.model}`}
-                className={`cursor-pointer truncate px-2 py-1 text-[11px] ${active === index + 1 ? 'bg-primary/15 text-primary' : 'text-foreground'}`}
+                className={`cursor-pointer truncate px-2 py-1 text-xs ${active === index + 1 ? 'bg-primary/15 text-primary' : 'text-foreground'}`}
                 onMouseEnter={() => setActive(index + 1)}
                 onClick={() => choose(index + 1)}
               >
@@ -161,10 +161,10 @@ export function ModelPicker({
                 {entry.supportsVision ? <span className="text-muted"> · vision</span> : null}
               </li>
             ))}
-            {rows.length === 0 ? <li className="px-2 py-1 text-[11px] text-muted">no models match</li> : null}
+            {rows.length === 0 ? <li className="px-2 py-1 text-xs text-muted">no models match</li> : null}
           </ul>
           {overflow > 0 ? (
-            <p className="border-t border-line px-2 py-1 text-[10px] text-muted" data-testid="model-picker-more">
+            <p className="border-t border-line px-2 py-1 text-xs text-muted" data-testid="model-picker-more">
               +{overflow} more — keep typing
             </p>
           ) : null}

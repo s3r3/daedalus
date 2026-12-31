@@ -96,12 +96,12 @@ export function QuestionCard() {
             data-testid={`question-option-${index}`}
             className="flex items-start gap-2 rounded border border-line bg-surface px-2 py-1.5 text-left hover:border-primary disabled:opacity-60"
           >
-            <span className="mt-[1px] flex size-4 shrink-0 items-center justify-center rounded-full border border-line text-[10px] font-semibold text-muted">
+            <span className="mt-[1px] flex size-4 shrink-0 items-center justify-center rounded-full border border-line text-xs font-semibold text-muted">
               {index + 1}
             </span>
             <span className="min-w-0">
-              <span className="block text-[11px] font-medium text-foreground">{option.label}</span>
-              {option.description ? <span className="block text-[10px] text-muted">{option.description}</span> : null}
+              <span className="block text-xs font-medium text-foreground">{option.label}</span>
+              {option.description ? <span className="block text-xs text-muted">{option.description}</span> : null}
             </span>
           </button>
         ))}
@@ -110,14 +110,14 @@ export function QuestionCard() {
       {info.allowFreeText ? (
         freeOpen ? (
           <div className="mt-2 flex flex-col gap-1">
-            <label className="text-[10px] uppercase tracking-wider text-muted" htmlFor="question-free-input">
+            <label className="text-xs uppercase tracking-wider text-muted" htmlFor="question-free-input">
               your own answer (sent to the agent verbatim)
             </label>
             <textarea
               id="question-free-input"
               data-testid="question-free-input"
               rows={2}
-              className="rounded border border-line bg-surface px-2 py-1 text-[11px] text-foreground"
+              className="rounded border border-line bg-surface px-2 py-1 text-xs text-foreground"
               value={freeText}
               onChange={(event) => setFreeText(event.target.value)}
               placeholder="Type your own answer…"
@@ -143,17 +143,17 @@ export function QuestionCard() {
             disabled={busy}
             onClick={() => setFreeOpen(true)}
             data-testid="question-free-toggle"
-            className="mt-2 text-[11px] font-medium text-info underline-offset-2 hover:underline disabled:opacity-60"
+            className="mt-2 text-xs font-medium text-info underline-offset-2 hover:underline disabled:opacity-60"
           >
             Type your own answer…
           </button>
         )
       ) : (
-        <p className="mt-2 text-[10px] text-muted">This question takes one of the options above — free-text answers are off.</p>
+        <p className="mt-2 text-xs text-muted">This question takes one of the options above — free-text answers are off.</p>
       )}
       </div>
 
-      {failure ? <p className="mt-1 text-[10px] text-error">{failure}</p> : null}
+      {failure ? <p className="mt-1 text-xs text-error">{failure}</p> : null}
     </section>
   )
 }

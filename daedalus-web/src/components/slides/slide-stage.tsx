@@ -248,7 +248,7 @@ export function SlideStage() {
         <Presentation className="size-4 text-primary" aria-hidden />
         <strong className="min-w-0 truncate text-xs">{deck ? deck.title : 'Slide'}</strong>
         {deck && slide ? <Badge tone="neutral">{getLayout(slide.layout)?.label ?? slide.layout}</Badge> : null}
-        <span className="text-[10px] text-muted">deck/deck.json</span>
+        <span className="text-xs text-muted">deck/deck.json</span>
         <div className="ml-auto flex items-center gap-1.5">
           <Button
             variant="outline"
@@ -260,7 +260,7 @@ export function SlideStage() {
           >
             <ChevronLeft />
           </Button>
-          <span data-testid="slide-counter" className="min-w-12 text-center text-[11px] text-muted">
+          <span data-testid="slide-counter" className="min-w-12 text-center text-xs text-muted">
             {deck ? `${safeIndex + 1} / ${slideCount}` : '0 / 0'}
           </span>
           <Button
@@ -338,11 +338,11 @@ export function SlideStage() {
                 data-testid="slide-export-menu-list"
                 className="absolute right-0 top-full z-20 mt-1 w-72 rounded-md border border-line bg-surface p-1.5 shadow-xl"
               >
-                <p className="px-1.5 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted">Ekspor dengan template</p>
+                <p className="px-1.5 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Ekspor dengan template</p>
                 <button
                   type="button"
                   role="menuitem"
-                  className="block w-full rounded px-1.5 py-1 text-left text-[11px] text-foreground hover:bg-surface-raised"
+                  className="block w-full rounded px-1.5 py-1 text-left text-xs text-foreground hover:bg-surface-raised"
                   data-testid="slide-export-as-deck"
                   onClick={() => void exportDeck()}
                 >
@@ -351,19 +351,19 @@ export function SlideStage() {
                 <button
                   type="button"
                   role="menuitem"
-                  className="block w-full rounded px-1.5 py-1 text-left text-[11px] text-foreground hover:bg-surface-raised"
+                  className="block w-full rounded px-1.5 py-1 text-left text-xs text-foreground hover:bg-surface-raised"
                   data-testid="slide-export-pdf"
                   onClick={() => void exportPdf()}
                 >
                   Export PDF
                 </button>
-                <p className="px-1.5 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted">Template bawaan</p>
+                <p className="px-1.5 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Template bawaan</p>
                 {builtinTemplates.map((template) => (
                   <button
                     key={template.id}
                     type="button"
                     role="menuitem"
-                    className="block w-full rounded px-1.5 py-1 text-left text-[11px] text-foreground hover:bg-surface-raised"
+                    className="block w-full rounded px-1.5 py-1 text-left text-xs text-foreground hover:bg-surface-raised"
                     data-testid={`slide-export-builtin-${template.id}`}
                     onClick={() => void exportDeck({ design_id: template.id })}
                   >
@@ -373,13 +373,13 @@ export function SlideStage() {
                 ))}
                 {pptTemplates.length > 0 ? (
                   <>
-                    <p className="px-1.5 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted">Template impor</p>
+                    <p className="px-1.5 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Template impor</p>
                     {pptTemplates.map((template) => (
                       <button
                         key={template.id}
                         type="button"
                         role="menuitem"
-                        className="block w-full rounded px-1.5 py-1 text-left text-[11px] text-foreground hover:bg-surface-raised"
+                        className="block w-full rounded px-1.5 py-1 text-left text-xs text-foreground hover:bg-surface-raised"
                         data-testid={`slide-export-ppt-${template.id}`}
                         onClick={() => void exportDeck({ custom_template_id: template.id })}
                       >
@@ -390,7 +390,7 @@ export function SlideStage() {
                     ))}
                   </>
                 ) : null}
-                <p className="px-1.5 pt-1.5 text-[10px] leading-snug text-muted">
+                <p className="px-1.5 pt-1.5 text-xs leading-snug text-muted">
                   Template bawaan mengganti warna, font, &amp; ornamen (layout dan isi tetap); template impor menuangkan kata ke
                   halaman asli file .pptx-nya.
                 </p>
@@ -401,7 +401,7 @@ export function SlideStage() {
       </div>
 
       {exported ? (
-        <p data-testid="slide-exported" className="text-[11px] text-muted">
+        <p data-testid="slide-exported" className="text-xs text-muted">
           Terekspor: {exported.path} ({Math.max(1, Math.round(exported.bytes / 1024))} KB, {exported.slides} slide) —{' '}
           <a className="text-primary underline" href={api.deckDownloadUrl(exported.root, exported.path)} download>
             {exported.path.toLowerCase().endsWith('.pdf') ? 'unduh .pdf' : 'unduh .pptx'}
@@ -409,15 +409,15 @@ export function SlideStage() {
           {exported.note ? <span className="block">{exported.note}</span> : null}
         </p>
       ) : null}
-      {exportError ? <p className="text-[11px] text-error">{exportError}</p> : null}
+      {exportError ? <p className="text-xs text-error">{exportError}</p> : null}
       {dragError ? (
-        <p data-testid="slide-drag-error" className="text-[11px] text-error">
+        <p data-testid="slide-drag-error" className="text-xs text-error">
           {dragError}
         </p>
       ) : null}
-      {uploadingImage ? <p className="text-[11px] text-muted">Mengunggah gambar…</p> : null}
+      {uploadingImage ? <p className="text-xs text-muted">Mengunggah gambar…</p> : null}
       {uploadError ? (
-        <p data-testid="slide-upload-error" className="text-[11px] text-error">
+        <p data-testid="slide-upload-error" className="text-xs text-error">
           {uploadError}
         </p>
       ) : null}
@@ -434,19 +434,19 @@ export function SlideStage() {
       {!root ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 px-3 py-6 text-center text-muted">
           <p className="text-xs">Buka workspace dulu…</p>
-          <p className="max-w-[44ch] text-[11px] opacity-80">Deck dibaca dari deck/deck.json di workspace aktif.</p>
+          <p className="max-w-[44ch] text-xs opacity-80">Deck dibaca dari deck/deck.json di workspace aktif.</p>
         </div>
       ) : !deck ? (
         <div data-testid="slide-empty" className="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-muted">
           <p className="text-xs text-foreground">Belum ada deck (deck/deck.json) di workspace ini — minta agent membuatnya lewat chat.</p>
-          {error ? <p className="max-w-[52ch] text-[11px] opacity-80">{error}</p> : null}
-          {loading ? <p className="text-[11px]">Memuat deck…</p> : null}
+          {error ? <p className="max-w-[52ch] text-xs opacity-80">{error}</p> : null}
+          {loading ? <p className="text-xs">Memuat deck…</p> : null}
         </div>
       ) : slide ? (
         <>
           {view === 'preview' ? (
             <div data-testid="slide-true-preview" className="flex min-h-0 flex-1 flex-col gap-2">
-              {previewFetchError ? <p className="text-[11px] text-error">Pratinjau Asli gagal dimuat: {previewFetchError}</p> : null}
+              {previewFetchError ? <p className="text-xs text-error">Pratinjau Asli gagal dimuat: {previewFetchError}</p> : null}
               {!preview ? (
                 <div className="flex flex-1 items-center justify-center text-xs text-muted">Memeriksa pratinjau…</div>
               ) : preview.status === 'unavailable' ? (
@@ -455,7 +455,7 @@ export function SlideStage() {
                   className="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-muted"
                 >
                   <p className="text-xs text-foreground">Pratinjau Asli butuh LibreOffice atau PowerPoint terpasang di mesin ini.</p>
-                  <p className="max-w-[56ch] text-[11px] opacity-80">
+                  <p className="max-w-[56ch] text-xs opacity-80">
                     Halaman persis-asli dirender oleh LibreOffice (soffice) dan pdftoppm, atau — di Windows — Microsoft PowerPoint. Tanpa
                     salah satunya fitur ini berhenti di sini — canvas Edit dan ekspor .pptx tetap bekerja seperti biasa.
                   </p>
@@ -490,7 +490,7 @@ export function SlideStage() {
                           style={active ? { boxShadow: '0 0 0 1px var(--daedalus-primary)' } : undefined}
                         >
                           <img src={pageUrl} alt="" className="block aspect-video w-full object-cover" />
-                          <span className="block truncate px-1.5 py-1 text-[10px] text-muted">{index + 1} · render asli</span>
+                          <span className="block truncate px-1.5 py-1 text-xs text-muted">{index + 1} · render asli</span>
                         </button>
                       )
                     })}
@@ -511,7 +511,7 @@ export function SlideStage() {
                 </div>
               )}
               <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-[10px] leading-snug text-muted" data-testid="slide-preview-caption">
+                <p className="min-w-0 flex-1 text-xs leading-snug text-muted" data-testid="slide-preview-caption">
                   Pratinjau Asli: halaman dirender {previewEngineLabel} dari berkas .pptx hasil ekspor deck saat ini — persis yang
                   terlihat di PowerPoint/LibreOffice, bukan gambar canvas. Mengedit tetap di mode Edit.
                 </p>
@@ -571,7 +571,7 @@ export function SlideStage() {
                       <SlideRenderer slide={entry} theme={deck.theme} resolveImageSrc={resolveImageSrc} templateSlide={templateSlideFor(entry)} slideIndex={index} />
                     </span>
                   </span>
-                  <span className="block truncate px-1.5 py-1 text-[10px] text-muted">
+                  <span className="block truncate px-1.5 py-1 text-xs text-muted">
                     {index + 1} · {getLayout(entry.layout)?.label ?? entry.layout}
                   </span>
                 </button>

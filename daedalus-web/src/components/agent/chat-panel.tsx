@@ -291,7 +291,7 @@ export function ChatPanel() {
                 ),
               )}
               {status === 'running' ? (
-                <li className="flex items-center gap-1.5 px-1 py-0.5 text-[11px] text-muted" data-testid="chat-working">
+                <li className="flex items-center gap-1.5 px-1 py-0.5 text-xs text-muted" data-testid="chat-working">
                   <Spinner label="agent working" /> agent is working…
                 </li>
               ) : null}
@@ -303,7 +303,7 @@ export function ChatPanel() {
               {pending.length > 0 ? (
                 <li data-testid="chat-approval-block">
                   <ApprovalCard />
-                  <p className="mt-2 flex items-start gap-1.5 text-[11px] text-warning" data-testid="chat-approval-pending">
+                  <p className="mt-2 flex items-start gap-1.5 text-xs text-warning" data-testid="chat-approval-pending">
                     <ShieldAlert className="mt-[1px] size-3.5 shrink-0" />
                     <span>
                       waiting for approval: {pending[0]?.key.tool} [{pending[0]?.key.action}]
@@ -317,7 +317,7 @@ export function ChatPanel() {
               {questions.length > 0 ? (
                 <li data-testid="chat-question-block">
                   <QuestionCard />
-                  <p className="mt-2 flex items-start gap-1.5 text-[11px] text-info" data-testid="chat-question-pending">
+                  <p className="mt-2 flex items-start gap-1.5 text-xs text-info" data-testid="chat-question-pending">
                     <CircleQuestionMark className="mt-[1px] size-3.5 shrink-0" />
                     <span>waiting for your answer — the agent resumes as soon as you answer above.</span>
                   </p>
@@ -331,7 +331,7 @@ export function ChatPanel() {
               type="button"
               onClick={jumpToLatest}
               data-testid="chat-waiting-chip"
-              className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full border border-warning bg-warning/20 px-2 py-1 text-[10px] font-semibold text-foreground shadow hover:border-warning"
+              className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full border border-warning bg-warning/20 px-2 py-1 text-xs font-semibold text-foreground shadow hover:border-warning"
             >
               <ArrowDown className="size-3" /> {pending.length > 0 ? 'waiting for approval' : 'waiting for your answer'} — jump to the
               card
@@ -341,7 +341,7 @@ export function ChatPanel() {
               type="button"
               onClick={jumpToLatest}
               data-testid="chat-jump-latest"
-              className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 text-[10px] font-semibold text-foreground shadow hover:border-primary"
+              className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 text-xs font-semibold text-foreground shadow hover:border-primary"
             >
               <ArrowDown className="size-3" /> jump to latest
             </button>
@@ -367,7 +367,7 @@ export function ChatPanel() {
       )}
 
       {usage.requests > 0 ? (
-        <p className="mt-2 border-t border-line pt-1.5 font-mono text-[10px] text-muted" data-testid="chat-token-usage">
+        <p className="mt-2 border-t border-line pt-1.5 font-mono text-xs text-muted" data-testid="chat-token-usage">
           {usage.reported > 0
             ? `tokens ${formatCount(usage.inputTokens)} in · ${formatCount(usage.outputTokens)} out · ${formatCount(usage.totalTokens)} total · ${usage.requests} request${usage.requests === 1 ? '' : 's'}${usage.reported < usage.requests ? ` (usage reported for ${usage.reported} of ${usage.requests})` : ''}`
             : `${usage.requests} model request${usage.requests === 1 ? '' : 's'} · token usage not reported by the provider`}
@@ -390,14 +390,14 @@ function ChatTurnRow({ turn }: { turn: ConversationTurn }) {
     return (
       <li className="rounded bg-surface px-2 py-1.5" data-testid="chat-entry" data-role="user" data-turn="recorded">
         <span className="text-[9px] font-semibold uppercase tracking-wider text-primary">you</span>
-        <p className="whitespace-pre-wrap break-words text-[11px] text-foreground">{turn.text}</p>
+        <p className="whitespace-pre-wrap break-words text-xs text-foreground">{turn.text}</p>
       </li>
     )
   }
   return (
     <li className="px-1 py-0.5" data-testid="chat-entry" data-role="assistant" data-turn="recorded">
       <span className="text-[9px] font-semibold uppercase tracking-wider text-muted">daedalus</span>
-      <p className="whitespace-pre-wrap break-words text-[11px] text-foreground">{turn.text}</p>
+      <p className="whitespace-pre-wrap break-words text-xs text-foreground">{turn.text}</p>
     </li>
   )
 }
@@ -437,18 +437,18 @@ function SkillChip({ entry }: { entry: ChatEntry }) {
       data-via={skill.via}
     >
       <span className="text-[9px] font-semibold uppercase tracking-wider text-muted">skill</span>
-      <span className="text-[11px] font-semibold text-foreground">{skill.name}</span>
+      <span className="text-xs font-semibold text-foreground">{skill.name}</span>
       <Badge tone="info">{formatSkillOrigin(skill.origin as SkillOrigin)}</Badge>
-      <span className="text-[10px] text-muted">{skill.via === 'user' ? 'invoked by you' : 'loaded by agent'}</span>
+      <span className="text-xs text-muted">{skill.via === 'user' ? 'invoked by you' : 'loaded by agent'}</span>
       <span className="ml-auto flex items-center gap-1">
         {state === 'disabled' ? (
           <>
-            <span className="text-[10px] text-warning" data-testid="chat-skill-chip-state">
+            <span className="text-xs text-warning" data-testid="chat-skill-chip-state">
               disabled for this workspace
             </span>
             <button
               type="button"
-              className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-foreground hover:border-primary"
+              className="rounded border border-line bg-surface px-1.5 py-0.5 text-xs font-semibold text-foreground hover:border-primary"
               data-testid="chat-skill-chip-enable"
               onClick={() => void toggle(false)}
             >
@@ -458,7 +458,7 @@ function SkillChip({ entry }: { entry: ChatEntry }) {
         ) : (
           <button
             type="button"
-            className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-foreground hover:border-primary disabled:opacity-60"
+            className="rounded border border-line bg-surface px-1.5 py-0.5 text-xs font-semibold text-foreground hover:border-primary disabled:opacity-60"
             data-testid="chat-skill-chip-disable"
             disabled={state === 'pending' || !root}
             title={root ? 'Disable this skill for the current workspace' : 'No workspace selected'}
@@ -468,7 +468,7 @@ function SkillChip({ entry }: { entry: ChatEntry }) {
           </button>
         )}
         {state === 'error' ? (
-          <span className="text-[10px] text-error" data-testid="chat-skill-chip-state">
+          <span className="text-xs text-error" data-testid="chat-skill-chip-state">
             toggle failed — gateway unreachable?
           </span>
         ) : null}
@@ -485,14 +485,14 @@ function ChatRow({ entry }: { entry: ChatEntry }) {
       return (
         <li className="rounded bg-surface px-2 py-1.5" data-testid="chat-entry" data-role="user">
           <span className="text-[9px] font-semibold uppercase tracking-wider text-primary">you</span>
-          <p className="whitespace-pre-wrap break-words text-[11px] text-foreground">{entry.text}</p>
+          <p className="whitespace-pre-wrap break-words text-xs text-foreground">{entry.text}</p>
         </li>
       )
     case 'assistant':
       return (
         <li className="px-1 py-0.5" data-testid="chat-entry" data-role="assistant">
           <span className="text-[9px] font-semibold uppercase tracking-wider text-muted">daedalus</span>
-          <p className="whitespace-pre-wrap break-words text-[11px] text-foreground">{entry.text}</p>
+          <p className="whitespace-pre-wrap break-words text-xs text-foreground">{entry.text}</p>
         </li>
       )
     case 'thought':
@@ -501,12 +501,12 @@ function ChatRow({ entry }: { entry: ChatEntry }) {
           {entry.text.length > 280 ? (
             <details>
               <summary className="cursor-pointer text-[9px] font-semibold uppercase tracking-wider text-muted">thinking{entry.status === 'running' ? ' · live' : ''}</summary>
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-[11px] italic text-muted">{entry.text}</p>
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-xs italic text-muted">{entry.text}</p>
             </details>
           ) : (
             <>
               <span className="text-[9px] font-semibold uppercase tracking-wider text-muted">thinking{entry.status === 'running' ? ' · live' : ''}</span>
-              <p className="whitespace-pre-wrap break-words text-[11px] italic text-muted">{entry.text}</p>
+              <p className="whitespace-pre-wrap break-words text-xs italic text-muted">{entry.text}</p>
             </>
           )}
         </li>
@@ -519,23 +519,23 @@ function ChatRow({ entry }: { entry: ChatEntry }) {
         <li className="rounded border border-line" data-testid="chat-entry" data-role="tool" data-tool={entry.tool}>
           <details data-testid="chat-tool-row" open={entry.status === 'running'}>
             <summary className="flex cursor-pointer items-center gap-1.5 px-2 py-1.5">
-              <span className="shrink-0 text-[11px] font-semibold text-foreground">{entry.tool}</span>
+              <span className="shrink-0 text-xs font-semibold text-foreground">{entry.tool}</span>
               {entry.status === 'running' ? (
                 <Spinner label={`${entry.tool} running`} />
               ) : (
                 <Badge tone={toneForChatStatus(entry.status)}>{entry.status ?? 'done'}</Badge>
               )}
               {entry.text ? (
-                <span className="min-w-0 flex-1 truncate break-words font-mono text-[10px] text-muted">{entry.text}</span>
+                <span className="min-w-0 flex-1 truncate break-words font-mono text-xs text-muted">{entry.text}</span>
               ) : null}
             </summary>
             <div className="border-t border-line px-2 py-1.5">
               {entry.detail ? (
-                <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded bg-surface px-1.5 py-1 text-[10px] text-foreground">
+                <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded bg-surface px-1.5 py-1 text-xs text-foreground">
                   {entry.detail}
                 </pre>
               ) : entry.status === 'running' ? (
-                <p className="text-[10px] text-muted">awaiting result…</p>
+                <p className="text-xs text-muted">awaiting result…</p>
               ) : null}
               {entry.image ? <ToolResultImage path={entry.image.path} /> : null}
             </div>
@@ -547,8 +547,8 @@ function ChatRow({ entry }: { entry: ChatEntry }) {
         <li className="flex items-start gap-1.5 rounded border border-warning/50 bg-warning/10 px-2 py-1.5" data-testid="chat-entry" data-role="approval">
           <ShieldAlert className="mt-[1px] size-3.5 shrink-0 text-warning" />
           <span className="min-w-0">
-            <span className="block break-words text-[11px] text-foreground">{entry.text}</span>
-            {entry.detail ? <span className="block text-[10px] text-muted">{entry.detail}</span> : null}
+            <span className="block break-words text-xs text-foreground">{entry.text}</span>
+            {entry.detail ? <span className="block text-xs text-muted">{entry.detail}</span> : null}
           </span>
         </li>
       )
@@ -556,7 +556,7 @@ function ChatRow({ entry }: { entry: ChatEntry }) {
       return (
         <li className="flex items-center justify-center gap-1.5 px-1 py-0.5 text-center" data-testid="chat-entry" data-role="status">
           <Badge tone={toneForChatStatus(entry.status)}>{entry.text}</Badge>
-          {entry.detail ? <span className="min-w-0 truncate text-[10px] text-muted">{entry.detail}</span> : null}
+          {entry.detail ? <span className="min-w-0 truncate text-xs text-muted">{entry.detail}</span> : null}
         </li>
       )
   }

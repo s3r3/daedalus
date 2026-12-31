@@ -1,0 +1,249 @@
+{
+  "version": 1,
+  "id": "deck-26d8dd5e",
+  "title": "buatkan slide dari folder haha itu dari website 5 buah saja",
+  "theme": {
+    "dark": true,
+    "accent": "#6b50ff",
+    "background": "#201f26",
+    "surface": "#2d2c36",
+    "text": "#ecebf0",
+    "muted": "#bfbcc8",
+    "headingFont": "Arial",
+    "bodyFont": "Arial",
+    "templateId": "general",
+    "designId": "standar"
+  },
+  "slides": [
+    {
+      "id": "slide-8329dbdb",
+      "layout": "title",
+      "content": {
+        "title": "Slide dari Folder haha: 5 Item Website",
+        "subtitle": "Deck 8 slide; fokus 5 item folder haha, sumber: website"
+      },
+      "status": "filled",
+      "keyMessage": "Deck delapan slide; fokus lima item dari folder haha yang berasal dari website."
+    },
+    {
+      "id": "slide-8a6248d4",
+      "layout": "two-column",
+      "content": {
+        "title": "Batasan Sumber: Folder haha",
+        "left": {
+          "heading": "Yang Masuk Deck",
+          "points": [
+            "Hanya materi dari folder haha",
+            "Maksimal 5 item",
+            "Item berasal dari website",
+            "Satu item = satu slide",
+            "Judul item dipertahankan apa adanya"
+          ]
+        },
+        "right": {
+          "heading": "Yang Tidak Masuk",
+          "points": [
+            "Materi di luar folder haha",
+            "Item tanpa sumber website",
+            "Tambahan karangan atau asumsi",
+            "Duplikat item yang sama",
+            "Item ke-6 dan seterusnya"
+          ]
+        }
+      },
+      "status": "filled",
+      "keyMessage": "Batasi materi ke folder haha; hanya item yang berasal dari website masuk deck."
+    },
+    {
+      "id": "slide-f1044692",
+      "layout": "icon-grid",
+      "content": {
+        "title": "Pilih Lima Item dari Website",
+        "items": [
+          {
+            "icon": "list-checks",
+            "title": "Inventaris Folder",
+            "desc": "Buka folder haha, catat semua item website."
+          },
+          {
+            "icon": "filter",
+            "title": "Saring Relevan",
+            "desc": "Pilih yang paling mewakili kebutuhan situs."
+          },
+          {
+            "icon": "star",
+            "title": "Prioritas Dampak",
+            "desc": "Utamakan item berdampak besar ke pengunjung."
+          },
+          {
+            "icon": "scissors",
+            "title": "Batas Cakupan",
+            "desc": "Lima item terpilih; sisanya di luar cakupan."
+          },
+          {
+            "icon": "check-circle",
+            "title": "Kunci Keputusan",
+            "desc": "Finalkan daftar, hentikan penambahan item."
+          }
+        ]
+      },
+      "status": "filled",
+      "keyMessage": "Tentukan lima item website dari folder haha; sisanya keluar dari cakupan."
+    },
+    {
+      "id": "slide-d2c7ed95",
+      "layout": "matrix-quadrant",
+      "content": {
+        "title": "Kriteria Seleksi Lima Item",
+        "xAxis": "Relevansi topik (rendah → tinggi)",
+        "yAxis": "Kesiapan tampil (belum siap → siap)",
+        "quadrants": [
+          {
+            "label": "Pilih — inti slide",
+            "items": [
+              "Relevan dengan topik",
+              "Teks terbaca jelas",
+              "Siap tampil apa adanya"
+            ]
+          },
+          {
+            "label": "Perbaiki dulu",
+            "items": [
+              "Relevan tapi kontras kurang",
+              "Relevan tapi teks terpotong",
+              "Perbaiki sebelum masuk"
+            ]
+          },
+          {
+            "label": "Cadangan",
+            "items": [
+              "Siap tampil tapi topik lemah",
+              "Pakai bila slot kosong",
+              "Jangan paksakan"
+            ]
+          },
+          {
+            "label": "Buang",
+            "items": [
+              "Topik lemah",
+              "Tampilan belum siap",
+              "Tidak masuk lima item"
+            ]
+          }
+        ]
+      },
+      "status": "filled",
+      "keyMessage": "Seleksi lima item berdasarkan relevansi topik, keterbacaan, dan kesiapan tampil; tanpa data karangan."
+    },
+    {
+      "id": "slide-6a143955",
+      "layout": "diagram-flow",
+      "content": {
+        "title": "Alur Folder haha ke Slide",
+        "steps": [
+          {
+            "title": "Buka folder haha",
+            "desc": "Akses folder sumber berisi item website."
+          },
+          {
+            "title": "Ambil item website",
+            "desc": "Pilih 5 item dari website."
+          },
+          {
+            "title": "Verifikasi",
+            "desc": "Cek isi item sudah sesuai."
+          },
+          {
+            "title": "Susun ke slide",
+            "desc": "Susun item jadi slide."
+          }
+        ]
+      },
+      "status": "filled",
+      "keyMessage": "Alur: buka folder haha, ambil item website, verifikasi, susun ke slide."
+    },
+    {
+      "id": "slide-bf5c0a5c",
+      "layout": "table",
+      "content": {
+        "title": "Peta Lima Item ke Struktur Deck",
+        "columns": [
+          "Item (folder haha)",
+          "Pesan utama",
+          "Slide isi"
+        ],
+        "rows": [
+          [
+            "Item 1",
+            "Satu pesan utama item 1",
+            "Slide 2"
+          ],
+          [
+            "Item 2",
+            "Satu pesan utama item 2",
+            "Slide 3"
+          ],
+          [
+            "Item 3",
+            "Satu pesan utama item 3",
+            "Slide 4"
+          ],
+          [
+            "Item 4",
+            "Satu pesan utama item 4",
+            "Slide 5"
+          ],
+          [
+            "Item 5",
+            "Satu pesan utama item 5",
+            "Slide 6"
+          ]
+        ]
+      },
+      "status": "filled",
+      "keyMessage": "Petakan lima item ke slide isi; satu item satu pesan utama."
+    },
+    {
+      "id": "slide-7a7e0e9b",
+      "layout": "mosaic",
+      "content": {
+        "title": "Susunan Akhir Deck",
+        "caption": "Lima item website dari folder haha — ringkas, konsisten, satu pola penyajian.",
+        "tiles": [
+          {
+            "image": "",
+            "alt": "Tangkapan layar item pertama dari folder haha",
+            "caption": "Item 1 — folder haha"
+          },
+          {
+            "image": "",
+            "alt": "Tangkapan layar item kedua dari folder haha",
+            "caption": "Item 2 — folder haha"
+          },
+          {
+            "image": "",
+            "alt": "Tangkapan layar item ketiga dari folder haha",
+            "caption": "Item 3 — folder haha"
+          },
+          {
+            "image": "",
+            "alt": "Tangkapan layar item keempat dan kelima dari folder haha",
+            "caption": "Item 4 & 5 — penutup"
+          }
+        ]
+      },
+      "status": "filled",
+      "keyMessage": "Deck menampilkan lima item website dari folder haha secara ringkas dan konsisten."
+    },
+    {
+      "id": "slide-3ccbcc7b",
+      "layout": "closing",
+      "content": {
+        "title": "Selesai: Deck Lima Item",
+        "cta": "Lima item website dari folder haha siap dipresentasikan."
+      },
+      "status": "filled",
+      "keyMessage": "Tutup deck; lima item website dari folder haha siap dipresentasikan."
+    }
+  ]
+}

@@ -28,7 +28,7 @@ export function PlanPanel() {
           {steps.map((step, index) => (
             <li
               key={step.id}
-              className={`flex items-start gap-2 rounded px-1.5 py-1 text-[11px] ${step.status === 'active' ? 'bg-surface' : ''}`}
+              className={`flex items-start gap-2 rounded px-1.5 py-1 text-xs ${step.status === 'active' ? 'bg-surface' : ''}`}
               data-testid="plan-step"
               data-status={step.status}
             >
@@ -40,7 +40,7 @@ export function PlanPanel() {
                   {index + 1}. {step.intent}
                 </span>
                 {step.evidence.length > 0 ? (
-                  <span className="mt-0.5 flex flex-col gap-0.5 text-[10px] text-muted">
+                  <span className="mt-0.5 flex flex-col gap-0.5 text-xs text-muted">
                     {step.evidence.map((evidence) => (
                       <span key={evidence} className="truncate">
                         ↳ {evidence}
@@ -56,7 +56,7 @@ export function PlanPanel() {
       )}
 
       {active ? (
-        <p className="mt-2 border-t border-line pt-1.5 text-[10px] uppercase tracking-wider text-muted" data-testid="current-step">
+        <p className="mt-2 border-t border-line pt-1.5 text-xs uppercase tracking-wider text-muted" data-testid="current-step">
           current step · {active.intent}
         </p>
       ) : null}

@@ -34,7 +34,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
   return (
     <div className="flex h-full flex-col items-center justify-center gap-1 px-3 py-6 text-center text-muted">
       <p className="text-xs">{title}</p>
-      {hint ? <p className="max-w-[36ch] text-[11px] opacity-80">{hint}</p> : null}
+      {hint ? <p className="max-w-[36ch] text-xs opacity-80">{hint}</p> : null}
       {action}
     </div>
   )
@@ -46,7 +46,7 @@ export function ErrorState({ title, message, onRetry }: { title: string; message
       <p className="font-semibold">{title}</p>
       {message ? <p className="text-muted">{message}</p> : null}
       {onRetry ? (
-        <button type="button" onClick={onRetry} className="mt-1 border border-line px-2 py-1 text-[11px] text-foreground">
+        <button type="button" onClick={onRetry} className="mt-1 border border-line px-2 py-1 text-xs text-foreground">
           retry
         </button>
       ) : null}
@@ -55,5 +55,5 @@ export function ErrorState({ title, message, onRetry }: { title: string; message
 }
 
 export function LoadingState({ label }: { label: string }) {
-  return <p className="px-3 py-3 text-[11px] text-muted">{label}…</p>
+  return <p className="px-3 py-3 text-xs text-muted">{label}…</p>
 }

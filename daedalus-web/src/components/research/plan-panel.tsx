@@ -33,17 +33,17 @@ export function ResearchPlanPanel() {
       data-testid="research-plan-panel"
       aria-label="Rencana riset"
     >
-      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Rencana Riset</h3>
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Rencana Riset</h3>
       {!plan && !running && !report ? (
-        <p className="text-[11px] text-muted" data-testid="research-plan-empty">
+        <p className="text-xs text-muted" data-testid="research-plan-empty">
           Belum ada rencana. Tulis pertanyaan riset di atas lalu tekan "Buat rencana riset" — rencananya
           di-review di sini sebelum dijalankan.
         </p>
       ) : null}
       {plan ? (
         <div data-testid="research-plan-staged">
-          <p className="mb-1 text-[11px] font-medium">{plan.question}</p>
-          <ol className="mb-1 list-decimal pl-4 text-[11px]">
+          <p className="mb-1 text-xs font-medium">{plan.question}</p>
+          <ol className="mb-1 list-decimal pl-4 text-xs">
             {plan.subQuestions.map((sq) => (
               <li key={sq.id} className="mb-0.5" data-testid="research-plan-subquestion">
                 {sq.text}
@@ -51,8 +51,8 @@ export function ResearchPlanPanel() {
               </li>
             ))}
           </ol>
-          <p className="mb-1 text-[10px] text-muted">Strategi sumber: {plan.sourceStrategy}</p>
-          <p className="mb-2 text-[10px] text-muted" data-testid="research-plan-budget">
+          <p className="mb-1 text-xs text-muted">Strategi sumber: {plan.sourceStrategy}</p>
+          <p className="mb-2 text-xs text-muted" data-testid="research-plan-budget">
             Budget: maks {plan.budget.maxQueries} query · {plan.budget.maxSources} sumber
           </p>
           <button
@@ -70,25 +70,25 @@ export function ResearchPlanPanel() {
       ) : null}
       {running || progress.length > 0 ? (
         <div className="mt-2" data-testid="research-progress">
-          <p className="text-[10px] uppercase tracking-wide text-muted">Progres</p>
+          <p className="text-xs uppercase tracking-wide text-muted">Progres</p>
           {lastEvent ? (
-            <p className="text-[11px]" data-testid="research-progress-latest">
+            <p className="text-xs" data-testid="research-progress-latest">
               <span className="font-medium">{STAGE_LABEL[lastEvent.stage] ?? lastEvent.stage}</span>
               {' — '}{lastEvent.detail}
             </p>
           ) : (
-            <p className="text-[11px] text-muted">Menyiapkan…</p>
+            <p className="text-xs text-muted">Menyiapkan…</p>
           )}
           {progress.length > 1 ? (
-            <p className="text-[10px] text-muted">{progress.length} event</p>
+            <p className="text-xs text-muted">{progress.length} event</p>
           ) : null}
         </div>
       ) : null}
       {runError ? (
-        <p className="mt-2 text-[11px] text-red-300" data-testid="research-run-error">{runError}</p>
+        <p className="mt-2 text-xs text-red-300" data-testid="research-run-error">{runError}</p>
       ) : null}
       {report && !running ? (
-        <p className="mt-2 text-[10px] text-muted" data-testid="research-report-meta">
+        <p className="mt-2 text-xs text-muted" data-testid="research-report-meta">
           Laporan selesai: {report.claims.length} klaim terverifikasi · {report.sources.length} sumber ·
           {' '}{report.verification.claimsDropped} klaim di-drop
         </p>

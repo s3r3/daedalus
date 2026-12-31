@@ -177,7 +177,7 @@ export function SlidePptTemplatesPanel() {
             data-testid="slide-ppt-template-upload"
             disabled={!root || uploading}
             onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:border-primary hover:text-foreground disabled:opacity-50"
+            className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-muted transition-colors hover:border-primary hover:text-foreground disabled:opacity-50"
           >
             <Upload className="size-3" aria-hidden />
             {uploading ? 'Mengunggah…' : 'Unggah .pptx'}
@@ -185,14 +185,14 @@ export function SlidePptTemplatesPanel() {
         </>
       }
     >
-      {error ? <p className="px-1 py-1 text-[11px] text-muted">{error}</p> : null}
+      {error ? <p className="px-1 py-1 text-xs text-muted">{error}</p> : null}
       {note ? (
-        <p className="px-1 py-1 text-[11px] text-muted" data-testid="slide-ppt-template-note">
+        <p className="px-1 py-1 text-xs text-muted" data-testid="slide-ppt-template-note">
           {note}
         </p>
       ) : null}
       {templates.length === 0 && !error ? (
-        <p className="px-1 py-1 text-[11px] text-muted">
+        <p className="px-1 py-1 text-xs text-muted">
           Belum ada template impor. Unggah berkas .pptx — desain halamannya (sampul, isi, penutup) menjadi template: generate berikutnya menuangkan kata-kata ke desain itu.
         </p>
       ) : null}
@@ -230,24 +230,24 @@ export function SlidePptTemplatesPanel() {
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1 text-[11px] font-medium text-foreground">
+                  <span className="flex items-center gap-1 text-xs font-medium text-foreground">
                     <span className="truncate">{template.name}</span>
                     {active ? <Check className="size-3 shrink-0 text-primary" aria-hidden /> : null}
                   </span>
-                  <span className="block truncate text-[10px] text-muted">
+                  <span className="block truncate text-xs text-muted">
                     {template.theme.headingFont ?? 'Arial'} / {template.theme.bodyFont ?? 'Arial'}
                     {template.slideSize ? ` · ${template.slideSize.label}` : ''}
                     {template.backgroundImageFile ? ' · latar gambar' : ''}
                   </span>
                   {pageSummary(template) ? (
-                    <span className="block text-[10px] text-muted" data-testid={`slide-ppt-template-pages-${template.id}`}>
+                    <span className="block text-xs text-muted" data-testid={`slide-ppt-template-pages-${template.id}`}>
                       {pageSummary(template)}
                     </span>
                   ) : (
-                    <span className="block text-[10px] text-muted">Impor ulang untuk memakai desain halamannya</span>
+                    <span className="block text-xs text-muted">Impor ulang untuk memakai desain halamannya</span>
                   )}
                   {template.pages && template.pages.length > 0 && template.hasSource === false ? (
-                    <span className="block text-[10px] font-medium text-warning" data-testid={`slide-ppt-template-legacy-${template.id}`}>
+                    <span className="block text-xs font-medium text-warning" data-testid={`slide-ppt-template-legacy-${template.id}`}>
                       versi lama — impor ulang untuk desain penuh
                     </span>
                   ) : null}
@@ -267,7 +267,7 @@ export function SlidePptTemplatesPanel() {
           )
         })}
       </div>
-      <p className="px-1 pt-1.5 text-[10px] text-muted">
+      <p className="px-1 pt-1.5 text-xs text-muted">
         Pakai template PPT: font, warna, dan layout halaman ikut template — AI hanya mengganti kata-katanya. Slot gambar tidak diisi AI: klik placeholder gambar di canvas (mode Edit) untuk menggantinya. File .pptx hasil Export mempertahankan seluruh elemen desain template (bentuk vektor, grafik, tabel) persis seperti aslinya; tampilan canvas hanya perkiraan. Template bertanda “versi lama” diekspor dengan gambar ulang perkiraan — impor ulang berkas .pptx yang sama agar elemen desainnya utuh. Template bawaan dan Warna &amp; Font di atas tetap pilihan tanpa impor.
       </p>
     </Panel>

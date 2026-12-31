@@ -65,22 +65,22 @@ function WorkbookHistory() {
         onClick={() => setOpen((was) => !was)}
         aria-expanded={open}
         data-testid="sheet-history-toggle"
-        className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground"
+        className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
       >
         <History className="size-3.5 text-muted" aria-hidden />
         Riwayat workbook
-        <span className="text-[10px] font-normal text-muted">{open ? '▾' : '▸'}</span>
+        <span className="text-xs font-normal text-muted">{open ? '▾' : '▸'}</span>
       </button>
       {open ? (
         <div className="mt-1">
           {checkpoints.length === 0 ? (
-            <p className="text-[10px] text-muted">Belum ada checkpoint — setiap penyimpanan workbook otomatis meninggalkan versi sebelumnya di sini.</p>
+            <p className="text-xs text-muted">Belum ada checkpoint — setiap penyimpanan workbook otomatis meninggalkan versi sebelumnya di sini.</p>
           ) : (
             <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto" data-testid="sheet-history-list">
               {checkpoints.map((checkpoint) => (
                 <li
                   key={checkpoint.name}
-                  className="flex items-center justify-between gap-2 rounded border border-line bg-surface px-2 py-1 text-[10px]"
+                  className="flex items-center justify-between gap-2 rounded border border-line bg-surface px-2 py-1 text-xs"
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-foreground">{checkpoint.title ?? 'workbook'}</span>
@@ -107,7 +107,7 @@ function WorkbookHistory() {
               ))}
             </ul>
           )}
-          {historyError ? <p className="mt-1 text-[10px] text-red-300">Gagal memulihkan: {historyError}</p> : null}
+          {historyError ? <p className="mt-1 text-xs text-red-300">Gagal memulihkan: {historyError}</p> : null}
           <p className="mt-1 text-[9px] text-muted">Pemulihan tidak menghapus apa pun: state saat ini ikut tersimpan sebagai checkpoint.</p>
         </div>
       ) : null}
@@ -141,27 +141,27 @@ function AnalysisInsightView({
   if (runError?.code === 'verify_failed') {
     return (
       <div className="flex flex-col gap-1.5 px-1 py-1" data-testid="sheet-report-analisis-verify-failed">
-        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
           <ClipboardCheck className="size-3.5 text-muted" aria-hidden />
           Verify gate
           <span className="rounded border border-red-500/40 px-1 py-0.5 text-[9px] uppercase tracking-wide text-red-300">
             gagal
           </span>
         </p>
-        <p className="text-[10px] text-muted">
+        <p className="text-xs text-muted">
           Gerbang Verify menolak angka-angka analisis — laporan tidak ditulis agar tidak ada angka tak terverifikasi
           yang dinarasikan. Perbaiki datanya, lalu jalankan ulang dari Panel Blueprint.
         </p>
         {runError.issues && runError.issues.length > 0 ? (
           <ul className="flex flex-col gap-0.5" data-testid="sheet-report-analisis-issues">
             {runError.issues.map((issue, index) => (
-              <li key={index} className="rounded border border-red-500/30 bg-red-500/5 px-1.5 py-1 font-mono text-[10px] text-red-200">
+              <li key={index} className="rounded border border-red-500/30 bg-red-500/5 px-1.5 py-1 font-mono text-xs text-red-200">
                 {issue.message}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-[10px] text-red-200">{runError.message}</p>
+          <p className="text-xs text-red-200">{runError.message}</p>
         )}
       </div>
     )
@@ -170,8 +170,8 @@ function AnalysisInsightView({
   if (runError?.code === 'plan_expired') {
     return (
       <div className="flex flex-col gap-1.5 px-1 py-1" data-testid="sheet-report-analisis-expired">
-        <p className="text-[11px] font-semibold text-foreground">Rencana kedaluwarsa</p>
-        <p className="text-[11px] text-muted">
+        <p className="text-xs font-semibold text-foreground">Rencana kedaluwarsa</p>
+        <p className="text-xs text-muted">
           Rencana analisis ini sudah tidak ada di server — buat ulang dari composer (pilih dataset, tulis pertanyaan,
           Buat rencana).
         </p>
@@ -182,15 +182,15 @@ function AnalysisInsightView({
   if (runError) {
     return (
       <div className="flex flex-col gap-1.5 px-1 py-1" data-testid="sheet-report-analisis-error">
-        <p className="text-[11px] font-semibold text-foreground">Analisis gagal</p>
-        <p className="text-[10px] text-red-300">{runError.message}</p>
+        <p className="text-xs font-semibold text-foreground">Analisis gagal</p>
+        <p className="text-xs text-red-300">{runError.message}</p>
       </div>
     )
   }
 
   if (!result) {
     return (
-      <p className="px-1 py-1 text-[11px] text-muted" data-testid="sheet-report-analisis-empty">
+      <p className="px-1 py-1 text-xs text-muted" data-testid="sheet-report-analisis-empty">
         {running
           ? 'Menjalankan analisis — compute → verify → laporan…'
           : 'Belum ada hasil analisis. Buat rencana di Panel Blueprint, review, lalu tekan Jalankan analisis.'}
@@ -201,11 +201,11 @@ function AnalysisInsightView({
   const { report, verify } = result
   return (
     <div className="flex flex-col gap-2 px-1 py-1" data-testid="sheet-report-analisis">
-      <p className="text-[11px] font-semibold text-foreground" data-testid="sheet-report-analisis-question">
+      <p className="text-xs font-semibold text-foreground" data-testid="sheet-report-analisis-question">
         {report.question}
       </p>
       <div data-testid="sheet-report-analisis-verify">
-        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
           <ClipboardCheck className="size-3.5 text-muted" aria-hidden />
           Verify gate
           <span
@@ -217,15 +217,15 @@ function AnalysisInsightView({
             {verify.ok ? 'lulus' : `${verify.errors.length} error`}
           </span>
         </p>
-        <p className="mt-1 text-[10px] text-muted">{verify.summary}</p>
+        <p className="mt-1 text-xs text-muted">{verify.summary}</p>
       </div>
       {report.findings.length > 0 ? (
         <div data-testid="sheet-report-analisis-findings">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Temuan</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Temuan</p>
           <ul className="mt-0.5 flex flex-col gap-1.5">
             {report.findings.map((finding, index) => (
               <li key={index} className="rounded border border-line bg-surface px-2 py-1.5">
-                <p className="text-[11px] text-foreground">{finding.text}</p>
+                <p className="text-xs text-foreground">{finding.text}</p>
                 {finding.refs.length > 0 ? (
                   <p className="mt-1 flex flex-wrap gap-1" data-testid="sheet-report-analisis-refs">
                     {finding.refs.map((ref, refIndex) => (
@@ -242,10 +242,10 @@ function AnalysisInsightView({
       ) : null}
       {report.recommendations.length > 0 ? (
         <div data-testid="sheet-report-analisis-recommendations">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Rekomendasi</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Rekomendasi</p>
           <ul className="mt-0.5 flex list-disc flex-col gap-0.5 pl-4">
             {report.recommendations.map((recommendation, index) => (
-              <li key={index} className="text-[11px] text-foreground">{recommendation}</li>
+              <li key={index} className="text-xs text-foreground">{recommendation}</li>
             ))}
           </ul>
         </div>
@@ -275,11 +275,11 @@ export function SheetReportPanel() {
   return (
     <Panel title="Laporan" data-testid="sheet-report">
       {!workbook ? (
-        <p className="px-1 py-1 text-[11px] text-muted">Belum ada laporan — workbook belum dibuat.</p>
+        <p className="px-1 py-1 text-xs text-muted">Belum ada laporan — workbook belum dibuat.</p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           <div data-testid="sheet-report-verify">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <ClipboardCheck className="size-3.5 text-muted" aria-hidden />
               Verify gate
               {verify ? (
@@ -295,18 +295,18 @@ export function SheetReportPanel() {
             </p>
             {verify ? (
               <>
-                <p className="mt-1 text-[10px] text-muted">
+                <p className="mt-1 text-xs text-muted">
                   Path: <span className="text-foreground">{verify.path}</span>
                   {verify.path === 'partial' ? ' — sebagian formula di luar subset evaluator; tidak diklaim terverifikasi penuh' : ''}
                   {verify.path === 'core' ? ' — LibreOffice tidak terdeteksi, hanya evaluator core' : ''}
                   {' · '}
                   {new Date(verify.at).toLocaleString()}
                 </p>
-                <p className="text-[10px] text-muted">{verify.summary}</p>
+                <p className="text-xs text-muted">{verify.summary}</p>
                 {verify.errors.length > 0 ? (
                   <ul className="mt-1 flex flex-col gap-0.5" data-testid="sheet-report-errors">
                     {verify.errors.slice(0, 30).map((issue, i) => (
-                      <li key={i} className="rounded border border-red-500/30 bg-red-500/5 px-1.5 py-1 font-mono text-[10px] text-red-200">
+                      <li key={i} className="rounded border border-red-500/30 bg-red-500/5 px-1.5 py-1 font-mono text-xs text-red-200">
                         {issue.sheet}!{issue.cell} — {issue.message}
                       </li>
                     ))}
@@ -315,7 +315,7 @@ export function SheetReportPanel() {
                 {verify.warnings.length > 0 ? (
                   <ul className="mt-1 flex flex-col gap-0.5" data-testid="sheet-report-warnings">
                     {verify.warnings.slice(0, 30).map((issue, i) => (
-                      <li key={i} className="rounded border border-amber-500/30 bg-amber-500/5 px-1.5 py-1 font-mono text-[10px] text-amber-200">
+                      <li key={i} className="rounded border border-amber-500/30 bg-amber-500/5 px-1.5 py-1 font-mono text-xs text-amber-200">
                         {issue.sheet}!{issue.cell} — {issue.message}
                       </li>
                     ))}
@@ -323,7 +323,7 @@ export function SheetReportPanel() {
                 ) : null}
               </>
             ) : (
-              <p className="mt-1 text-[10px] text-muted">
+              <p className="mt-1 text-xs text-muted">
                 Verify belum jalan. Ia wajib sebelum klaim selesai: picu lewat tombol Verify di toolbar kanvas, Buat, ekspor, atau minta “audit workbook ini” di chat.
               </p>
             )}
@@ -332,15 +332,15 @@ export function SheetReportPanel() {
           <WorkbookHistory />
 
           <div data-testid="sheet-report-exports">
-            <p className="text-[11px] font-semibold text-foreground">File ekspor</p>
+            <p className="text-xs font-semibold text-foreground">File ekspor</p>
             {exportsList.length === 0 ? (
-              <p className="mt-1 text-[10px] text-muted">Belum ada ekspor. Tombol Ekspor XLSX/CSV ada di toolbar Kanvas Grid.</p>
+              <p className="mt-1 text-xs text-muted">Belum ada ekspor. Tombol Ekspor XLSX/CSV ada di toolbar Kanvas Grid.</p>
             ) : (
               <ul className="mt-1 flex flex-col gap-1">
                 {exportsList.map((record, i) => {
                   const rel = `workbook/${record.path.split('/').pop()}`
                   return (
-                    <li key={i} className="rounded border border-line bg-surface px-2 py-1.5 text-[10px]">
+                    <li key={i} className="rounded border border-line bg-surface px-2 py-1.5 text-xs">
                       <p className="flex items-center gap-2">
                         <a
                           href={api.workbookDownloadUrl(root, rel)}

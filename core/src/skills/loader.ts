@@ -187,7 +187,7 @@ function canonicalDirKey(dir: string): string {
  * copy elsewhere never resurrects it; the inventory still shows every copy
  * with its `disabled` flag so UIs can offer to re-enable.
  */
-async function scanSkillDirs(
+export async function scanSkillDirs(
   searchDirs: SkillSearchDir[],
   disabledNames: Iterable<string> = [],
 ): Promise<{ registry: SkillRegistry; inventory: SkillInventoryEntry[] }> {
