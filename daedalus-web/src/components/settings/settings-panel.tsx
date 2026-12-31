@@ -738,6 +738,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                       <span className="font-semibold text-foreground">{provider.name}</span>
                       <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'enabled' : 'disabled'}</Badge>
                       <Badge tone={provider.hasApiKey ? 'info' : 'warning'}>{provider.hasApiKey ? `key ${provider.apiKeyMasked ?? 'saved'}` : 'no API key'}</Badge>
+                      {provider.hasApiKey ? (
+                        <Badge tone={provider.keyStorage === 'keychain' ? 'success' : 'warning'}>
+                          {provider.keyStorage === 'keychain' ? 'OS keychain' : 'key in file (0600)'}
+                        </Badge>
+                      ) : null}
                       <span className="ml-auto flex gap-1">
                         <Button variant="outline" size="sm" onClick={() => void testProvider(provider.id)} disabled={busy}>
                           <PlugZap /> test
