@@ -204,7 +204,7 @@ Rincian per tugas:
 
 #### (e) Live run 3–7 — 9router, 31 Desember 2026 (harness terkini)
 
-Empat model (ditambah satu model pada iterasi berikutnya) dijalankan pada 12 tugas yang sama melalui provider registry `9router` (`http://localhost:20128/v1`, `--provider-id 9router`, mode `auto`, approval `auto`, `maxIterations: 20`, `maxErrors: 3`, `temperature: 0`, `seed: 42`). Semua run memakai harness pasca-perbaikan (termasuk penambatan target, scoped validation, dan loop stall fix). Dataset:
+Lima model dijalankan pada 12 tugas yang sama melalui provider registry `9router` (`http://localhost:20128/v1`, `--provider-id 9router`, mode `auto`, approval `auto`, `maxIterations: 20`, `maxErrors: 3`, `temperature: 0`, `seed: 42`). Semua run memakai harness pasca-perbaikan (termasuk penambatan target, scoped validation, dan loop stall fix). Dataset:
 
 | Model | Dataset | Run | Sukses | Parsial | Gagal | Berhenti | Tingkat sukses | Avg turn | Avg alat | Avg wall-clock (ms) | Pemulihan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
