@@ -2,9 +2,9 @@ import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildDocumentDocxBytes, documentPaths, type DocumentState } from "@s3r3/core";
+import { buildDocumentDocxBytes, documentPaths, type DocumentState, runSandboxedCapture } from "@s3r3/core";
 import { findExecutableOnPath, executableCandidates } from "./slide-preview.ts";
 
 /**
@@ -194,17 +194,18 @@ export function resolveDocPreviewEngine(availability: DocPreviewEngineAvailabili
 // Converters
 // ---------------------------------------------------------------------------
 
-function runCommand(command: string, args: string[], timeoutMs: number): Promise<void> {
-  return new Promise((resolvePromise, reject) => {
-    execFile(command, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (error, _stdout, stderr) => {
-      if (error) {
-        const detail = String(stderr ?? "").trim();
-        reject(new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: ${error.message}`}`));
-        return;
-      }
-      resolvePromise();
-    });
+async function runCommand(command: string, args: string[], timeoutMs: number, workspaceRoot: string): Promise<void> {
+  // Fase 1.5: LibreOffice/pdftoppm render helpers run inside the OS
+  // sandbox (writes only the preview cache dir + tmp, credentials
+  // masked, network off). The PowerPoint/Excel/Word COM runners stay
+  // Windows-native by necessity (documented exception).
+  const result = await runSandboxedCapture(command, args, {
+    workspaceRoot, cwd: workspaceRoot, timeoutMs, maxBuffer: 16 * 1024 * 1024,
   });
+  if (result.code !== 0) {
+    const detail = result.stderr.trim();
+    throw new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
+  }
 }
 
 /** Per-page PNGs a converter left in `workDir`, in page order; throws when empty. */
@@ -221,7 +222,7 @@ async function collectPages(workDir: string, emptyMessage: string): Promise<stri
 
 /** Rasterise a PDF sitting in `workDir` into page-N.png files. */
 async function pdfToPages(pdfPath: string, workDir: string, emptyMessage: string): Promise<string[]> {
-  await runCommand("pdftoppm", ["-png", "-r", String(PAGE_DPI), pdfPath, join(workDir, "page")], PDFTOPPM_TIMEOUT_MS);
+  await runCommand("pdftoppm", ["-png", "-r", String(PAGE_DPI), pdfPath, join(workDir, "page")], PDFTOPPM_TIMEOUT_MS, dirname(workDir));
   return collectPages(workDir, emptyMessage);
 }
 
@@ -231,7 +232,7 @@ export const libreOfficeDocxConverter: DocPreviewConverter = async ({ docxPath, 
     "soffice",
     ["-env:UserInstallation=" + pathToFileURL(profileDir).href, "--headless", "--norestore", "--convert-to", "pdf", "--outdir", workDir, docxPath],
     SOFFICE_TIMEOUT_MS,
-  );
+  dirname(workDir));
   const pdfPath = join(workDir, `${basename(docxPath).replace(/\.docx$/i, "")}.pdf`);
   if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .docx ini.");
   return pdfToPages(pdfPath, workDir, "pdftoppm tidak menghasilkan gambar halaman dari PDF ini.");

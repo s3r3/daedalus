@@ -1,9 +1,8 @@
-import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ToolResult } from '../contracts.ts';
-import { killGroup } from '../tools/terminal/index.ts';
+import { runSandboxedCapture } from '../sandboxed-exec.ts';
 import { childEnv } from '../secrets.ts';
 import { readConfinedFile } from '../path-confinement.ts';
 
@@ -126,29 +125,26 @@ function escapeRegExp(text: string): string {
 
 type ShellOutcome = { exitCode: number | null; stdout: string; stderr: string; timedOut: boolean };
 
-function runShell(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ShellOutcome> {
-  return new Promise((resolvePromise) => {
-    const child = spawn('sh', ['-c', command], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    let settled = false;
-    const finish = (exitCode: number | null): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolvePromise({ exitCode, stdout: stdout.slice(0, MAX_HOOK_OUTPUT_CHARS), stderr: stderr.slice(0, MAX_HOOK_OUTPUT_CHARS), timedOut });
+async function runShell(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ShellOutcome> {
+  // Fase 1.5: project hooks are workspace-supplied shell commands, so
+  // they run inside the OS sandbox (write workspace + tmp only,
+  // credentials masked, network off). Sandbox unavailable = hook does
+  // NOT run (fail closed for the hook); the hook system itself stays
+  // fail-open for the tool call, recorded as an error outcome.
+  try {
+    const result = await runSandboxedCapture('sh', ['-c', command], {
+      workspaceRoot: cwd, cwd, env, timeoutMs, detached: true,
+      maxBuffer: MAX_HOOK_OUTPUT_CHARS * 2,
+    });
+    return {
+      exitCode: result.code,
+      stdout: result.stdout.slice(0, MAX_HOOK_OUTPUT_CHARS),
+      stderr: result.stderr.slice(0, MAX_HOOK_OUTPUT_CHARS),
+      timedOut: result.timedOut,
     };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killGroup(child);
-    }, timeoutMs);
-    timer.unref?.();
-    child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
-    child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
-    child.on('error', () => finish(null));
-    child.on('close', (code) => finish(code));
-  });
+  } catch (error) {
+    return { exitCode: null, stdout: '', stderr: `hook not run: ${(error as Error).message}`, timedOut: false };
+  }
 }
 
 async function hookEnv(base: {

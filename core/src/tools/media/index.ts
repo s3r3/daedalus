@@ -174,6 +174,16 @@ export function screenshotChromeArgs(url: string, outputPath: string, width: num
 
 export type ScreenshotRunner = (binary: string, args: string[]) => Promise<{ code: number; stderr: string }>;
 
+/**
+ * Documented sandbox exception (Fase 1.5): the screenshot browser is
+ * NOT wrapped in the OS sandbox. Its whole job is loading the user's
+ * dev server on host loopback (http://localhost:5173) — the sandbox
+ * network namespace has no route to host loopback, and the allowlist
+ * proxy cannot serve loopback either, so sandboxing would break the
+ * tool's primary use. Chrome also runs with --no-sandbox already in
+ * this headless context. Mitigations: childEnv allowlist (Fase 1.2),
+ * output confined to .daedalus/screenshots, hard timeout, argv-only.
+ */
 const defaultRunner: ScreenshotRunner = (binary, args) =>
   new Promise((resolvePromise) => {
     execFile(binary, args, { timeout: SCREENSHOT_TIMEOUT_MS, maxBuffer: 4_000_000, windowsHide: true, env: childEnv() }, (error, _stdout, stderr) => {

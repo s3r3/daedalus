@@ -1,4 +1,5 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawnSandboxedChild } from '../sandboxed-exec.ts';
 import { childEnv } from '../secrets.ts';
 import { pathToFileURL } from 'node:url';
 
@@ -58,6 +59,7 @@ export class LspClient {
   readonly name: string;
   readonly #config: LspServerConfig;
   #process?: ChildProcessWithoutNullStreams;
+  #cleanup?: () => Promise<void>;
   #buffer = Buffer.alloc(0);
   #stderrTail = '';
   #nextId = 1;
@@ -87,10 +89,18 @@ export class LspClient {
   }
 
   async #start(rootPath: string): Promise<void> {
-    const child = spawn(this.#config.command, this.#config.args ?? [], {
+    // Fase 1.5: LSP servers are config-supplied commands reading the
+    // workspace; they spawn inside the OS sandbox (writes workspace +
+    // tmp only, credentials masked, network off). Unavailable sandbox
+    // throws here — the server is never started unsandboxed, and the
+    // diagnostics caller degrades honestly.
+    const spawned = await spawnSandboxedChild(this.#config.command, this.#config.args ?? [], {
+      workspaceRoot: rootPath,
+      cwd: rootPath,
       env: childEnv({ explicit: this.#config.env ?? {} }),
-      stdio: ['pipe', 'pipe', 'pipe'],
     });
+    const child = spawned.child;
+    this.#cleanup = spawned.cleanup;
     this.#process = child;
     child.stdout.on('data', (chunk: Buffer) => this.#onData(chunk));
     child.stderr.setEncoding('utf8');
@@ -100,6 +110,7 @@ export class LspClient {
     child.on('error', (error) => this.#failAll(new Error(`LSP server "${this.name}" failed to start: ${error.message}`)));
     child.on('exit', (code, signal) => {
       this.#initialized = false;
+      void this.#cleanup?.();
       if (this.#pending.size > 0) {
         this.#failAll(new Error(`LSP server "${this.name}" exited (code ${code ?? 'null'}, signal ${signal ?? 'none'})`));
       }

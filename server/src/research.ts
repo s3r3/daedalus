@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createProviderForConfig } from "@daedalus/core";
+import { createProviderForConfig, runSandboxedCapture } from "@daedalus/core";
 import type { EventBus, LLMProvider, TaskStore } from "@daedalus/core";
 // Contract types from the parallel core worker (core/src/research/*).
 // Type-only imports: erased at runtime, so the missing modules break
@@ -191,13 +191,12 @@ async function defaultFetchBytes(url: string): Promise<{ bytes: Buffer; contentT
   }
 }
 
-function execFileAsync(file: string, args: string[], timeoutMs: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, { timeout: timeoutMs }, (error) => {
-      if (error) reject(error);
-      else resolve();
-    });
-  });
+async function execFileAsync(file: string, args: string[], timeoutMs: number, workspaceRoot: string): Promise<void> {
+  // Fase 1.5: LibreOffice conversion of downloaded documents runs
+  // sandboxed (tmp dir writable, credentials masked, network off) —
+  // the input bytes are untrusted, the converter must not be.
+  const result = await runSandboxedCapture(file, args, { workspaceRoot, cwd: workspaceRoot, timeoutMs });
+  if (result.code !== 0) throw new Error(`${file} exited with code ${result.code ?? "unknown"}`);
 }
 
 /** DOCX/DOC/ODT/dll → PDF via LibreOffice headless. */
@@ -212,7 +211,7 @@ async function defaultOfficeToPdf(bytes: Buffer, ext: string): Promise<Buffer | 
       "-env:UserInstallation=" + pathToFileURL(join(dir, "profile")).href,
       "--headless", "--norestore", "--nologo", "--nolockcheck",
       "--convert-to", "pdf", "--outdir", dir, input,
-    ], DOC_CONVERT_TIMEOUT_MS);
+    ], DOC_CONVERT_TIMEOUT_MS, dir);
     const pdf = await readFile(join(dir, "input.pdf"));
     return pdf.length > 0 ? pdf : null;
   } catch {
@@ -551,7 +550,18 @@ async function defaultSearchWeb(query: string): Promise<ResearchSearchHit[]> {
  * saat Node fetch gagal. Exported untuk test. Nonaktif via env
  * DAEDALUS_RESEARCH_CURL=0.
  */
-/** Satu panggilan curl TANPA mengikuti redirect: mengembalikan status, target redirect, dan body. */
+/**
+ * Satu panggilan curl TANPA mengikuti redirect: mengembalikan status,
+ * target redirect, dan body.
+ *
+ * Documented sandbox exception (Fase 1.5): this fetch exists to reach
+ * the network, and its SSRF defence is pinning curl to the validated
+ * IP (--resolve). Routing it through the sandbox allowlist proxy
+ * would make the proxy re-resolve DNS and defeat the pin
+ * (DNS-rebinding), while network-off would defeat the fetch itself.
+ * Mitigations: argv-only execFile, --proto http/https, manual
+ * redirect hops re-validated, no shell.
+ */
 function curlOnce(url: string, pin?: { host: string; port: string; ip: string }): Promise<{ status: number; redirect: string; body: string }> {
   return new Promise((resolve, reject) => {
     execFile(

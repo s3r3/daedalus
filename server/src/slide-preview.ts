@@ -2,9 +2,9 @@ import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { deckPaths, exportDeckToPptx, pptxTemplatesDir, validateDeck, type DeckSpec } from "@s3r3/core";
+import { deckPaths, exportDeckToPptx, pptxTemplatesDir, validateDeck, type DeckSpec, runSandboxedCapture } from "@s3r3/core";
 
 /**
  * Pratinjau Asli (True Preview): renders the .pptx that Export would
@@ -235,17 +235,18 @@ export function resolvePreviewEngine(availability: PreviewEngineAvailability): P
 // Converters
 // ---------------------------------------------------------------------------
 
-function runCommand(command: string, args: string[], timeoutMs: number): Promise<void> {
-  return new Promise((resolvePromise, reject) => {
-    execFile(command, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (error, _stdout, stderr) => {
-      if (error) {
-        const detail = String(stderr ?? "").trim();
-        reject(new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: ${error.message}`}`));
-        return;
-      }
-      resolvePromise();
-    });
+async function runCommand(command: string, args: string[], timeoutMs: number, workspaceRoot: string): Promise<void> {
+  // Fase 1.5: LibreOffice/pdftoppm render helpers run inside the OS
+  // sandbox (writes only the preview cache dir + tmp, credentials
+  // masked, network off). The PowerPoint/Excel/Word COM runners stay
+  // Windows-native by necessity (documented exception).
+  const result = await runSandboxedCapture(command, args, {
+    workspaceRoot, cwd: workspaceRoot, timeoutMs, maxBuffer: 16 * 1024 * 1024,
   });
+  if (result.code !== 0) {
+    const detail = result.stderr.trim();
+    throw new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
+  }
 }
 
 /** Error when soffice cannot be found — the server answers 503, never crashes. */
@@ -272,7 +273,7 @@ export type PptxToPdfSeams = {
 export async function convertPptxToPdf(pptxPath: string, outDir: string, seams: PptxToPdfSeams = {}): Promise<string> {
   const soffice = seams.findSoffice ? seams.findSoffice() : findExecutableOnPath(executableCandidates("soffice", process.platform));
   if (!soffice) throw new SofficeMissingError();
-  const run = seams.runConversion ?? ((tool, input, dir) => runCommand(tool, ["--headless", "--norestore", "--convert-to", "pdf", "--outdir", dir, input], SOFFICE_TIMEOUT_MS));
+  const run = seams.runConversion ?? ((tool, input, dir) => runCommand(tool, ["--headless", "--norestore", "--convert-to", "pdf", "--outdir", dir, input], SOFFICE_TIMEOUT_MS, dir));
   await run(soffice, pptxPath, outDir);
   const pdfPath = join(outDir, `${basename(pptxPath).replace(/\.pptx$/i, "")}.pdf`);
   if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .pptx ini.");
@@ -297,10 +298,10 @@ export const libreOfficeConverter: PreviewConverter = async ({ pptxPath, workDir
     "soffice",
     ["-env:UserInstallation=" + pathToFileURL(profileDir).href, "--headless", "--norestore", "--convert-to", "pdf", "--outdir", workDir, pptxPath],
     SOFFICE_TIMEOUT_MS,
-  );
+  dirname(workDir));
   const pdfPath = join(workDir, `${basename(pptxPath).replace(/\.pptx$/i, "")}.pdf`);
   if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .pptx ini.");
-  await runCommand("pdftoppm", ["-png", "-r", String(PAGE_DPI), pdfPath, join(workDir, "page")], PDFTOPPM_TIMEOUT_MS);
+  await runCommand("pdftoppm", ["-png", "-r", String(PAGE_DPI), pdfPath, join(workDir, "page")], PDFTOPPM_TIMEOUT_MS, dirname(workDir));
   return collectPages(workDir, "pdftoppm tidak menghasilkan gambar halaman dari PDF ini.");
 };
 

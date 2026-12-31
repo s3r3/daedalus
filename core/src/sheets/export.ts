@@ -1,5 +1,7 @@
-import { spawn } from 'node:child_process';
 import { childEnv } from '../secrets.ts';
+import { runSandboxedCapture } from '../sandboxed-exec.ts';
+import { copyFile, chmod, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { accessSync, constants, existsSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -366,28 +368,28 @@ export type SidecarDiscoverySeams = {
   sourceDir?: string;
 };
 
-function spawnCapture(
+async function spawnCapture(
   cmd: string,
   args: string[],
   input: string,
   timeoutMs: number,
-  opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv; workspaceRoot?: string; allowedDomains?: string[] } = {},
 ): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolvePromise) => {
-    const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], env: opts.env ?? childEnv(), ...(opts.cwd ? { cwd: opts.cwd } : {}) });
-    let stdout = '';
-    let stderr = '';
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-    child.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); });
-    child.stderr.on('data', (d: Buffer) => { stderr += d.toString('utf8'); });
-    // A sidecar that exits before the payload flushes (instant
-    // --version, early death) must not take the export down with an
-    // unhandled stdin EPIPE — the exit code carries the verdict.
-    child.stdin.on('error', () => undefined);
-    child.on('error', () => { clearTimeout(timer); resolvePromise({ code: null, stdout, stderr }); });
-    child.on('close', (code) => { clearTimeout(timer); resolvePromise({ code, stdout, stderr }); });
-    child.stdin.end(input);
-  });
+  // Fase 1.5: sidecar + go build run inside the OS sandbox. Sandbox
+  // unavailable reads as a failed spawn (code null), never unsandboxed.
+  try {
+    const result = await runSandboxedCapture(cmd, args, {
+      workspaceRoot: opts.workspaceRoot ?? opts.cwd,
+      cwd: opts.cwd,
+      env: opts.env ?? childEnv(),
+      timeoutMs,
+      input,
+      allowedDomains: opts.allowedDomains,
+    });
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr };
+  } catch (error) {
+    return { code: null, stdout: '', stderr: (error as Error).message };
+  }
 }
 
 /** `--version` verdict for one candidate; absolute candidates are only spawned when the file exists. */
@@ -451,10 +453,27 @@ const SIDECAR_BUILD_TIMEOUT_MS = 300_000;
 const sidecarBuilds = new Map<string, Promise<{ ok: true } | { ok: false; error: string }>>();
 
 async function defaultBuildSidecar(input: { sourceDir: string; outPath: string; goPath: string; env: NodeJS.ProcessEnv }, timeoutMs: number): Promise<{ ok: true } | { ok: false; error: string }> {
-  const result = await spawnCapture(input.goPath, ['build', '-trimpath', '-o', input.outPath, '.'], '', timeoutMs, { cwd: input.sourceDir, env: input.env });
-  if (result.code === 0 && existsSync(input.outPath)) return { ok: true };
-  const detail = (result.stderr || result.stdout).trim().split('\n').slice(-2).join(' ').slice(0, 200);
-  return { ok: false, error: detail || `go build keluar dengan kode ${String(result.code)}` };
+  // Sandboxed build: output lands in tmp (the cache dir under
+  // ~/.daedalus is masked inside the sandbox), then the host copies
+  // it into place. First build may fetch Excelize through the
+  // allowlist proxy — only Go module domains are reachable.
+  const buildDir = await mkdtemp(join(tmpdir(), 'daedalus-sidecar-build-'));
+  const tmpOut = join(buildDir, 'sheet-sidecar');
+  try {
+    const result = await spawnCapture(input.goPath, ['build', '-trimpath', '-o', tmpOut, '.'], '', timeoutMs, {
+      cwd: input.sourceDir, workspaceRoot: input.sourceDir, env: input.env,
+      allowedDomains: ['proxy.golang.org', 'sum.golang.org', 'storage.googleapis.com'],
+    });
+    if (result.code === 0 && existsSync(tmpOut)) {
+      await copyFile(tmpOut, input.outPath);
+      await chmod(input.outPath, 0o755).catch(() => undefined);
+      return { ok: true };
+    }
+    const detail = (result.stderr || result.stdout).trim().split('\n').slice(-2).join(' ').slice(0, 200);
+    return { ok: false, error: detail || `go build keluar dengan kode ${String(result.code)}` };
+  } finally {
+    await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /**
@@ -552,7 +571,7 @@ export async function runSheetSidecar(
     };
   });
   const payload = JSON.stringify({ input: xlsxPath, output: tmpOut, title: workbook.title, charts: spec.charts, pivots: spec.pivots, slicers: slicerPayload });
-  const result = await spawnCapture(probe.path, ['inject'], payload, opts.timeoutMs ?? 120000);
+  const result = await spawnCapture(probe.path, ['inject'], payload, opts.timeoutMs ?? 120000, { workspaceRoot: join(xlsxPath, '..'), cwd: join(xlsxPath, '..') });
   if (result.code !== 0) {
     return { applied: false, reason: `sidecar gagal (exit ${String(result.code)}): ${(result.stderr || result.stdout).trim().slice(0, 200)}` };
   }

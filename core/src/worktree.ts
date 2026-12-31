@@ -32,6 +32,14 @@ export function worktreePathFor(daedalusHome: string, taskId: string): string {
   return join(daedalusHome, 'worktrees', taskId);
 }
 
+/**
+ * Documented sandbox exception (Fase 1.5): worktree orchestration
+ * git is host machinery, not an agent command — creating/applying a
+ * worktree writes the main repo's .git and a checkout outside the
+ * workspace by design, which the sandbox policy forbids. Agent
+ * commands inside the worktree still run sandboxed with the worktree
+ * as workspace root. Mitigations: fixed argv shapes, childEnv.
+ */
 type GitResult = { code: number; stdout: string; stderr: string };
 
 function runGit(cwd: string, args: string[]): Promise<GitResult> {
