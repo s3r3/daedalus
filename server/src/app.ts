@@ -1199,7 +1199,7 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
       // anchored to the session workspace, so providers added under a
       // different workspace (or ~/.daedalus directly) legitimately show
       // up as an empty list here — never silently merged, never guessed.
-      sendJson(res, 200, { providers: registry.list(), presets: PROVIDER_PRESETS, home: ctx.providerStore.filePath });
+      sendJson(res, 200, { providers: registry.list(), presets: PROVIDER_PRESETS, home: ctx.providerStore.filePath, keyStorage: { backend: ctx.providerStore.secretStoreName, warning: ctx.providerStore.keyStorageWarning } });
       return;
     }
 
@@ -1209,9 +1209,9 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
         sendJson(res, 400, { error: "invalid_json", request_id: requestId });
         return;
       }
-      const provider = registry.upsert(providerInput(mergeProviderInput(registry, parsed)) as never);
+      const created = registry.upsert(providerInput(mergeProviderInput(registry, parsed)) as never);
       await ctx.providerStore.save();
-      sendJson(res, 201, { provider });
+      sendJson(res, 201, { provider: registry.getPublic(created.id) ?? created, keyStorageWarning: ctx.providerStore.keyStorageWarning });
       return;
     }
 
@@ -1293,6 +1293,12 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
       return;
     }
 
+    if (method === "POST" && url.pathname === "/providers/migrate-keys") {
+      const results = await ctx.providerStore.migrateKeysToKeychain();
+      sendJson(res, 200, { results, keyStorageWarning: ctx.providerStore.keyStorageWarning });
+      return;
+    }
+
     const providerMatch = /^\/providers\/([^/]+)$/.exec(url.pathname);
     if (providerMatch?.[1]) {
       const id = decodeURIComponent(providerMatch[1]);
@@ -1308,19 +1314,18 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
           sendJson(res, 400, { error: "invalid_json", request_id: requestId });
           return;
         }
-        const provider = registry.upsert(providerInput(mergeProviderInput(registry, { ...parsed, id })) as never);
+        const updated = registry.upsert(providerInput(mergeProviderInput(registry, { ...parsed, id })) as never);
         await ctx.providerStore.save();
-        sendJson(res, 200, { provider });
+        sendJson(res, 200, { provider: registry.getPublic(updated.id) ?? updated, keyStorageWarning: ctx.providerStore.keyStorageWarning });
         return;
       }
       if (method === "DELETE") {
-        const removed = registry.remove(id);
-        if (!removed) {
+        if (!registry.get(id)) {
           sendJson(res, 404, { error: "provider_not_found", request_id: requestId });
           return;
         }
-        await ctx.providerStore.save();
-        sendJson(res, 200, { removed: true, id });
+        const result = await ctx.providerStore.removeProvider(id);
+        sendJson(res, 200, { removed: result.removed, id, keychainDeleted: result.keychainDeleted });
         return;
       }
     }
