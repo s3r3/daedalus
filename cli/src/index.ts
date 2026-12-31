@@ -179,24 +179,39 @@ export function questionPromptText(info: {
  * the patch, capped, for edits) instead of just a tool name.
  */
 export function approvalPreviewLine(payload: {
-  approval?: { preview?: { kind: string; command?: string; path?: string; content?: string; patch?: string; args?: unknown } };
+  approval?: {
+    preview?: { kind: string; command?: string; path?: string; content?: string; patch?: string; args?: unknown };
+    details?: { argv?: string[]; cwd?: string; touchedPaths?: string[]; domain?: string; reason?: string };
+  };
   key?: { tool: string; path?: string };
 }): string | undefined {
   const preview = payload.approval?.preview;
   if (!preview) return undefined;
-  if (preview.kind === "command" && preview.command !== undefined) return `$ ${preview.command}`;
-  if (preview.kind === "write" && preview.path !== undefined) {
-    return `write ${preview.path} (${(preview.content ?? "").length} chars)`;
-  }
-  if (preview.kind === "edit" && preview.path !== undefined) {
+  let line: string | undefined;
+  if (preview.kind === "command" && preview.command !== undefined) line = `$ ${preview.command}`;
+  else if (preview.kind === "write" && preview.path !== undefined) {
+    line = `write ${preview.path} (${(preview.content ?? "").length} chars)`;
+  } else if (preview.kind === "edit" && preview.path !== undefined) {
     const lines = (preview.patch ?? "").split("\n").filter((line) => line.trim());
     const shown = lines.slice(0, 24).join("\n");
-    return `edit ${preview.path}\n${shown}${lines.length > 24 ? `\n… (${lines.length - 24} more lines)` : ""}`;
+    line = `edit ${preview.path}\n${shown}${lines.length > 24 ? `\n… (${lines.length - 24} more lines)` : ""}`;
+  } else if (preview.kind === "args") {
+    line = `${payload.key?.tool ?? "tool"} ${JSON.stringify(preview.args ?? {})}`;
   }
-  if (preview.kind === "args") {
-    return `${payload.key?.tool ?? "tool"} ${JSON.stringify(preview.args ?? {})}`;
+  if (!line) return undefined;
+  // Fase 1.4: show why approval is needed plus the exact argv/cwd/paths/
+  // domain, so the terminal prompt carries the same facts as the Web card.
+  const details = payload.approval?.details;
+  if (details) {
+    const extra: string[] = [];
+    if (details.reason) extra.push(`reason: ${details.reason}`);
+    if (details.argv) extra.push(`argv: ${JSON.stringify(details.argv)}`);
+    if (details.cwd) extra.push(`cwd: ${details.cwd}`);
+    if (details.touchedPaths && details.touchedPaths.length > 0) extra.push(`paths: ${details.touchedPaths.join(", ")}`);
+    if (details.domain) extra.push(`domain: ${details.domain}`);
+    if (extra.length > 0) line = `${line}\n${extra.join("\n")}`;
   }
-  return undefined;
+  return line;
 }
 
 const AGENT_MODES: AgentMode[] = ["ask", "manual", "auto", "plan"];

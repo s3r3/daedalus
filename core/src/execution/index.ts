@@ -9,6 +9,7 @@ import type { ToolDefinition, ToolExecutionContext } from '../tools/registry.ts'
 import { clampCallTimeoutMs } from '../tools/registry.ts';
 import { diffLines, renderPatch } from '../tools/filesystem/diff.ts';
 import { applySearchReplace } from '../tools/filesystem/search-replace.ts';
+import { permissionDetailsFor, type PermissionDetails, type PermissionEvaluation } from '../permissions.ts';
 
 export type ApprovalPolicy = 'auto' | 'ask' | 'deny';
 export type ApprovalDecision = 'grant' | 'deny';
@@ -51,6 +52,12 @@ export type ApprovalRequestInfo = {
   chain?: { id: string; step: string; covers: string[] };
   /** Mode the requesting task runs under, when the harness knows it. */
   mode?: AgentMode;
+  /**
+   * Fase 1.4 permission details: exact argv, cwd, touched paths,
+   * destination domain, and the reason this call needs approval —
+   * everything the card shows so the human approves the real action.
+   */
+  details?: PermissionDetails;
   /** Who asked: the (child) task, plus its orchestrator parent when any. */
   requestedBy: { taskId: string; parentTaskId?: string };
   createdAt: string;
@@ -69,6 +76,8 @@ export type ApprovalResult = {
   viaRemember?: boolean;
   /** Set when a scaffold-chain grant answered instead of a fresh prompt. */
   viaChain?: boolean;
+  /** Permission-engine reason when policy denied the call outright. */
+  reason?: string;
 };
 
 export type ApprovalDecisionInput = {
@@ -90,8 +99,13 @@ export type HarnessConfig = {
   maxDiskWrites: number;
   defaultApprovalPolicy: ApprovalPolicy;
   sandboxEnabled: boolean;
-  /** Pluggable policy seam: derive the approval policy per tool/action/path from config. */
-  policyFor?: (key: PermissionKey, tool: ToolDefinition) => ApprovalPolicy;
+  /**
+   * Pluggable policy seam: derive the approval policy per tool/action/path
+   * from config. Returning a PermissionEvaluation (Fase 1.4 permission
+   * engine) carries the reason + card details and marks ask escalations
+   * that remembered/chain grants must not bypass.
+   */
+  policyFor?: (key: PermissionKey, tool: ToolDefinition, call: ToolCall) => ApprovalPolicy | PermissionEvaluation;
   /**
    * Remembered-approval store, pattern key → decision. Inject one shared
    * Map to scope memory to a whole session across harness instances (the
@@ -415,8 +429,11 @@ export class ExecutionHarness {
     const action: PermissionKey['action'] = tool.mutating ? 'write' : tool.name === 'run_command' ? 'execute' : 'read';
     const key: PermissionKey = { taskId: context.taskId, tool: tool.name, action, path: pathFromArgs(call.args) };
     this.#record('tool_dispatch_started', context.taskId, tool.name, key.path);
-    const policy = this.#config.policyFor ? this.#config.policyFor(key, tool) : tool.mutating || action === 'execute' ? this.#config.defaultApprovalPolicy : 'auto';
-    const approval = await this.#decide(key, policy, call, tool, context);
+    const evaluated = this.#config.policyFor ? this.#config.policyFor(key, tool, call) : tool.mutating || action === 'execute' ? this.#config.defaultApprovalPolicy : 'auto';
+    const evaluation: PermissionEvaluation = typeof evaluated === 'string'
+      ? { decision: evaluated, details: permissionDetailsFor(tool.name, (call.args ?? {}) as Record<string, unknown>, `approval policy: ${evaluated}`) }
+      : evaluated;
+    const approval = await this.#decide(key, evaluation, call, tool, context);
     if (approval.decision === 'deny') { const result = denied(call.id, denialMessage(approval)); this.#record('approval_denied', context.taskId, tool.name, key.path); this.#record('tool_dispatch_completed', context.taskId, tool.name, key.path, { status: result.status }); return result; }
     // "Edit & allow": the human's edited arguments are what actually runs.
     const effectiveCall: ToolCall = approval.editedArgs
@@ -469,26 +486,34 @@ export class ExecutionHarness {
     }
   }
 
-  async #decide(key: PermissionKey, policy: ApprovalPolicy, call: ToolCall, tool: ToolDefinition, context: HarnessContext): Promise<ApprovalResult> {
-    // A remembered pattern answers before any policy prompt — including a
-    // remembered denial, which stays denied even under an 'auto' policy.
+  async #decide(key: PermissionKey, evaluation: PermissionEvaluation, call: ToolCall, tool: ToolDefinition, context: HarnessContext): Promise<ApprovalResult> {
+    const policy = evaluation.decision;
+    // Fase 1.4: a policy deny (protected path, deny rule, read-only mode)
+    // is final — remembered grants and scaffold chains answer only
+    // baseline asks, never a deny and never an escalated ask (protected
+    // path / shell usage / ask rule).
+    if (policy === 'deny') return { decision: 'deny', reason: evaluation.details.reason };
     const pattern = rememberPatternFor(call, key);
     const patternKey = pattern ? approvalPatternKey(pattern) : undefined;
     if (patternKey) {
       const remembered = this.#remembered.get(patternKey);
-      if (remembered) return { decision: remembered, viaRemember: true };
+      // A remembered denial stays denied even under an 'auto' policy; a
+      // remembered grant answers only non-escalated asks.
+      if (remembered === 'deny') return { decision: 'deny', viaRemember: true, reason: 'denied by remembered approval pattern' };
+      if (remembered === 'grant' && policy === 'ask' && !evaluation.details.escalated) {
+        return { decision: 'grant', viaRemember: true };
+      }
     }
     // Scaffold chain: when the host says this call is one of the recipe's
     // declared chain steps for this task, one human grant covers the
     // whole chain (generator → install → build), so a scaffold run asks
-    // once instead of dying on an unanswered second prompt. A mode/policy
-    // deny still beats the chain (Ask/Plan stay read-only), and a chain
+    // once instead of dying on an unanswered second prompt. A chain
     // DECLINE is never remembered — it declines that call only, so the
-    // next chain step asks on its own merits.
+    // next chain step asks on its own merits. Escalated asks (shell,
+    // protected path) are never covered by a chain grant.
     const chain = this.#config.scaffoldChainFor?.(key, call);
     const chainKey = chain ? scaffoldChainMemoryKey(key.taskId, chain.chainId) : undefined;
-    if (policy === 'deny') return { decision: 'deny' };
-    if (chainKey && this.#remembered.get(chainKey) === 'grant') {
+    if (chainKey && policy === 'ask' && !evaluation.details.escalated && this.#remembered.get(chainKey) === 'grant') {
       return { decision: 'grant', viaRemember: true, viaChain: true };
     }
     if (policy === 'auto') return { decision: 'grant' };
@@ -498,6 +523,7 @@ export class ExecutionHarness {
       policy,
       tool: tool.name,
       preview: await buildApprovalPreview(call, context),
+      details: evaluation.details,
       ...(pattern ? { rememberPattern: pattern } : {}),
       ...(chain ? { chain: { id: chain.chainId, step: chain.step, covers: chain.covers } } : {}),
       ...(this.#config.modeFor?.(key) ? { mode: this.#config.modeFor(key) } : {}),
@@ -565,6 +591,7 @@ function denialMessage(result: ApprovalResult): string {
   }
   // The user's own words are the redirect: deliver them verbatim.
   if (result.note) return result.note;
+  if (result.reason) return `permission denied: ${result.reason}. The action was not run; do not retry it unchanged.`;
   return 'approval denied';
 }
 

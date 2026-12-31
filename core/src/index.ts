@@ -272,6 +272,25 @@ export {
 } from "./execution/index.ts";
 
 export {
+  UserPermissionPolicy,
+  evaluatePermission,
+  globMatch,
+  loadUserPermissionRules,
+  parsePermissionRuleSet,
+  permissionDetailsFor,
+  protectedPathClass,
+  shellUsageReason,
+  touchedPathsOf,
+  userPermissionPolicyPath,
+  type PermissionDecision,
+  type PermissionDetails,
+  type PermissionEvaluation,
+  type PermissionInput,
+  type PermissionRuleSet,
+  type StructuredPermissionRule,
+} from "./permissions.ts";
+
+export {
   DEFAULT_TOOLS,
   FETCH_URL_DNS_TIMEOUT_MS,
   FETCH_URL_MAX_BODY_CHARS,
