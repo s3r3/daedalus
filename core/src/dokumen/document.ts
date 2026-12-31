@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { resolveConfinedPathSync } from '../path-confinement.ts';
 
 /**
  * document.json — the Dokumen domain's source of truth (the deck.json
@@ -160,8 +161,16 @@ export type ParsedSource = {
   text: string;
 };
 
+/** Document ids are single path segments (generated `doc-xxxxxxxx`). */
+export function assertDocumentId(id: string): string {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || id === '.' || id === '..') {
+    throw new Error(`invalid document id: ${JSON.stringify(id)}`);
+  }
+  return id;
+}
+
 export function documentDir(root: string, id: string): string {
-  return join(root, '.daedalus', 'documents', id);
+  return resolveConfinedPathSync(root, join('.daedalus', 'documents', assertDocumentId(id)));
 }
 
 export function documentPaths(root: string, id: string): {
@@ -176,15 +185,15 @@ export function documentPaths(root: string, id: string): {
   return {
     dir,
     file: join(dir, 'document.json'),
-    filesDir: join(dir, 'files'),
-    blocksDir: join(dir, 'blocks'),
-    exportsDir: join(dir, 'exports'),
+    filesDir: resolveConfinedPathSync(root, join('.daedalus', 'documents', id, 'files')),
+    blocksDir: resolveConfinedPathSync(root, join('.daedalus', 'documents', id, 'blocks')),
+    exportsDir: resolveConfinedPathSync(root, join('.daedalus', 'documents', id, 'exports')),
     auditLog: join(dir, 'audit.jsonl'),
   };
 }
 
 export function documentsRoot(root: string): string {
-  return join(root, '.daedalus', 'documents');
+  return resolveConfinedPathSync(root, join('.daedalus', 'documents'));
 }
 
 export function activePointerPath(root: string): string {
@@ -192,9 +201,9 @@ export function activePointerPath(root: string): string {
 }
 
 export function savedSchemasDir(root: string): string {
-  return join(documentsRoot(root), 'schemas');
+  return resolveConfinedPathSync(root, join('.daedalus', 'documents', 'schemas'));
 }
 
 export function dokumenArchiveDir(root: string): string {
-  return join(root, '.daedalus', 'dokumen-archive');
+  return resolveConfinedPathSync(root, join('.daedalus', 'dokumen-archive'));
 }

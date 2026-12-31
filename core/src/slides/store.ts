@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+
 import { basename, join } from 'node:path';
-import { deckPaths, LONG_TEXT_CHARS, MAX_SLIDES, type DeckIssue, type DeckSpec, type Slide } from './deck.ts';
+import { deckPaths, DECK_ASSETS_DIRNAME, DECK_DIRNAME, DECK_FILENAME, LONG_TEXT_CHARS, MAX_SLIDES, type DeckIssue, type DeckSpec, type Slide } from './deck.ts';
+import { confinedExistsSync, ensureConfinedDir, readConfinedFile, writeConfinedFileAtomic } from '../path-confinement.ts';
 import { getLayout, layoutBlockKeys, validateSlideContent } from './layouts.ts';
 import { readPptxTemplateSync } from './pptx-template.ts';
 import { validateTemplateSlideSlots } from './pptx-pages.ts';
@@ -27,16 +27,15 @@ export function newDeck(title: string): DeckSpec {
 }
 
 export async function ensureDeckDir(root: string): Promise<{ dir: string; file: string; assetsDir: string }> {
-  const paths = deckPaths(root);
-  await mkdir(paths.assetsDir, { recursive: true });
-  return paths;
+  await ensureConfinedDir(root, join(DECK_DIRNAME, DECK_ASSETS_DIRNAME));
+  return deckPaths(root);
 }
 
 export async function readDeck(root: string): Promise<DeckSpec | null> {
   const paths = deckPaths(root);
   let raw: string;
   try {
-    raw = await readFile(paths.file, 'utf8');
+    raw = (await readConfinedFile(root, join(DECK_DIRNAME, DECK_FILENAME))).toString('utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
@@ -71,10 +70,8 @@ function isDeckShape(v: unknown): v is DeckSpec {
 }
 
 export async function writeDeck(root: string, deck: DeckSpec): Promise<void> {
-  const paths = await ensureDeckDir(root);
-  const tmp = `${paths.file}.tmp-${process.pid}-${Date.now()}`;
-  await writeFile(tmp, `${JSON.stringify(deck, null, 2)}\n`, 'utf8');
-  await rename(tmp, paths.file);
+  await ensureDeckDir(root);
+  await writeConfinedFileAtomic(root, join(DECK_DIRNAME, DECK_FILENAME), `${JSON.stringify(deck, null, 2)}\n`, { encoding: 'utf8' });
 }
 
 export type ValidateDeckOptions = {
@@ -283,7 +280,7 @@ export function validateDeck(deck: DeckSpec, opts: ValidateDeckOptions = {}): De
     issues.push({ code: 'too-many-slides', field: 'slides', message: `deck has ${deck.slides.length} slides (max ${MAX_SLIDES})`, severity: 'warning' });
   }
   const root = opts.root;
-  const assetExists = opts.assetExists ?? (root ? (name: string) => existsSync(join(deckPaths(root).assetsDir, basename(name))) : undefined);
+  const assetExists = opts.assetExists ?? (root ? (name: string) => confinedExistsSync(root, join(DECK_DIRNAME, DECK_ASSETS_DIRNAME, basename(name))) : undefined);
 
   // Slide identity integrity: every later lookup (update/move/delete by
   // id, the editor, the exporter) assumes ids exist and are unique, so a

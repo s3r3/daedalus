@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ToolResult } from '../contracts.ts';
 import { killGroup } from '../tools/terminal/index.ts';
 import { childEnv } from '../secrets.ts';
+import { readConfinedFile } from '../path-confinement.ts';
 
 /**
  * Project hooks: shell commands a workspace ships in `.daedalus/hooks.json`
@@ -59,8 +60,11 @@ const MAX_INLINE_ARGS_CHARS = 16_000;
 export async function loadHooksConfig(workspaceRoot: string): Promise<LoadHooksResult> {
   let raw: string;
   try {
-    raw = await readFile(join(workspaceRoot, HOOKS_CONFIG_RELATIVE_PATH), 'utf8');
-  } catch {
+    raw = (await readConfinedFile(workspaceRoot, HOOKS_CONFIG_RELATIVE_PATH)).toString('utf8');
+  } catch (error) {
+    if (String(error).includes('escapes workspace root')) {
+      return { hooks: EMPTY_HOOKS, warning: `${HOOKS_CONFIG_RELATIVE_PATH} refused — config path escapes the workspace root (symlink?); hooks ignored` };
+    }
     return { hooks: EMPTY_HOOKS };
   }
   let parsed: unknown;

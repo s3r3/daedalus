@@ -8,14 +8,13 @@
  * (buildDocumentMarkdown) is exported for unit tests.
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
   documentPaths,
   type DocumentState,
   type DokumenSection,
 } from './document.ts';
 import type { DocumentExportResult } from './export-docx.ts';
+import { writeConfinedFile } from '../path-confinement.ts';
 
 export type MarkdownExportResult = Omit<DocumentExportResult, 'format'> & {
   format: 'md';
@@ -57,13 +56,11 @@ export async function exportDocumentMarkdown(
   root: string,
   doc: DocumentState,
 ): Promise<MarkdownExportResult> {
-  const paths = documentPaths(root, doc.id);
-  await mkdir(paths.exportsDir, { recursive: true });
+  documentPaths(root, doc.id);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const name = `dokumen-${stamp}.md`;
-  const abs = join(paths.exportsDir, name);
   const text = buildDocumentMarkdown(doc);
-  await writeFile(abs, text, 'utf8');
+  await writeConfinedFile(root, `.daedalus/documents/${doc.id}/exports/${name}`, text, { encoding: 'utf8' });
   const flagged = doc.sections.filter((s) => s.status === 'critic-flagged').length;
   const result: MarkdownExportResult = {
     format: 'md',

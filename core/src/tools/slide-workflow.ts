@@ -1,7 +1,8 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { buildHybridSlideDraft } from '../slides/hybrid-generator.ts';
 import type { ToolDefinition } from './registry.ts';
+import { confinedRelativePathSync, readConfinedFile, resolveConfinedPath, writeConfinedFile } from '../path-confinement.ts';
 
 function ok(output: string, meta: Record<string, unknown> = {}): { call_id: string; status: 'ok'; output: string; truncated: false; meta: Record<string, unknown> } {
   return { call_id: '', status: 'ok', output, truncated: false, meta };
@@ -9,14 +10,6 @@ function ok(output: string, meta: Record<string, unknown> = {}): { call_id: stri
 
 function err(output: string, meta: Record<string, unknown> = {}): { call_id: string; status: 'error'; output: string; truncated: false; meta: Record<string, unknown> } {
   return { call_id: '', status: 'error', output, truncated: false, meta };
-}
-
-function safeResolveWorkspace(root: string, relativeOrAbsolute: string): string {
-  const candidate = resolve(root, relativeOrAbsolute);
-  if (!candidate.startsWith(resolve(root))) {
-    throw new Error('path escapes workspace root');
-  }
-  return candidate;
 }
 
 export const generateSlideOutlineTool: ToolDefinition = {
@@ -99,13 +92,11 @@ export const saveSlideMarkdownTool: ToolDefinition = {
     const root = context.workspaceRoot;
     const outDir = typeof a.output_dir === 'string' && a.output_dir.trim().length > 0 ? a.output_dir.trim() : 'slides';
     const fileName = typeof a.file_name === 'string' && a.file_name.trim().length > 0 ? a.file_name.trim() : `${a.topic.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slides'}.md`;
-    const safeFile = safeResolveWorkspace(root, join(outDir, fileName));
-    const safeDir = dirname(safeFile);
-    await mkdir(safeDir, { recursive: true });
     const draft = buildHybridSlideDraft(a.topic.trim(), Number(a.n_slides ?? 8));
-    await writeFile(safeFile, draft.markdown, 'utf8');
-    return ok(`Saved ${draft.outline.length} slide draft to ${safeFile.replace(root + '/', '')}.`, {
-      path: safeFile.replace(root + '/', ''),
+    await writeConfinedFile(root, join(outDir, fileName), draft.markdown, { encoding: 'utf8' });
+    const savedPath = confinedRelativePathSync(root, join(outDir, fileName));
+    return ok(`Saved ${draft.outline.length} slide draft to ${savedPath}.`, {
+      path: savedPath,
       slide_count: draft.outline.length,
       issues: draft.issues,
     });
@@ -133,7 +124,12 @@ export const validateSlideOutputTool: ToolDefinition = {
     }
     const nSlides = Number(a.n_slides ?? 8);
     const outDir = typeof a.output_dir === 'string' && a.output_dir.trim().length > 0 ? a.output_dir.trim() : 'slides';
-    const dir = safeResolveWorkspace(context.workspaceRoot, outDir);
+    let dir: string;
+    try {
+      dir = await resolveConfinedPath(context.workspaceRoot, outDir);
+    } catch {
+      return err(`No slide markdown directory found at ${outDir}.`);
+    }
     let entries: string[] = [];
     try {
       entries = (await readdir(dir)).filter((entry) => entry.endsWith('.md'));
@@ -145,8 +141,12 @@ export const validateSlideOutputTool: ToolDefinition = {
     }
     const contentChecks = [] as string[];
     for (const entry of entries.slice(0, nSlides)) {
-      const filePath = join(dir, entry);
-      const text = await readFile(filePath, 'utf8');
+      let text: string;
+      try {
+        text = (await readConfinedFile(dir, entry)).toString('utf8');
+      } catch {
+        continue;
+      }
       if (text.trim().length < 100) {
         contentChecks.push(`${entry} is too short (${text.trim().length} chars)`);
       }

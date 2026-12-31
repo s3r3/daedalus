@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
 import type { ValidationResult } from '../contracts.ts';
 import type { Validator, ValidatorOptions } from '../validation/index.ts';
 import { deckPaths, type DeckSpec } from './deck.ts';
 import { validateDeck } from './store.ts';
+import { confinedExistsSync, readConfinedFileSync } from '../path-confinement.ts';
 
 /**
  * The Slide domain's validator: a slide task is validated against its
@@ -16,16 +16,20 @@ import { validateDeck } from './store.ts';
 export class DeckValidator implements Validator {
   async validate(options: ValidatorOptions): Promise<ValidationResult> {
     const root = options.workspaceRoot;
-    const paths = deckPaths(root);
+    try {
+      deckPaths(root);
+    } catch (error) {
+      return { checks: [{ name: 'deck', cmd: 'validate_deck', status: 'fail', exit_code: 1, summary: `deck path escapes workspace root: ${String(error)}`, diagnostics: [] }] };
+    }
     const check = (status: 'pass' | 'fail', exit_code: number, summary: string): ValidationResult => ({
       checks: [{ name: 'deck', cmd: 'validate_deck', status, exit_code, summary, diagnostics: [] }],
     });
-    if (!existsSync(paths.file)) {
+    if (!confinedExistsSync(root, 'deck/deck.json')) {
       return check('fail', 1, 'no deck exists yet (deck/deck.json) — build the deck with create_deck and add_slide, then validate_deck');
     }
     let deck: DeckSpec;
     try {
-      deck = JSON.parse(readFileSync(paths.file, 'utf8')) as DeckSpec;
+      deck = JSON.parse(readConfinedFileSync(root, 'deck/deck.json').toString('utf8')) as DeckSpec;
     } catch (error) {
       return check('fail', 1, `deck/deck.json is unreadable: ${String(error)}`);
     }

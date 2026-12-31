@@ -1,8 +1,9 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import JSZip from 'jszip';
 import { documentPaths, type DocumentState, type StyleOp } from './document.ts';
 import { newStyleOpId } from './store.ts';
+import { readConfinedFile, writeConfinedFile } from '../path-confinement.ts';
 
 /**
  * DOCX re-layout (design decision 5): deterministic style operations,
@@ -39,6 +40,10 @@ const TWIPS_PER_CM = 567;
 
 async function loadZip(absPath: string): Promise<JSZip> {
   const bytes = await readFile(absPath);
+  return JSZip.loadAsync(bytes);
+}
+
+async function loadZipBytes(bytes: Buffer): Promise<JSZip> {
   return JSZip.loadAsync(bytes);
 }
 
@@ -163,7 +168,7 @@ export async function applyStyleOps(
   inputAbsPath: string,
   ops: StyleOp[],
 ): Promise<{ path: string; bytes: number }> {
-  const zip = await loadZip(inputAbsPath);
+  const zip = await loadZipBytes(await readConfinedFile(root, inputAbsPath));
   const target: StyleTarget = {};
   for (const op of ops) {
     if (op.target === 'margin') {
@@ -265,12 +270,11 @@ export async function applyStyleOps(
   zip.file('word/document.xml', documentXml);
   zip.file('word/styles.xml', stylesXml);
 
-  const paths = documentPaths(root, doc.id);
-  await mkdir(paths.exportsDir, { recursive: true });
+  documentPaths(root, doc.id);
   const base = basename(inputAbsPath).replace(/\.docx$/i, '');
   const name = `${base}-tata-ulang.docx`;
   const buffer = await zip.generateAsync({ type: 'nodebuffer' });
-  await writeFile(join(paths.exportsDir, name), buffer);
+  await writeConfinedFile(root, join('.daedalus', 'documents', doc.id, 'exports', name), buffer);
   for (const op of ops) op.applied = true;
   return { path: `.daedalus/documents/${doc.id}/exports/${name}`, bytes: buffer.length };
 }

@@ -1,8 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { documentPaths, type DocumentState } from './document.ts';
 import { isVerified } from './validate.ts';
+import { writeConfinedFile } from '../path-confinement.ts';
 
 /**
  * Data export with the verification gate (design honesty rule 10c):
@@ -47,19 +46,17 @@ function csvEscape(value: unknown): string {
 
 export async function exportData(root: string, doc: DocumentState, format: 'json' | 'csv' | 'xlsx'): Promise<DataExportResult> {
   if (!doc.schema) throw new Error('document has no schema — nothing to export as data');
-  const paths = documentPaths(root, doc.id);
-  await mkdir(paths.exportsDir, { recursive: true });
+  documentPaths(root, doc.id);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const { rows, heldBack } = exportRows(doc);
   const rel = `.daedalus/documents/${doc.id}/exports/records-${stamp}.${format}`;
-  const abs = join(paths.exportsDir, `records-${stamp}.${format}`);
 
   if (format === 'json') {
-    await writeFile(abs, `${JSON.stringify(rows, null, 2)}\n`, 'utf8');
+    await writeConfinedFile(root, rel, `${JSON.stringify(rows, null, 2)}\n`, { encoding: 'utf8' });
   } else if (format === 'csv') {
     const columns = ['_source', '_decision', ...doc.schema.fields.map((f) => f.name), '_status'];
     const lines = [columns.join(','), ...rows.map((row) => columns.map((col) => csvEscape(row[col])).join(','))];
-    await writeFile(abs, `${lines.join('\n')}\n`, 'utf8');
+    await writeConfinedFile(root, rel, `${lines.join('\n')}\n`, { encoding: 'utf8' });
   } else {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Records');
@@ -71,7 +68,7 @@ export async function exportData(root: string, doc: DocumentState, format: 'json
         return v === null || v === undefined ? '' : v;
       }));
     }
-    await workbook.xlsx.writeFile(abs);
+    await writeConfinedFile(root, rel, Buffer.from(await workbook.xlsx.writeBuffer()));
   }
 
   const result: DataExportResult = { format, path: rel, recordCount: rows.length, heldBack };

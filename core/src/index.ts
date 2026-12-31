@@ -89,6 +89,27 @@ export {
   registerSecret,
   registerSecretsFromEnv,
 } from "./secrets.ts";
+export {
+  appendConfinedFile,
+  canonicalWorkspaceRootSync,
+  canonicalizePathSync,
+  isPathInside,
+  classifyWorkspacePath,
+  confinedExistsSync,
+  confinedRelativePathSync,
+  ensureConfinedDir,
+  ensureConfinedDirSync,
+  readConfinedFile,
+  readConfinedFileSync,
+  resolveConfinedPath,
+  resolveConfinedPathSync,
+  writeConfinedFile,
+  writeConfinedFileAtomic,
+  writeConfinedFileSync,
+  type ConfinedPathOptions,
+  type ConfinedWriteOptions,
+  type WorkspacePathKind,
+} from "./path-confinement.ts";
 export { TaskLimiter, TaskConcurrencyError, DEFAULT_MAX_CONCURRENT_TASKS } from "./concurrency.ts";
 export { TaskWatchdog, type StallInfo, type WatchdogOptions } from "./watchdog.ts";
 
@@ -132,6 +153,7 @@ export {
   McpClient,
   McpManager,
   loadMcpConfig,
+  validateMcpPathArguments,
   MCP_CONFIG_RELATIVE_PATH,
   type McpCallResult,
   type McpRemoteTool,

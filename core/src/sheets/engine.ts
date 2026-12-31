@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import type { Plan, PlanStep, TaskSpec, TaskState, TokenBudget, ValidationResult } from '../contracts.ts';
 import { TokenBudgetExhaustedError, isTokenBudgetExhausted } from '../contracts.ts';
@@ -21,6 +21,7 @@ import { newSheet, newWorkbook, readWorkbook, summarizeWorkbook, validateWorkboo
 import { importCsvToWorkbook, importXlsxToWorkbook } from './import.ts';
 import { buildExcelJsWorkbook, exportWorkbookCsv, exportWorkbookToXlsx } from './export.ts';
 import { verifyWorkbook } from './verify.ts';
+import { readConfinedFile } from '../path-confinement.ts';
 import { applySheetOps, SHEET_OP_NAMES } from './ops.ts';
 import { composeDashboard } from './dashboard.ts';
 import { fillSheetRowsStage, generateBlueprintStage, SheetPipelineError, structuredCall, type BlueprintStageInput } from './pipeline.ts';
@@ -676,16 +677,15 @@ export class SpreadsheetEngine {
     const chosen = candidates[0];
     if (!chosen) return { workbook: null, sourcePath: null };
     if (existing?.blueprint?.sources.includes(chosen)) return { workbook: null, sourcePath: chosen };
-    const absolute = join(root, chosen);
     const ext = extname(chosen).toLowerCase();
     try {
       if (ext === '.csv') {
-        const text = await readFile(absolute, 'utf8');
+        const text = (await readConfinedFile(root, chosen)).toString('utf8');
         const imported = importCsvToWorkbook(basename(chosen).replace(/\.csv$/i, ''), text, { createdBy: 'daedalus-spreadsheet', ...(spec.model ? { model: spec.model } : {}) });
         this.#emit('THOUGHT', { text: `Intake: membaca ${chosen} (${imported.sheets.map((s) => `${s.name}: ${Object.keys(s.cells).length} sel`).join(', ')})` });
         return { workbook: imported, sourcePath: chosen };
       }
-      const buffer = await readFile(absolute);
+      const buffer = await readConfinedFile(root, chosen);
       const imported = await importXlsxToWorkbook(basename(chosen).replace(/\.xlsx?$/i, ''), buffer, { createdBy: 'daedalus-spreadsheet', ...(spec.model ? { model: spec.model } : {}) });
       this.#emit('THOUGHT', { text: `Intake: membaca ${chosen} (${imported.sheets.map((s) => `${s.name}: ${Object.keys(s.cells).length} sel`).join(', ')})` });
       return { workbook: imported, sourcePath: chosen };
@@ -751,7 +751,7 @@ export class SpreadsheetEngine {
 
   async #workbookFileText(root: string): Promise<string | null> {
     try {
-      return await readFile(workbookPaths(root).file, 'utf8');
+      return (await readConfinedFile(root, workbookPaths(root).file)).toString('utf8');
     } catch {
       return null;
     }

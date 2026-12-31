@@ -1,12 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { readdir, rename } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
-  activePointerPath,
   documentPaths,
-  documentsRoot,
-  dokumenArchiveDir,
   savedSchemasDir,
   type DokumenKind,
   type DokumenSchema,
@@ -14,6 +11,14 @@ import {
   type ParsedSource,
   type SourceInfo,
 } from './document.ts';
+import {
+  appendConfinedFile,
+  ensureConfinedDir,
+  readConfinedFile,
+  resolveConfinedPathSync,
+  writeConfinedFile,
+  writeConfinedFileAtomic,
+} from '../path-confinement.ts';
 
 let idCounter = 0;
 function uniqueId(prefix: string): string {
@@ -41,6 +46,10 @@ export function newStyleOpId(): string {
   return uniqueId('op');
 }
 
+function documentRelative(id: string, ...parts: string[]): string {
+  return join('.daedalus', 'documents', id, ...parts);
+}
+
 export function newDocument(kind: DokumenKind, title: string): DocumentState {
   const now = new Date().toISOString();
   return {
@@ -60,19 +69,16 @@ export function newDocument(kind: DokumenKind, title: string): DocumentState {
 }
 
 export async function writeDocument(root: string, doc: DocumentState): Promise<void> {
-  const paths = documentPaths(root, doc.id);
-  await mkdir(paths.dir, { recursive: true });
+  documentPaths(root, doc.id); // validates id + confinement
   doc.updatedAt = new Date().toISOString();
-  const tmp = `${paths.file}.tmp-${process.pid}-${Date.now()}`;
-  await writeFile(tmp, `${JSON.stringify(doc, null, 2)}\n`, 'utf8');
-  await rename(tmp, paths.file);
+  await writeConfinedFileAtomic(root, documentRelative(doc.id, 'document.json'), `${JSON.stringify(doc, null, 2)}\n`, { encoding: 'utf8' });
 }
 
 export async function readDocument(root: string, id: string): Promise<DocumentState | null> {
   const paths = documentPaths(root, id);
   let raw: string;
   try {
-    raw = await readFile(paths.file, 'utf8');
+    raw = (await readConfinedFile(root, documentRelative(id, 'document.json'))).toString('utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
@@ -104,7 +110,7 @@ function isDocumentShape(v: unknown): v is DocumentState {
 export async function readActiveDocument(root: string): Promise<DocumentState | null> {
   let id: string | null = null;
   try {
-    const raw = await readFile(activePointerPath(root), 'utf8');
+    const raw = (await readConfinedFile(root, join('.daedalus', 'documents', 'active.json'))).toString('utf8');
     const parsed = JSON.parse(raw) as { id?: unknown };
     if (typeof parsed.id === 'string') id = parsed.id;
   } catch {
@@ -115,8 +121,7 @@ export async function readActiveDocument(root: string): Promise<DocumentState | 
 }
 
 export async function setActiveDocument(root: string, id: string): Promise<void> {
-  await mkdir(documentsRoot(root), { recursive: true });
-  await writeFile(activePointerPath(root), `${JSON.stringify({ id }, null, 2)}\n`, 'utf8');
+  await writeConfinedFileAtomic(root, join('.daedalus', 'documents', 'active.json'), `${JSON.stringify({ id }, null, 2)}\n`, { encoding: 'utf8' });
 }
 
 /** Create a fresh active document, replacing the pointer (old one stays on disk until archived). */
@@ -128,15 +133,14 @@ export async function createActiveDocument(root: string, kind: DokumenKind, titl
 }
 
 export async function appendAudit(root: string, docId: string, entry: Record<string, unknown>): Promise<void> {
-  const paths = documentPaths(root, docId);
-  await mkdir(paths.dir, { recursive: true });
-  await appendFile(paths.auditLog, `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`, 'utf8');
+  documentPaths(root, docId);
+  await appendConfinedFile(root, documentRelative(docId, 'audit.jsonl'), `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`, { encoding: 'utf8' });
 }
 
 export async function readAudit(root: string, docId: string): Promise<Array<Record<string, unknown>>> {
   const paths = documentPaths(root, docId);
   try {
-    const raw = await readFile(paths.auditLog, 'utf8');
+    const raw = (await readConfinedFile(root, documentRelative(docId, 'audit.jsonl'))).toString('utf8');
     return raw
       .split('\n')
       .filter((line) => line.trim().length > 0)
@@ -158,14 +162,13 @@ export async function ingestSourceFile(
   absPath: string,
   originPath?: string,
 ): Promise<{ source: SourceInfo; added: boolean }> {
-  const bytes = await readFile(absPath);
+  const bytes = await readConfinedFile(root, absPath);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const existing = doc.sources.find((s) => s.sha256 === sha256);
   if (existing) return { source: existing, added: false };
-  const paths = documentPaths(root, doc.id);
-  await mkdir(paths.filesDir, { recursive: true });
+  documentPaths(root, doc.id);
   const filename = basename(absPath);
-  await copyFile(absPath, join(paths.filesDir, filename));
+  await writeConfinedFile(root, documentRelative(doc.id, 'files', filename), bytes);
   const source: SourceInfo = {
     id: newSourceId(),
     filename,
@@ -182,21 +185,21 @@ export async function ingestSourceFile(
 }
 
 export function sourceFilePath(root: string, docId: string, filename: string): string {
-  return join(documentPaths(root, docId).filesDir, basename(filename));
+  return resolveConfinedPathSync(root, documentRelative(docId, 'files', basename(filename)));
 }
 
 /* ------------------------------------------------------- parsed cache */
 
 export async function writeParsedBlocks(root: string, docId: string, sourceId: string, parsed: ParsedSource): Promise<void> {
-  const paths = documentPaths(root, docId);
-  await mkdir(paths.blocksDir, { recursive: true });
-  await writeFile(join(paths.blocksDir, `${sourceId}.json`), `${JSON.stringify(parsed)}\n`, 'utf8');
+  documentPaths(root, docId);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(sourceId)) throw new Error(`invalid source id: ${JSON.stringify(sourceId)}`);
+  await writeConfinedFile(root, documentRelative(docId, 'blocks', `${sourceId}.json`), `${JSON.stringify(parsed)}\n`, { encoding: 'utf8' });
 }
 
 export async function readParsedBlocks(root: string, docId: string, sourceId: string): Promise<ParsedSource | null> {
-  const paths = documentPaths(root, docId);
   try {
-    const raw = await readFile(join(paths.blocksDir, `${sourceId}.json`), 'utf8');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(sourceId)) return null;
+    const raw = (await readConfinedFile(root, documentRelative(docId, 'blocks', `${sourceId}.json`))).toString('utf8');
     return JSON.parse(raw) as ParsedSource;
   } catch {
     return null;
@@ -213,7 +216,7 @@ function schemaFileName(docType: string): string {
 
 export async function readSavedSchema(root: string, docType: string): Promise<SavedSchema | null> {
   try {
-    const raw = await readFile(join(savedSchemasDir(root), schemaFileName(docType)), 'utf8');
+    const raw = (await readConfinedFile(root, join('.daedalus', 'documents', 'schemas', schemaFileName(docType)))).toString('utf8');
     return JSON.parse(raw) as SavedSchema;
   } catch {
     return null;
@@ -221,8 +224,7 @@ export async function readSavedSchema(root: string, docType: string): Promise<Sa
 }
 
 export async function saveSchema(root: string, docType: string, schema: DokumenSchema): Promise<void> {
-  await mkdir(savedSchemasDir(root), { recursive: true });
-  await writeFile(join(savedSchemasDir(root), schemaFileName(docType)), `${JSON.stringify({ docType, schema, savedAt: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+  await writeConfinedFile(root, join('.daedalus', 'documents', 'schemas', schemaFileName(docType)), `${JSON.stringify({ docType, schema, savedAt: new Date().toISOString() }, null, 2)}\n`, { encoding: 'utf8' });
 }
 
 export async function listSavedSchemas(root: string): Promise<SavedSchema[]> {
@@ -236,7 +238,7 @@ export async function listSavedSchemas(root: string): Promise<SavedSchema[]> {
   for (const name of names) {
     if (!name.endsWith('.json')) continue;
     try {
-      out.push(JSON.parse(await readFile(join(savedSchemasDir(root), name), 'utf8')) as SavedSchema);
+      out.push(JSON.parse((await readConfinedFile(savedSchemasDir(root), name)).toString('utf8')) as SavedSchema);
     } catch {
       /* a corrupt saved schema is skipped, never fatal */
     }
@@ -258,11 +260,11 @@ export async function archiveActiveDocument(root: string): Promise<{ archivedTo:
   if (!existsSync(paths.dir)) return null;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const slug = doc.title.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'dokumen';
-  const target = join(dokumenArchiveDir(root), `${stamp}-${slug}`);
-  await mkdir(dokumenArchiveDir(root), { recursive: true });
+  const archiveDir = await ensureConfinedDir(root, join('.daedalus', 'dokumen-archive'));
+  const target = join(archiveDir, `${stamp}-${slug}`);
   await rename(paths.dir, target);
   try {
-    await writeFile(activePointerPath(root), `${JSON.stringify({ id: null }, null, 2)}\n`, 'utf8');
+    await writeConfinedFileAtomic(root, join('.daedalus', 'documents', 'active.json'), `${JSON.stringify({ id: null }, null, 2)}\n`, { encoding: 'utf8' });
   } catch {
     /* pointer cleanup is best-effort; the archive itself already happened */
   }

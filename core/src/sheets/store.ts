@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   formatCellRef,
@@ -17,6 +17,13 @@ import {
   type WorkbookIssue,
   type WorkbookSpec,
 } from './workbook.ts';
+import {
+  ensureConfinedDir,
+  readConfinedFile,
+  resolveConfinedPathSync,
+  writeConfinedFile,
+  writeConfinedFileAtomic,
+} from '../path-confinement.ts';
 
 let idCounter = 0;
 function uniqueId(prefix: string): string {
@@ -53,14 +60,13 @@ export function newSheet(name: string): SheetSpec {
  * the web bundle can import its pure helpers.
  */
 export function workbookPaths(root: string): { dir: string; file: string } {
-  const dir = join(root, WORKBOOK_DIRNAME);
+  const dir = resolveConfinedPathSync(root, WORKBOOK_DIRNAME);
   return { dir, file: join(dir, WORKBOOK_FILENAME) };
 }
 
 export async function ensureWorkbookDir(root: string): Promise<{ dir: string; file: string }> {
-  const paths = workbookPaths(root);
-  await mkdir(paths.dir, { recursive: true });
-  return paths;
+  const dir = await ensureConfinedDir(root, WORKBOOK_DIRNAME);
+  return { dir, file: join(dir, WORKBOOK_FILENAME) };
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -86,7 +92,7 @@ export async function readWorkbook(root: string): Promise<WorkbookSpec | null> {
   const paths = workbookPaths(root);
   let raw: string;
   try {
-    raw = await readFile(paths.file, 'utf8');
+    raw = (await readConfinedFile(root, join(WORKBOOK_DIRNAME, WORKBOOK_FILENAME))).toString('utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
@@ -104,17 +110,15 @@ export async function readWorkbook(root: string): Promise<WorkbookSpec | null> {
 }
 
 export async function writeWorkbook(root: string, workbook: WorkbookSpec): Promise<void> {
-  const paths = await ensureWorkbookDir(root);
+  await ensureWorkbookDir(root);
   const next = `${JSON.stringify(workbook, null, 2)}\n`;
   let previous: string | null = null;
   try {
-    previous = await readFile(paths.file, 'utf8');
+    previous = (await readConfinedFile(root, join(WORKBOOK_DIRNAME, WORKBOOK_FILENAME))).toString('utf8');
   } catch {
     previous = null;
   }
-  const tmp = `${paths.file}.tmp-${process.pid}-${Date.now()}`;
-  await writeFile(tmp, next, 'utf8');
-  await rename(tmp, paths.file);
+  await writeConfinedFileAtomic(root, join(WORKBOOK_DIRNAME, WORKBOOK_FILENAME), next, { encoding: 'utf8' });
   // Checkpoint the previous state (never destructive): every persisted
   // change leaves its predecessor restorable under .daedalus/. History
   // is best-effort — a failed snapshot must never fail the save itself.
@@ -151,8 +155,7 @@ export type WorkbookCheckpoint = {
 };
 
 async function snapshotWorkbookCheckpoint(root: string, previousText: string): Promise<void> {
-  const dir = join(root, '.daedalus', 'workbook-history');
-  await mkdir(dir, { recursive: true });
+  const dir = await ensureConfinedDir(root, join('.daedalus', 'workbook-history'));
   // Monotonic names: listWorkbookCheckpoints sorts filenames reversed
   // (newest-first), and the old Date.now() prefix collides when two saves
   // land in the same millisecond — then the random suffix decides the
@@ -170,15 +173,22 @@ async function snapshotWorkbookCheckpoint(root: string, previousText: string): P
     // Empty/unreadable dir: no existing snapshot to beat.
   }
   const name = `${Math.max(Date.now(), maxExisting + 1)}-${randomUUID().slice(0, 6)}.json`;
-  await writeFile(join(dir, name), previousText, 'utf8');
+  await writeConfinedFile(dir, name, previousText, { encoding: 'utf8' });
   const entries = (await readdir(dir)).filter((f) => f.endsWith('.json')).sort();
   for (const stale of entries.slice(0, Math.max(0, entries.length - MAX_WORKBOOK_CHECKPOINTS))) {
-    await rm(join(dir, stale), { force: true });
+    try {
+      await rm(resolveConfinedPathSync(dir, stale, { finalSymlink: 'preserve' }), { force: true });
+    } catch { /* escaping entry is left alone, never followed */ }
   }
 }
 
 export async function listWorkbookCheckpoints(root: string): Promise<WorkbookCheckpoint[]> {
-  const dir = join(root, '.daedalus', 'workbook-history');
+  let dir: string;
+  try {
+    dir = resolveConfinedPathSync(root, join('.daedalus', 'workbook-history'));
+  } catch {
+    return [];
+  }
   let entries: string[];
   try {
     entries = (await readdir(dir)).filter((f) => f.endsWith('.json')).sort().reverse();
@@ -188,9 +198,9 @@ export async function listWorkbookCheckpoints(root: string): Promise<WorkbookChe
   const out: WorkbookCheckpoint[] = [];
   for (const name of entries) {
     try {
-      const full = join(dir, name);
+      const full = resolveConfinedPathSync(dir, name);
       const fileStat = await stat(full);
-      const parsed: unknown = JSON.parse(await readFile(full, 'utf8'));
+      const parsed: unknown = JSON.parse((await readConfinedFile(dir, name)).toString('utf8'));
       const ms = Number(name.split('-')[0]);
       out.push({
         name,
@@ -211,10 +221,9 @@ export async function restoreWorkbookCheckpoint(root: string, name: string): Pro
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(name) || name.includes('..')) {
     throw new Error('nama checkpoint tidak valid');
   }
-  const full = join(root, '.daedalus', 'workbook-history', name);
   let raw: string;
   try {
-    raw = await readFile(full, 'utf8');
+    raw = (await readConfinedFile(root, join('.daedalus', 'workbook-history', name))).toString('utf8');
   } catch {
     throw new Error('checkpoint tidak ditemukan');
   }

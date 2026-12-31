@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { rename, rm, stat } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { ToolDefinition } from '../registry.ts';
 import type { ToolResult } from '../../contracts.ts';
 import { pathInWorkspace } from '../filesystem/index.ts';
+import { ensureConfinedDir, writeConfinedFile } from '../../path-confinement.ts';
 import { decodeHtmlEntities, htmlToText, validateFetchTarget, type FetchUrlResponse } from '../web/index.ts';
 import { sniffImageMime } from '../media/index.ts';
 
@@ -649,14 +650,14 @@ export function createDownloadFileTool(options: { fetchImpl?: DownloadFetchImpl;
 
         // Stream to a temp file next to the destination, counting bytes as
         // they arrive: the cap aborts mid-stream instead of after the fact.
-        await mkdir(dirname(absolute), { recursive: true });
+        await ensureConfinedDir(context.workspaceRoot, dirname(absolute));
         tempPath = join(dirname(absolute), `.download-${process.pid}-${Date.now()}.part`);
         const tempFile: string = tempPath;
         const hash = createHash('sha256');
         let received = 0;
         const headChunks: Buffer[] = [];
         let headBytes = 0;
-        const sink = createWriteStream(tempFile);
+        const sink = createWriteStream(tempFile, { flags: 'wx' });
         try {
           for await (const chunk of response.body) {
             const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
@@ -764,7 +765,13 @@ export function createDownloadFileTool(options: { fetchImpl?: DownloadFetchImpl;
             ...(attributionInput.license ? [`License: ${attributionInput.license} — attribution is required where the licence demands it; keep this file with the image`] : ['License: not recorded — verify reuse rights at the source before publishing']),
             `sha256: ${sha256}`,
           ];
-          await writeFile(`${absolute}.attribution.txt`, sidecarLines.join('\n') + '\n', 'utf8');
+          try {
+            await writeConfinedFile(context.workspaceRoot, `${requestedPath}.attribution.txt`, sidecarLines.join('\n') + '\n', { encoding: 'utf8' });
+          } catch {
+            // A symlinked sidecar escaping the workspace must not be
+            // followed; the image is saved, attribution honestly is not.
+            attributionPath = undefined;
+          }
         }
 
         const sizeNote = dims ? `${dims.width}x${dims.height}, ` : '';

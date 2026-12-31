@@ -3,7 +3,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSy
 import { homedir } from "node:os";
 import { cp, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 // Dae Captain v2 Fase 7 — chat cards: decompose plans, approval UndoStore,
 // and the v2 run timeline, surfaced through additive /captain/* routes.
@@ -24,6 +24,13 @@ import {
   PROVIDER_PRESETS,
   ProviderRegistryStore,
   TaskStore,
+  canonicalWorkspaceRootSync,
+  canonicalizePathSync,
+  isPathInside,
+  ensureConfinedDir,
+  readConfinedFile,
+  readConfinedFileSync,
+  writeConfinedFile,
   TaskLimiter,
   TaskWatchdog,
   type StallInfo,
@@ -687,21 +694,29 @@ function serveWebAsset(ctx: AppContext, res: ServerResponse, pathname: string, a
   }
   if (!relative) relative = "index.html";
 
-  let absolute = resolve(dist, relative);
-  if (absolute !== dist && !absolute.startsWith(dist + sep)) return false;
+  let absolute: string;
+  try {
+    absolute = resolveInside(dist, relative);
+  } catch {
+    return false;
+  }
   try {
     if (!statSync(absolute).isFile()) {
       if (extname(relative) || !accept.includes("text/html")) return false;
-      absolute = join(dist, "index.html");
+      absolute = resolveInside(dist, "index.html");
     }
   } catch {
     // SPA fallback: browser navigations to extensionless routes get the app shell.
     if (extname(relative) || !accept.includes("text/html")) return false;
-    absolute = join(dist, "index.html");
+    try {
+      absolute = resolveInside(dist, "index.html");
+    } catch {
+      return false;
+    }
   }
 
   try {
-    let data: Buffer = readFileSync(absolute);
+    let data: Buffer = readConfinedFileSync(dist, absolute);
     const headers: Record<string, string | number> = {
       "content-type": webContentType(absolute),
       "cache-control": "no-store",
@@ -778,22 +793,28 @@ function parseMode(value: unknown): AgentMode | undefined {
 
 function allowedRoots(ctx: AppContext): string[] {
   const roots = new Set<string>();
-  roots.add(resolve(ctx.cwd));
-  roots.add(resolve(ctx.session.workspaceRoot));
-  for (const workspace of ctx.workspaces) roots.add(resolve(workspace));
-  for (const recorded of recordedRoots(ctx)) roots.add(resolve(recorded));
+  for (const candidate of [ctx.cwd, ctx.session.workspaceRoot, ...ctx.workspaces, ...recordedRoots(ctx)]) {
+    try {
+      roots.add(canonicalWorkspaceRootSync(candidate));
+    } catch {
+      roots.add(resolve(candidate));
+    }
+  }
   return [...roots];
 }
 
 function isInside(root: string, target: string): boolean {
-  const resolvedRoot = resolve(root);
-  const resolvedTarget = resolve(target);
-  return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + sep);
+  try {
+    return isPathInside(canonicalWorkspaceRootSync(root), canonicalizePathSync(target));
+  } catch {
+    return false;
+  }
 }
 
 function resolveAllowedRoot(ctx: AppContext, rootValue: unknown): string {
-  const candidate = resolve(typeof rootValue === "string" && rootValue.length > 0 ? rootValue : ctx.session.workspaceRoot || ctx.cwd);
-  if (allowedRoots(ctx).some((root) => isInside(root, candidate) || isInside(candidate, root) && candidate === root)) return candidate;
+  const requested = typeof rootValue === "string" && rootValue.length > 0 ? rootValue : ctx.session.workspaceRoot || ctx.cwd;
+  const candidate = canonicalizePathSync(resolve(requested));
+  if (allowedRoots(ctx).some((root) => isPathInside(root, candidate))) return candidate;
   // A created workspace is allowed because create routes record it in ctx.workspaces;
   // arbitrary filesystem roots are not exposed by this local gateway.
   throw new Error("workspace root is not allowed");
@@ -807,7 +828,7 @@ function recordWorkspace(ctx: AppContext, absolute: string): void {
 
 function resolveTaskRepo(ctx: AppContext, repoValue: unknown): string {
   if (typeof repoValue !== "string" || repoValue.length === 0) return resolveAllowedRoot(ctx, ctx.session.workspaceRoot);
-  const candidate = resolve(ctx.cwd, repoValue);
+  const candidate = canonicalizePathSync(resolve(ctx.cwd, repoValue));
   if (isInside(ctx.cwd, candidate)) return candidate;
   if (allowedRoots(ctx).some((root) => candidate === root)) return candidate;
   throw new Error("repo_path is outside the allowed workspace roots");
@@ -829,7 +850,7 @@ function attachmentFromStored(options: {
   return {
     id: crypto.randomUUID(),
     ...(options.taskId ? { taskId: options.taskId } : {}),
-    workspacePath: options.absolute.startsWith(resolve(options.root) + sep) ? options.absolute.slice(resolve(options.root).length + 1) : basename(options.absolute),
+    workspacePath: relativeToRoot(options.root, options.absolute),
     name: options.name,
     kind: options.kind,
     mimeType: options.mimeType ?? guessMimeType(options.name),
@@ -1446,8 +1467,7 @@ async function handleUpload(ctx: AppContext, req: IncomingMessage, res: ServerRe
     const taskId = taskIdRaw && /^[a-zA-Z0-9_-]+$/.test(taskIdRaw) ? taskIdRaw : undefined;
     const requestedKind = fields.get("kind");
     const destination = sanitizeRelativePath(fields.get("destination") ?? (taskId ? `.daedalus/attachments/${taskId}` : ".daedalus/attachments/uploads"));
-    const destinationAbs = resolveInside(root, destination);
-    await mkdir(destinationAbs, { recursive: true });
+    const destinationAbs = await ensureConfinedDir(root, destination);
 
     const attachments: Attachment[] = [];
     const storedFiles: Array<{ path: string; size: number }> = [];
@@ -1460,28 +1480,21 @@ async function handleUpload(ctx: AppContext, req: IncomingMessage, res: ServerRe
       const relativePath = sanitizeRelativePath(file.path || file.name);
       const isZip = requestedKind === "zip" || relativePath.toLowerCase().endsWith(".zip") || file.mimeType === "application/zip";
       if (isZip) {
-        const zipAbs = resolveInside(root, join(destination, relativePath));
-        await mkdir(join(zipAbs, ".."), { recursive: true });
-        await writeFile(zipAbs, file.data);
+        const zipAbs = await writeConfinedFile(root, join(destination, relativePath), file.data);
         const zipAttachment = attachmentFromStored({ taskId, root, absolute: zipAbs, name: basename(relativePath), kind: "zip", mimeType: "application/zip", data: file.data });
         attachments.push(zipAttachment);
         emitAttachment(ctx, zipAttachment);
         storedFiles.push({ path: relativeToRoot(root, zipAbs), size: file.data.length });
         const extractDirName = basename(relativePath).replace(/\.zip$/i, "") || "archive";
-        const extractAbs = resolveInside(root, join(destination, extractDirName));
-        await mkdir(extractAbs, { recursive: true });
+        const extractAbs = await ensureConfinedDir(root, join(destination, extractDirName));
         for (const entry of extractZipEntries(file.data)) {
-          const entryAbs = resolveInside(extractAbs, entry.path);
-          await mkdir(join(entryAbs, ".."), { recursive: true });
-          await writeFile(entryAbs, entry.data);
+          const entryAbs = await writeConfinedFile(extractAbs, entry.path, entry.data);
           storedFiles.push({ path: relativeToRoot(root, entryAbs), size: entry.data.length });
         }
         continue;
       }
 
-      const absolute = resolveInside(root, join(destination, relativePath));
-      await mkdir(join(absolute, ".."), { recursive: true });
-      await writeFile(absolute, file.data);
+      const absolute = await writeConfinedFile(root, join(destination, relativePath), file.data);
       const mimeType = file.mimeType ?? guessMimeType(relativePath);
       const kind: Attachment["kind"] = requestedKind === "folder" ? "file" : mimeType.startsWith("image/") || requestedKind === "image" ? "image" : "file";
       const attachment = attachmentFromStored({ taskId, root, absolute, name: basename(relativePath), kind, mimeType, data: file.data });
@@ -1512,8 +1525,8 @@ async function handleUpload(ctx: AppContext, req: IncomingMessage, res: ServerRe
 }
 
 function relativeToRoot(root: string, absolute: string): string {
-  const resolvedRoot = resolve(root);
-  return absolute.startsWith(resolvedRoot + sep) ? absolute.slice(resolvedRoot.length + 1) : basename(absolute);
+  const rel = relative(canonicalWorkspaceRootSync(root), absolute);
+  return rel && rel !== ".." && !rel.startsWith(`..${sep}`) ? rel : basename(absolute);
 }
 
 type TaskLookup = { store: TaskStore; state: Record<string, unknown> };
@@ -4904,14 +4917,16 @@ export function createApp(ctx: AppContext) {
           const bytes =
             snap.kind === "content" ? Buffer.from(snap.content, "utf8") : await readFile(snap.backupPath);
           // The snapshot target must stay inside the workspace — a stale
-          // absolute path never escapes the root.
-          const abs = resolve(root, snap.target);
-          if (abs !== resolve(root) && !abs.startsWith(resolve(root) + sep)) {
-            sendJson(res, 400, { error: "undo_target_outside_workspace", request_id: requestId });
-            return;
+          // absolute path or a symlink component never escapes the root.
+          try {
+            await writeConfinedFile(root, snap.target, bytes);
+          } catch (error) {
+            if (errorMessage(error).includes("escapes workspace")) {
+              sendJson(res, 400, { error: "undo_target_outside_workspace", request_id: requestId });
+              return;
+            }
+            throw error;
           }
-          await mkdir(join(abs, ".."), { recursive: true });
-          await writeFile(abs, bytes);
           store.discard(entry.undoId);
           sendJson(res, 200, {
             undone: true,
@@ -4949,7 +4964,7 @@ export function createApp(ctx: AppContext) {
           sendJson(res, 413, { error: "file_too_large", size: st.size, limit: MAX_FILE_BYTES, request_id: requestId });
           return;
         }
-        const data = readFileSync(absolute);
+        const data = readConfinedFileSync(root, targetRel);
         const name = basename(absolute);
         res.writeHead(200, {
           "content-type": guessMimeType(name),
@@ -5394,8 +5409,7 @@ export function createApp(ctx: AppContext) {
           const root = resolveAllowedRoot(ctx, parsed.root);
           const target = typeof parsed.path === "string" ? parsed.path : typeof parsed.name === "string" ? parsed.name : "";
           if (!target) throw new Error("workspace path or name is required");
-          const absolute = resolveInside(root, sanitizeRelativePath(target));
-          await mkdir(absolute, { recursive: true });
+          const absolute = await ensureConfinedDir(root, sanitizeRelativePath(target));
           recordWorkspace(ctx, absolute);
           sendJson(res, 201, { path: absolute, name: basename(absolute), root, session: publicSession(ctx) });
         } catch (error) {
@@ -5415,8 +5429,7 @@ export function createApp(ctx: AppContext) {
         try {
           const root = resolveAllowedRoot(ctx, parsed.root);
           const target = typeof parsed.path === "string" ? parsed.path : "";
-          const absolute = resolveInside(root, sanitizeRelativePath(target));
-          await mkdir(absolute, { recursive: true });
+          const absolute = await ensureConfinedDir(root, sanitizeRelativePath(target));
           sendJson(res, 201, { path: target, absolute, root });
         } catch (error) {
           sendJson(res, errorStatus(error), { error: errorMessage(error), request_id: requestId });
@@ -5441,8 +5454,7 @@ export function createApp(ctx: AppContext) {
             sendJson(res, 409, { error: "file_exists", request_id: requestId });
             return;
           }
-          await mkdir(join(absolute, ".."), { recursive: true });
-          await writeFile(absolute, typeof parsed.content === "string" ? parsed.content : "", "utf8");
+          await writeConfinedFile(root, sanitizeRelativePath(target), typeof parsed.content === "string" ? parsed.content : "", { encoding: "utf8" });
           sendJson(res, 201, { path: target, absolute, root, size: Buffer.byteLength(typeof parsed.content === "string" ? parsed.content : "") });
         } catch (error) {
           sendJson(res, errorStatus(error), { error: errorMessage(error), request_id: requestId });
@@ -5462,9 +5474,9 @@ export function createApp(ctx: AppContext) {
           const root = resolveAllowedRoot(ctx, parsed.root);
           const from = typeof parsed.from === "string" ? parsed.from : typeof parsed.path === "string" ? parsed.path : "";
           const to = typeof parsed.to === "string" ? parsed.to : typeof parsed.name === "string" ? parsed.name : "";
-          const fromAbs = resolveInside(root, sanitizeRelativePath(from));
-          const toAbs = resolveInside(root, sanitizeRelativePath(to));
-          await mkdir(join(toAbs, ".."), { recursive: true });
+          const fromAbs = resolveInside(root, sanitizeRelativePath(from), { finalSymlink: "preserve" });
+          const toAbs = resolveInside(root, sanitizeRelativePath(to), { finalSymlink: "preserve" });
+          await ensureConfinedDir(root, dirname(sanitizeRelativePath(to)));
           await rename(fromAbs, toAbs);
           if (resolve(ctx.session.workspaceRoot) === fromAbs) recordWorkspace(ctx, toAbs);
           sendJson(res, 200, { from, to, root });
@@ -5485,9 +5497,7 @@ export function createApp(ctx: AppContext) {
         try {
           const root = resolveAllowedRoot(ctx, parsed.root);
           const target = typeof parsed.path === "string" ? parsed.path : "";
-          const absolute = resolveInside(root, sanitizeRelativePath(target));
-          await mkdir(join(absolute, ".."), { recursive: true });
-          await writeFile(absolute, typeof parsed.content === "string" ? parsed.content : "", "utf8");
+          const absolute = await writeConfinedFile(root, sanitizeRelativePath(target), typeof parsed.content === "string" ? parsed.content : "", { encoding: "utf8" });
           sendJson(res, 200, { path: target, absolute, root });
         } catch (error) {
           sendJson(res, errorStatus(error), { error: errorMessage(error), request_id: requestId });
@@ -5790,7 +5800,7 @@ export function createApp(ctx: AppContext) {
             return;
           }
           const absolute = resolveInside(root, rel);
-          const data = readFileSync(absolute);
+          const data = readConfinedFileSync(root, rel);
           res.writeHead(200, {
             "content-type": rel.toLowerCase().endsWith(".pdf")
               ? "application/pdf"
@@ -5819,12 +5829,12 @@ export function createApp(ctx: AppContext) {
           sendJson(res, 400, { error: "invalid_asset_name", request_id: requestId });
           return;
         }
-        const absolute = join(deckPaths(root).assetsDir, name);
+        const absolute = resolveInside(root, join("deck", "assets", name));
         if (!existsSync(absolute) || !statSync(absolute).isFile()) {
           sendJson(res, 404, { error: "asset_not_found", request_id: requestId });
           return;
         }
-        const data = readFileSync(absolute);
+        const data = readConfinedFileSync(root, join("deck", "assets", name));
         res.writeHead(200, {
           "content-type": guessMimeType(name),
           "content-length": data.length,
@@ -6417,7 +6427,7 @@ export function createApp(ctx: AppContext) {
             }
             const pendingOps = document.styleOps.filter((op) => !op.applied);
             if (pendingOps.length > 0 && document.styleTarget) {
-              const result = await applyStyleOps(root, document, resolve(root, document.styleTarget), document.styleOps);
+              const result = await applyStyleOps(root, document, resolveInside(root, document.styleTarget), document.styleOps);
               await writeDocument(root, document);
               await appendAudit(root, document.id, { actor: "web", action: "style_applied_offline", detail: `${result.path} dibuat; asli tidak ditimpa` });
               sendJson(res, 200, { root, released: false, applied: "style", path: result.path, document });
@@ -6550,9 +6560,12 @@ export function createApp(ctx: AppContext) {
               sendJson(res, 400, { error: "missing_paths", message: "Butuh pathA dan pathB (relatif terhadap workspace).", request_id: requestId });
               return;
             }
-            const absA = resolve(root, pathA);
-            const absB = resolve(root, pathB);
-            if (!isInside(root, absA) || !isInside(root, absB)) {
+            let absA: string;
+            let absB: string;
+            try {
+              absA = resolveInside(root, pathA);
+              absB = resolveInside(root, pathB);
+            } catch {
               sendJson(res, 400, { error: "path_outside_workspace", message: "Berkas harus di dalam workspace.", request_id: requestId });
               return;
             }
@@ -6654,7 +6667,7 @@ export function createApp(ctx: AppContext) {
               sendJson(res, 400, { error: "not_docx", message: "Tata ulang hanya untuk berkas .docx.", request_id: requestId });
               return;
             }
-            const state = await inspectDocxStyles(resolve(root, rel));
+            const state = await inspectDocxStyles(resolveInside(root, rel));
             const instruction = typeof parsed.instruction === "string" ? parsed.instruction : "";
             const target = instruction ? parseStyleInstruction(instruction) : null;
             const ops = target ? proposeStyleOps(state, target) : [];
@@ -7132,7 +7145,7 @@ export function createApp(ctx: AppContext) {
             return;
           }
           const absolute = resolveInside(root, rel);
-          const data = readFileSync(absolute);
+          const data = readConfinedFileSync(root, rel);
           const isXlsx = rel.toLowerCase().endsWith(".xlsx");
           res.writeHead(200, {
             "content-type": isXlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv; charset=utf-8",
@@ -7307,10 +7320,10 @@ export function createApp(ctx: AppContext) {
           const title = basename(rel).replace(/\.(csv|xlsx)$/i, "");
           let workbook: WorkbookSpec;
           if (rel.toLowerCase().endsWith(".csv")) {
-            const text = await readFile(absolute, "utf8");
+            const text = (await readConfinedFile(root, rel)).toString("utf8");
             workbook = importCsvToWorkbook(title, text, { createdBy: "daedalus-web-open" });
           } else {
-            const buffer = await readFile(absolute);
+            const buffer = await readConfinedFile(root, rel);
             workbook = await importXlsxToWorkbook(title, buffer, { createdBy: "daedalus-web-open" });
           }
           // Opening a file makes it the editable workbook: fully built
@@ -8208,11 +8221,11 @@ export function createApp(ctx: AppContext) {
             size: stat.size,
             kind: "image",
             mediaType,
-            src: `data:${mediaType};base64,${readFileSync(absolute).toString("base64")}`,
+            src: `data:${mediaType};base64,${readConfinedFileSync(root, targetRel).toString("base64")}`,
           });
           return;
         }
-        sendJson(res, 200, { path: targetRel, kind: "text", content: readFileSync(absolute, "utf8"), size: stat.size });
+        sendJson(res, 200, { path: targetRel, kind: "text", content: readConfinedFileSync(root, targetRel).toString("utf8"), size: stat.size });
       } catch (error) {
         sendJson(res, errorMessage(error).includes("escapes workspace") ? 404 : errorStatus(error), { error: errorMessage(error) });
       }

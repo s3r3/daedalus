@@ -14,7 +14,7 @@ import { loadHooksConfig, runPostToolHooks, runPreToolHooks, type HooksConfig } 
 import { loadAgents, workspaceAgentsDir, type AgentDefinition } from './agents/index.ts';
 import { createTaskWorktree, worktreeChangedFiles } from './worktree.ts';
 import { createDefaultRegistry, editSearchReplaceTool, SLIDE_TOOLS } from './tools/index.ts';
-import { pathInWorkspace } from './tools/filesystem/index.ts';
+import { confinedRelativePathSync, readConfinedFile, resolveConfinedPathSync } from './path-confinement.ts';
 import type { ToolDefinition } from './tools/registry.ts';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -2060,7 +2060,7 @@ export class TaskRunner {
     const folder = documents[0]!.split('/').slice(0, -1).join('/');
     const read = async (name: string): Promise<string | undefined> => {
       try {
-        return await readFile(await pathInWorkspace(this.#workspaceRoot, `${folder}/${name}`), 'utf8');
+        return (await readConfinedFile(this.#workspaceRoot, `${folder}/${name}`)).toString('utf8');
       } catch {
         return undefined;
       }
@@ -2648,12 +2648,10 @@ export class TaskRunner {
       // edit guard below (a directory has no diagnostics, so the guard
       // stays silent; the coverage keeps all four file tools on one path).
       if (tool.name !== 'create_dir' && effectivePath === args.path) {
-        const relativePath = isAbsolute(effectivePath) ? relative(resolve(this.#workspaceRoot), effectivePath) : effectivePath;
-        if (relativePath && !relativePath.startsWith('..') && !isAbsolute(relativePath)) {
-          try {
-            this.store.recordBackup(taskId, relativePath, before);
-          } catch { /* checkpoints are best-effort; a failure must not fail the edit */ }
-        }
+        try {
+          const relativePath = confinedRelativePathSync(this.#workspaceRoot, effectivePath);
+          if (relativePath) this.store.recordBackup(taskId, relativePath, before);
+        } catch { /* checkpoints are best-effort; a failure must not fail the edit */ }
       }
       // Edit guard: fast syntax/LSP feedback appended to the tool result so
       // the model can repair a bad write in the same turn. Fail-open.
@@ -2724,7 +2722,7 @@ export class TaskRunner {
 
   async #readIfPresent(path: string): Promise<string | null> {
     try {
-      return await readFile(await pathInWorkspace(this.#workspaceRoot, path), 'utf8');
+      return (await readConfinedFile(this.#workspaceRoot, path)).toString('utf8');
     } catch {
       return null;
     }

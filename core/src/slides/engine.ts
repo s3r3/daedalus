@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import type { Plan, PlanStep, TaskSpec, TaskState, TokenBudget, ValidationResult } from '../contracts.ts';
 import { TokenBudgetExhaustedError, isTokenBudgetExhausted } from '../contracts.ts';
 import { emitEvent, type EventBus } from '../events.ts';
@@ -6,13 +5,14 @@ import type { TaskStore } from '../persistence.ts';
 import type { QuestionBroker } from '../interaction/questions.ts';
 import type { ChatOptions, LLMProvider, Message } from '../providers/llm/types.ts';
 import type { SlideTaskParams } from '../agent/context.ts';
-import { deckPaths, type DeckSpec, type Slide } from './deck.ts';
+import { type DeckSpec, type Slide } from './deck.ts';
 import { diffLines, changedLineCounts, renderPatch } from '../tools/filesystem/diff.ts';
 import { readDeck, newSlideId, validateDeck, writeDeck } from './store.ts';
 import { DeckValidator } from './deck-validator.ts';
 import { getLayout, LAYOUTS } from './layouts.ts';
 import { getSlideTemplate, SLIDE_TEMPLATES } from './templates.ts';
 import { exportDeckToPptx } from './export-pptx.ts';
+import { readConfinedFile } from '../path-confinement.ts';
 import {
   fillDeckSlidesStage,
   generateDeckOutlineStage,
@@ -239,7 +239,7 @@ export class SlideEngine {
   /** Raw deck.json text on disk (null when no deck file exists yet). */
   async #deckFileText(root: string): Promise<string | null> {
     try {
-      return await readFile(deckPaths(root).file, 'utf8');
+      return (await readConfinedFile(root, 'deck/deck.json')).toString('utf8');
     } catch {
       return null;
     }

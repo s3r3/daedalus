@@ -1,6 +1,7 @@
 import { open, readdir, stat, type FileHandle } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { constants } from 'node:fs';
 import { IGNORED_DIRECTORY_NAMES } from '../tools/filesystem/index.ts';
+import { resolveConfinedPath } from '../path-confinement.ts';
 
 /**
  * @-mentions in task goals (Claude Code / OpenCode pattern): the user types
@@ -52,7 +53,7 @@ export function extractMentionPaths(goal: string): string[] {
 export async function resolveMentionSection(workspaceRoot: string, goal: string): Promise<string | undefined> {
   const paths = extractMentionPaths(goal);
   if (paths.length === 0 || !workspaceRoot) return undefined;
-  const root = resolve(workspaceRoot);
+  const root = workspaceRoot;
   const shown = paths.slice(0, MAX_MENTION_PATHS);
   const lines: string[] = ['Referenced with @ in the prompt (contents resolved from the workspace):'];
   let used = 0;
@@ -79,8 +80,10 @@ export async function resolveMentionSection(workspaceRoot: string, goal: string)
 
 async function mentionBlock(root: string, mention: string): Promise<string> {
   const header = `@${mention}`;
-  const absolute = resolve(root, mention);
-  if (absolute !== root && !absolute.startsWith(root + sep)) {
+  let absolute: string;
+  try {
+    absolute = await resolveConfinedPath(root, mention);
+  } catch {
     return `${header}: (outside the workspace — not included)`;
   }
   let info;
@@ -114,7 +117,7 @@ async function directoryBlock(header: string, absolute: string): Promise<string>
 async function readExcerpt(absolute: string): Promise<{ binary: boolean; text: string; truncated: boolean } | undefined> {
   let handle: FileHandle | undefined;
   try {
-    handle = await open(absolute, 'r');
+    handle = await open(absolute, constants.O_RDONLY | (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0));
     const info = await handle.stat();
     const wanted = Math.min(info.size, MENTION_READ_BYTES);
     const buffer = Buffer.alloc(wanted);
