@@ -13,7 +13,7 @@ import { guardEditedFile } from './agent/edit-guard.ts';
 import { loadHooksConfig, runPostToolHooks, runPreToolHooks, type HooksConfig } from './agent/hooks.ts';
 import { loadAgents, workspaceAgentsDir, type AgentDefinition } from './agents/index.ts';
 import { createTaskWorktree, worktreeChangedFiles } from './worktree.ts';
-import { createDefaultRegistry, editSearchReplaceTool, SLIDE_TOOLS } from './tools/index.ts';
+import { createDefaultRegistry, editSearchReplaceTool, MEMORY_TOOLS, SLIDE_TOOLS } from './tools/index.ts';
 import { confinedRelativePathSync, readConfinedFile, resolveConfinedPathSync } from './path-confinement.ts';
 import type { ToolDefinition } from './tools/registry.ts';
 import { existsSync } from 'node:fs';
@@ -195,6 +195,10 @@ export type TaskRunnerOptions = {
   taskNotes?: boolean;
   /** Repo map + Plan localization section in Plan mode. Defaults to settings.context.repoMap (on). */
   repoMap?: boolean;
+  /** Schema memory injection + remember/recall/forget tools. Defaults to settings.context.schemaMemory (on). */
+  schemaMemory?: boolean;
+  /** Token budget for the injected memory section. Defaults to settings.context.schemaMemoryTokenBudget (800). */
+  schemaMemoryTokenBudget?: number;
   /** Tool-output caps + spill (head+tail in model context, full text in the task store). Defaults to settings.toolOutput. */
   toolOutput?: ToolOutputLimits;
   /** RTK-style compression of run_command output for the model context. Defaults to settings.outputCompression (on). */
@@ -1100,6 +1104,19 @@ export class TaskRunner {
         }
       }
     }
+    // Schema memory tools ride along only when enabled, as one unit
+    // with the context injection (DAEDALUS_SCHEMA_MEMORY=off removes
+    // both the tools and the section).
+    const schemaMemoryEnabled = this.#options.schemaMemory ?? (this.#settings.context?.schemaMemory !== false);
+    if (schemaMemoryEnabled) {
+      for (const tool of MEMORY_TOOLS) {
+        try {
+          registry.register(tool);
+        } catch {
+          // Already registered: keep the existing one.
+        }
+      }
+    }
     for (const tool of extensions.tools) {
       try {
         registry.register(tool);
@@ -1234,6 +1251,8 @@ export class TaskRunner {
         clearToolResults: this.#options.condense ?? (this.#settings.context?.condense !== false),
         repoMap: this.#options.repoMap ?? (this.#settings.context?.repoMap !== false),
         repoMapTokenBudget: this.#settings.context?.repoMapTokenBudget,
+        schemaMemory: schemaMemoryEnabled,
+        schemaMemoryTokenBudget: this.#options.schemaMemoryTokenBudget ?? this.#settings.context?.schemaMemoryTokenBudget,
         clearThreshold: this.#options.condenseThreshold ?? this.#settings.context?.condenseThreshold ?? 0.7,
         ...(this.#options.cacheFriendlyPrompt ? { cacheFriendlyLayout: true } : {}),
         workspaceRoot: this.#workspaceRoot,

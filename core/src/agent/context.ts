@@ -8,6 +8,7 @@ import { readConfinedFile, resolveConfinedPath } from '../path-confinement.ts';
 import { promptFamilyFragment } from './prompt-dialects.ts';
 import { resolveMentionSection } from './mentions.ts';
 import { DEFAULT_REPO_MAP_TOKEN_BUDGET, RepoMapCache, generateRepoMap, planLocalizationSection } from './repo-map.ts';
+import { DEFAULT_SCHEMA_MEMORY_TOKEN_BUDGET, memorySectionForWorkspace } from './schema-memory.ts';
 import { trimChars } from '../text-safety.ts';
 import type { ContextManager, Observation } from './types.ts';
 import {
@@ -90,6 +91,17 @@ export type ContextManagerOptions = {
   repoMap?: boolean;
   /** Approximate token budget for the repo-map section. Default 1200. */
   repoMapTokenBudget?: number;
+  /**
+   * Schema memory (agent/schema-memory.ts, Fase 2.5): BM25-relevant
+   * long-term memories injected under a token budget, provenance shown.
+   * Default OFF at this layer (direct constructions keep byte-identical
+   * prompts); the runtime passes settings.context.schemaMemory (on
+   * unless DAEDALUS_SCHEMA_MEMORY=off). No store/memory files in the
+   * workspace → no section and nothing is created on disk.
+   */
+  schemaMemory?: boolean;
+  /** Approximate token budget for the memory section. Default 800. */
+  schemaMemoryTokenBudget?: number;
 };
 
 /**
@@ -225,6 +237,8 @@ export class DefaultContextManager implements ContextManager {
   readonly #keepRecentToolMessages: number;
   readonly #repoMap: boolean;
   readonly #repoMapTokenBudget: number;
+  readonly #schemaMemory: boolean;
+  readonly #schemaMemoryTokenBudget: number;
   /** Incremental parse cache shared across turns of this manager. */
   readonly #repoMapCache = new RepoMapCache();
 
@@ -255,6 +269,8 @@ export class DefaultContextManager implements ContextManager {
     this.#keepRecentToolMessages = resolved.keepRecentToolMessages ?? CLEAR_KEEP_RECENT_TOOL_MESSAGES;
     this.#repoMap = resolved.repoMap !== false;
     this.#repoMapTokenBudget = resolved.repoMapTokenBudget ?? DEFAULT_REPO_MAP_TOKEN_BUDGET;
+    this.#schemaMemory = resolved.schemaMemory === true;
+    this.#schemaMemoryTokenBudget = resolved.schemaMemoryTokenBudget ?? DEFAULT_SCHEMA_MEMORY_TOKEN_BUDGET;
   }
 
   async buildMessages(state: TaskState, observations: Observation[], tools?: ToolDefinition[]): Promise<Message[]> {
@@ -281,6 +297,20 @@ export class DefaultContextManager implements ContextManager {
         }
       }
     }
+    // Schema memory: fail-silent like the repo map — a corrupt/locked
+    // store omits the section instead of failing the run. Searched
+    // fresh each build so remember_memory mid-task is reflected.
+    let memorySection: string | undefined;
+    if (this.#schemaMemory) {
+      const root = this.#workspaceRoot ?? state.repo_path;
+      if (root) {
+        try {
+          memorySection = memorySectionForWorkspace(root, state.goal, { tokenBudget: this.#schemaMemoryTokenBudget });
+        } catch {
+          memorySection = undefined;
+        }
+      }
+    }
     const template = {
       version: '1.0.0',
       sections: [
@@ -303,6 +333,12 @@ export class DefaultContextManager implements ContextManager {
           ? [{
               id: 'repo-map',
               content: repoMapSection,
+            }]
+          : []),
+        ...(memorySection
+          ? [{
+              id: 'schema-memory',
+              content: memorySection,
             }]
           : []),
         { id: 'plan', content: state.steps.map((s) => `- [${s.status}] ${s.intent}`).join('\n') || '(no plan yet)' },

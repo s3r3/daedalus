@@ -75,6 +75,7 @@ export {
   type ImageSearchResult,
   type ImageSearchFetchImpl,
 } from './images/index.ts';
+export { MEMORY_TOOLS, forgetMemoryTool, recallMemoryTool, rememberMemoryTool } from './memory.ts';
 export { ToolRegistry, MAX_TOOL_CALL_TIMEOUT_MS, clampCallTimeoutMs, type ToolDefinition, type ModelToolSchema, type ToolExecutionContext } from './registry.ts';
 
 export { createDeckTool, readDeckTool, addSlideTool, updateSlideTool, moveSlideTool, deleteSlideTool, setDeckThemeTool, validateDeckTool, exportDeckTool, SLIDE_TOOLS } from './slides.ts';
