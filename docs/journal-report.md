@@ -364,6 +364,7 @@ Data ini melengkapi Bagian 5.1 dan 4.1 untuk keperluan naskah (tabel arsitektur 
 | Dataset live 2 (6/12) | `evaluation/reports/live-pool-strong-full-2026-10-05/` |
 | Dataset live 3–7 (9router, 12/12 masing-masing) | `evaluation/reports/live-9router-deepseek-2026-12-31/`, `live-9router-glm-5.2-2026-12-31/`, `live-9router-kimi-k2.6-2026-12-31/`, `live-9router-kilo-2026-12-31/`, `live-9router-grok-4.7-2026-12-31/` |
 | Agregat gabungan | `evaluation/reports/aggregate-combined-2026-10-05/` |
+| Dataset perantara / subset (tidak dipakai di tabel hasil) | `deterministic-subset/`, `aggregate-deterministic/`, `live-pool-strong-subset*-2026-10-05/`, `live-pool-subset-2026-10-05/`, `live-smoke*-2026-10-05/` |
 | Laporan per-run | `evaluation/reports/<dataset>/runs/<task>.json` + `.events.jsonl` |
 | Hasil CSV/JSON | `evaluation/reports/<dataset>/results.csv`, `results.json`, `aggregate.json` |
 | Manifest konfigurasi | `evaluation/reports/<dataset>/manifest.json` |
@@ -396,7 +397,7 @@ npm test --workspaces
 ## 11. Catatan Kejujuran Data (Penting untuk Reviewer)
 
 1. **Jangan menyebut 12/12 deterministik sebagai "akurasi model".** Itu validasi harness dengan provider scripted.
-2. **Jangan menyebut 0/12 sebagai hasil live yang berlaku saat ini** tanpa konteks: itu hasil `kgw/kilo-auto/free` pada harness 2026-10-05; setelah perbaikan harness, run live model kuat mencapai 6/12 (50%), dan pada harness terkini (31 Desember 2026) empat model 9router mencapai 12/12 (100%). Sebaliknya, **jangan menyebut 12/12 sebagai bukti model tertentu lebih baik** — pada suite sintetis kecil, keempat model sama-sama 100%; perbedaan yang terukur ada di jumlah panggilan alat (2,25–3,83) dan waktu dinding (2,8–8,7 dtk).
+2. **Jangan menyebut 0/12 sebagai hasil live yang berlaku saat ini** tanpa konteks: itu hasil `kgw/kilo-auto/free` pada harness 2026-10-05; setelah perbaikan harness, run live model kuat mencapai 6/12 (50%), dan pada harness terkini (31 Desember 2026) lima model 9router mencapai 12/12 (100%). Sebaliknya, **jangan menyebut 12/12 sebagai bukti model tertentu lebih baik** — pada suite sintetis kecil, kelima model sama-sama 100%; perbedaan yang terukur ada di jumlah panggilan alat (2,25–3,92) dan waktu dinding (2,8–8,7 dtk).
 3. **Jangan mengklaim Daedalus lebih baik dari kerangka kerja lain** tanpa benchmark terkontrol pada tugas yang sama; belum ada run head-to-head.
 4. **Sebutkan konfigurasi lengkap** (model, provider, mode `auto`, approval `auto`, 12 tugas sintetis, budget 20 turn) di setiap klaim hasil.
 5. **Sebutkan keterbatasan keamanan** (bukan sandbox OS, konfinement leksikal, tanpa autentikasi multi-pengguna) di bagian diskusi.
