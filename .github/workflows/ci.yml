@@ -51,3 +51,26 @@ jobs:
 
       - name: Run check.sh
         run: bash scripts/check.sh
+
+  # Live macOS Seatbelt sandbox tests (Fase 1.5): the generated
+  # sandbox-exec profile was previously only unit-tested as text.
+  # This job runs core/tests/sandbox-macos-live.test.ts on a real Mac
+  # runner — credential read denied, write confined to the workspace,
+  # network off with an empty allowlist. The test file skips itself
+  # on non-darwin, so the ubuntu check job above is unaffected; the
+  # full check.sh gate stays on ubuntu (Go sidecar, poppler).
+  sandbox-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run live Seatbelt sandbox tests
+        run: cd core && ../node_modules/.bin/vitest run tests/sandbox-macos-live.test.ts
