@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import type { AgentMode, ToolRules } from './contracts.ts';
@@ -353,22 +353,105 @@ export function parsePermissionRuleSet(input: unknown): PermissionRuleSet | unde
   return { allow, ask, deny };
 }
 
+export type UserPermissionPolicyOptions = {
+  workspaceRoot?: string;
+  env?: NodeJS.ProcessEnv;
+  homeDir?: string;
+  filePath?: string;
+  /** Called once per distinct corrupt/unreadable file state. */
+  onError?: (message: string) => void;
+};
+
 /**
- * Load the user policy rules. A policy file resolving inside the
+ * Hot-reloading user permission policy. `rules()` stats the policy
+ * file on every call (one statSync per permission evaluation) and
+ * re-reads it only when inode/mtime/size changed, so edits take
+ * effect on the NEXT evaluation without a daemon restart.
+ *
+ * Failure semantics (never crash, never silently allow-all):
+ * - file created after start → picked up on the next evaluation;
+ * - file deleted → user rules cleared (mode baseline still applies),
+ *   matching the long-standing missing-file semantics;
+ * - corrupt JSON / invalid rule shape → the LAST GOOD rules stay in
+ *   force and onError fires once for that file state; fixing the
+ *   file resumes normal reload;
+ * - valid JSON with empty lists → rules cleared (deliberate emptying
+ *   is not corruption);
+ * - a policy path resolving inside the workspace is IGNORED forever
+ *   (a repository must not grant itself permissions).
+ */
+export class UserPermissionPolicy {
+  readonly filePath: string;
+  readonly #ignored: boolean;
+  readonly #onError?: (message: string) => void;
+  #fingerprint: string | null = null;
+  #rules: PermissionRuleSet | undefined;
+  #errorFingerprint: string | null = null;
+
+  constructor(options: UserPermissionPolicyOptions = {}) {
+    this.filePath = options.filePath ? resolve(options.filePath) : userPermissionPolicyPath(options.env, options.homeDir);
+    this.#onError = options.onError;
+    const root = options.workspaceRoot ? resolve(options.workspaceRoot) : undefined;
+    this.#ignored = root !== undefined && (this.filePath === root || this.filePath.startsWith(root + sep));
+  }
+
+  rules(): PermissionRuleSet | undefined {
+    if (this.#ignored) return undefined;
+    let fingerprint: string;
+    try {
+      const st = statSync(this.filePath);
+      fingerprint = `${st.ino}:${st.mtimeMs}:${st.size}`;
+    } catch {
+      // Missing (or unreadable metadata): no user rules. Reset so a
+      // file created later is always read fresh.
+      this.#fingerprint = null;
+      this.#errorFingerprint = null;
+      this.#rules = undefined;
+      return undefined;
+    }
+    if (fingerprint === this.#fingerprint) return this.#rules;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(this.filePath, 'utf8'));
+    } catch (error) {
+      this.#reportCorrupt(fingerprint, error);
+      return this.#rules;
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      this.#reportCorrupt(fingerprint, new Error('policy root is not an object'));
+      return this.#rules;
+    }
+    const record = parsed as Record<string, unknown>;
+    const allow = parseRuleList(record.allow);
+    const ask = parseRuleList(record.ask);
+    const deny = parseRuleList(record.deny);
+    if (allow === undefined || ask === undefined || deny === undefined) {
+      this.#reportCorrupt(fingerprint, new Error('policy rule lists have an invalid shape'));
+      return this.#rules;
+    }
+    this.#fingerprint = fingerprint;
+    this.#errorFingerprint = null;
+    this.#rules = allow.length === 0 && ask.length === 0 && deny.length === 0 ? undefined : { allow, ask, deny };
+    return this.#rules;
+  }
+
+  #reportCorrupt(fingerprint: string, error: unknown): void {
+    if (this.#errorFingerprint === fingerprint) return;
+    this.#errorFingerprint = fingerprint;
+    const detail = error instanceof Error ? error.message : String(error);
+    this.#onError?.(
+      `permissions policy ${this.filePath} is unreadable (${detail}); keeping the last good rules. Fix the file to resume hot-reload.`,
+    );
+  }
+}
+
+/**
+ * Load the user policy rules once. A policy file resolving inside the
  * workspace is IGNORED — a repository must not grant itself
  * permissions. Missing/invalid file = no user rules (mode baseline
- * still applies); invalid JSON never widens permissions.
+ * still applies); invalid JSON never widens permissions. Long-lived
+ * callers should use UserPermissionPolicy so edits hot-reload.
  */
-export function loadUserPermissionRules(options: { workspaceRoot?: string; env?: NodeJS.ProcessEnv; homeDir?: string; filePath?: string } = {}): PermissionRuleSet | undefined {
-  const filePath = options.filePath ? resolve(options.filePath) : userPermissionPolicyPath(options.env, options.homeDir);
-  if (options.workspaceRoot) {
-    const root = resolve(options.workspaceRoot);
-    if (filePath === root || filePath.startsWith(root + sep)) return undefined;
-  }
-  if (!existsSync(filePath)) return undefined;
-  try {
-    return parsePermissionRuleSet(JSON.parse(readFileSync(filePath, 'utf8')));
-  } catch {
-    return undefined;
-  }
+export function loadUserPermissionRules(options: UserPermissionPolicyOptions = {}): PermissionRuleSet | undefined {
+  return new UserPermissionPolicy(options).rules();
 }

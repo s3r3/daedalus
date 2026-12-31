@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -6,6 +6,7 @@ import {
   EventBus,
   ExecutionHarness,
   TaskStore,
+  UserPermissionPolicy,
   evaluatePermission,
   loadUserPermissionRules,
   protectedPathClass,
@@ -241,5 +242,67 @@ describe('permission engine — harness enforcement', () => {
     const second = await h.execute(call('run_command', { command: 'echo', args: ['hi', '|', 'cat'] }, 'c2'), runCommandTool, { workspaceRoot: root, taskId: 't1' });
     expect(prompts).toBe(2);
     expect(second.status).not.toBe('denied');
+  });
+});
+
+describe('user policy hot-reload (no daemon restart)', () => {
+  let tick = 0;
+  function writePolicy(file: string, content: string): void {
+    writeFileSync(file, content);
+    // Bump mtime deterministically: same-millisecond rewrites must
+    // still register as a new file state.
+    tick += 2;
+    const when = new Date(Date.now() + tick * 1000);
+    utimesSync(file, when, when);
+  }
+  const writeDecision = (policy: UserPermissionPolicy) =>
+    decide({ mode: 'auto', autoApprove: true, tool: 'write_file', args: { path: 'src/a.ts', content: 'x' }, userRules: policy.rules() });
+
+  test('edits take effect on the next evaluation in the same process', () => {
+    const home = tempDir('daedalus-perm-hot-');
+    mkdirSync(join(home, '.daedalus'), { recursive: true });
+    const file = join(home, '.daedalus', 'permissions.json');
+    const policy = new UserPermissionPolicy({ homeDir: home });
+
+    // No file yet: mode baseline (Auto edit = auto).
+    expect(writeDecision(policy)).toBe('auto');
+    // File created after start with a deny: next evaluation denies.
+    writePolicy(file, JSON.stringify({ allow: [], ask: [], deny: ['write_file'] }));
+    expect(writeDecision(policy)).toBe('deny');
+    // Rule removed (valid empty lists): allowed again, no restart.
+    writePolicy(file, JSON.stringify({ allow: [], ask: [], deny: [] }));
+    expect(writeDecision(policy)).toBe('auto');
+    // Deny added again, then file deleted: rules clear.
+    writePolicy(file, JSON.stringify({ allow: [], ask: [], deny: ['write_file'] }));
+    expect(writeDecision(policy)).toBe('deny');
+    rmSync(file);
+    expect(writeDecision(policy)).toBe('auto');
+  });
+
+  test('corrupt file keeps the last good rules and reports once; fixing resumes reload', () => {
+    const home = tempDir('daedalus-perm-corrupt-');
+    mkdirSync(join(home, '.daedalus'), { recursive: true });
+    const file = join(home, '.daedalus', 'permissions.json');
+    const errors: string[] = [];
+    const policy = new UserPermissionPolicy({ homeDir: home, onError: (m) => errors.push(m) });
+
+    writePolicy(file, JSON.stringify({ allow: [], ask: [], deny: ['write_file'] }));
+    expect(writeDecision(policy)).toBe('deny');
+
+    // Corrupt edit: last good (deny) stays, never silently allow-all.
+    writePolicy(file, '{not json');
+    expect(writeDecision(policy)).toBe('deny');
+    expect(writeDecision(policy)).toBe('deny');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('keeping the last good rules');
+
+    // Invalid shape is corruption too.
+    writePolicy(file, JSON.stringify({ deny: 'write_file' }));
+    expect(writeDecision(policy)).toBe('deny');
+    expect(errors).toHaveLength(2);
+
+    // Fixed file: reload resumes.
+    writePolicy(file, JSON.stringify({ allow: [], ask: [], deny: [] }));
+    expect(writeDecision(policy)).toBe('auto');
   });
 });

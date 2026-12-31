@@ -511,12 +511,113 @@ describe('curlFetchPage fallback', () => {
   })
 })
 
-describe('keyless search backends', () => {
-  // Live public APIs, not mocks: arXiv/OpenAlex rate-limit shared CI
-  // runner IPs, so a backend occasionally answers [] on the first try
-  // (arxiv failed one run, openAlex the next, then both passed). Retry
-  // twice with a delay before failing — the assertion itself is
-  // unchanged: after 3 attempts, 0 hits is still a failure.
+describe('keyless search backends (hermetic fixtures)', () => {
+  // Root cause of the long-standing openAlex failure (verified
+  // 2026-12-31): the keyless OpenAlex budget is shared per network IP
+  // and was exhausted — api.openalex.org answered HTTP 429
+  // "Rate limit exceeded ... free daily budget shared by everyone on
+  // your network's IP address ... $0 remaining", and the backend
+  // returns [] on any non-OK response by design. That is an external
+  // quota state, not a parsing bug, so the default suite stubs fetch
+  // with recorded-shape fixtures and asserts the parsing/filtering
+  // logic exactly. The live checks remain available opt-in below.
+  async function withStubbedFetch<T>(handler: (url: string) => Response, fn: () => Promise<T>): Promise<T> {
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async (input: unknown) => handler(String(input))) as typeof fetch
+    try {
+      return await fn()
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  }
+
+  test('openAlexSearchWeb memetakan DOI dan menyaring karya tanpa DOI/judul', async () => {
+    const { openAlexSearchWeb } = await import('../src/research.ts')
+    const hits = await withStubbedFetch(
+      () => new Response(JSON.stringify({
+        results: [
+          { doi: 'https://doi.org/10.1000/xyz123', title: 'Deep Learning for Image Classification', publication_year: 2024, cited_by_count: 42 },
+          { doi: null, title: 'Tanpa DOI', publication_year: 2023, cited_by_count: 1 },
+          { doi: '10.1000/no-title', title: null, publication_year: 2022, cited_by_count: 0 },
+        ],
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      () => openAlexSearchWeb('deep learning image classification'),
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.url).toBe('https://doi.org/10.1000/xyz123')
+    expect(hits[0]!.title).toBe('Deep Learning for Image Classification')
+    expect(hits[0]!.snippet).toContain('2024')
+    expect(hits[0]!.snippet).toContain('42')
+  })
+
+  test('openAlexSearchWeb mengembalikan [] saat HTTP 429 (budget keyless habis) dan saat jaringan gagal', async () => {
+    const { openAlexSearchWeb } = await import('../src/research.ts')
+    const rateLimited = await withStubbedFetch(
+      () => new Response(JSON.stringify({ error: 'Rate limit exceeded' }), { status: 429 }),
+      () => openAlexSearchWeb('deep learning'),
+    )
+    expect(rateLimited).toEqual([])
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async () => { throw new Error('network down') }) as typeof fetch
+    try {
+      expect(await openAlexSearchWeb('deep learning')).toEqual([])
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  test('crossrefSearchWeb memetakan DOI/judul/URL', async () => {
+    const { crossrefSearchWeb } = await import('../src/research.ts')
+    const hits = await withStubbedFetch(
+      () => new Response(JSON.stringify({
+        message: { items: [
+          { DOI: '10.2000/abc', title: ['Neural Network Optimization'], URL: 'https://doi.org/10.2000/abc' },
+          { DOI: '10.2000/no-title', title: [], URL: 'https://doi.org/10.2000/no-title' },
+        ] },
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      () => crossrefSearchWeb('neural network optimization'),
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.url).toContain('doi.org')
+    expect(hits[0]!.title).toBe('Neural Network Optimization')
+  })
+
+  test('arxivSearchWeb memetakan entry Atom dan menyaring entry tanpa id', async () => {
+    const { arxivSearchWeb } = await import('../src/research.ts')
+    const atom = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry><id>http://arxiv.org/abs/1706.03762v7</id><title>Attention Is All You Need</title><published>2017-06-12T17:57:34Z</published></entry>
+  <entry><title>Tanpa id</title><published>2020-01-01T00:00:00Z</published></entry>
+</feed>`
+    const hits = await withStubbedFetch(
+      () => new Response(atom, { status: 200, headers: { 'content-type': 'application/atom+xml' } }),
+      () => arxivSearchWeb('transformer'),
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.url).toContain('arxiv.org')
+    expect(hits[0]!.title).toBe('Attention Is All You Need')
+  })
+
+  test('bingRssSearchWeb memetakan item RSS dan menyaring link non-http', async () => {
+    const { bingRssSearchWeb } = await import('../src/research.ts')
+    const rss = `<?xml version="1.0"?><rss><channel>
+  <item><title>Machine Learning Journal</title><link>https://example.com/ml</link><description>Deskripsi &amp; ringkasan</description></item>
+  <item><title>Skema jahat</title><link>javascript:alert(1)</link><description>x</description></item>
+</channel></rss>`
+    const hits = await withStubbedFetch(
+      () => new Response(rss, { status: 200, headers: { 'content-type': 'application/rss+xml' } }),
+      () => bingRssSearchWeb('machine learning journal'),
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.url).toBe('https://example.com/ml')
+    expect(hits[0]!.title.length).toBeGreaterThan(0)
+  })
+})
+
+describe.skipIf(process.env.DAEDALUS_LIVE_TESTS !== '1')('keyless search backends (live, opt-in DAEDALUS_LIVE_TESTS=1)', () => {
+  // Live public APIs, not mocks: keyless quotas are shared per network
+  // IP (OpenAlex answered HTTP 429 with $0 budget remaining on
+  // 2026-12-31), so these only run when explicitly requested.
   async function liveHits<T>(fn: () => Promise<T[]>): Promise<T[]> {
     let last: T[] = []
     for (let attempt = 0; attempt < 3; attempt++) {

@@ -59,7 +59,8 @@ import { loadPins } from './pins.ts';
 import type { EditFormat, ModelTier, PromptFamily, PromptFamilySetting, ReviewGateReport } from './contracts.ts';
 import { TextProtocolProvider, type ProtocolSwitchInfo } from './providers/llm/text-protocol.ts';
 import { ModeController, isPlanDocumentPath, normalizeAgentMode, restrictMode } from './interaction/modes.ts';
-import { evaluatePermission, loadUserPermissionRules, type PermissionRuleSet } from './permissions.ts';
+import { UserPermissionPolicy, evaluatePermission, type PermissionRuleSet } from './permissions.ts';
+import { createLogger } from './logger.ts';
 import { QuestionBroker, createAskUserTool, questionResultOutput, resolveQuestionTimeoutMs, type UserQuestionInfo } from './interaction/questions.ts';
 import { hasPlanDocument, parseTasksDocument, planDecisionsFromEvents, planSlugFromGoal, renderAssembledPlanDocuments, PLAN_DOCUMENT_FILES } from './interaction/plans.ts';
 import { replan as defaultReplan } from './agent/planner.ts';
@@ -150,9 +151,12 @@ export type TaskRunnerOptions = {
   /**
    * Fase 1.4 user permission rules (allow/ask/deny, structured). When
    * unset, loaded from the user directory (~/.daedalus/permissions.json)
-   * — never from the workspace. Inject in tests.
+   * — never from the workspace — and HOT-RELOADED on edit (no daemon
+   * restart). Inject static rules in tests, or a shared
+   * UserPermissionPolicy to share hot-reload state with child runners.
    */
   permissionRules?: PermissionRuleSet;
+  permissionPolicy?: UserPermissionPolicy;
   validator?: Validator;
   validationCommands?: ValidationCommand[];
   approvalPolicy?: ApprovalPolicy;
@@ -495,8 +499,10 @@ export class TaskRunner {
    * Set for the run's lifetime in run(), cleared when it ends.
    */
   readonly #toolRulesByTask = new Map<string, ToolRules>();
-  /** Fase 1.4 user policy rules, loaded once from the user directory. */
+  /** Fase 1.4 static user rules (injected); undefined = use the hot-reloading policy. */
   readonly #userPermissionRules?: PermissionRuleSet;
+  /** Fase 1.4 user policy file, hot-reloaded on edit (mtime check per evaluation). */
+  readonly #userPermissionPolicy?: UserPermissionPolicy;
   #extensionStatus: ExtensionStatus = { mcp: [], lsp: [], skills: [], agents: [] };
   /** Language servers of the in-flight run, used by the edit guard. */
   #activeLsp: LspManager | undefined;
@@ -510,7 +516,14 @@ export class TaskRunner {
     registerSecret(this.#settings.llm.apiKey);
     for (const provider of options.providerRegistry?.listInternal() ?? []) registerSecret(provider.apiKey);
     this.#workspaceRoot = options.workspaceRoot;
-    this.#userPermissionRules = options.permissionRules ?? loadUserPermissionRules({ workspaceRoot: options.workspaceRoot });
+    this.#userPermissionRules = options.permissionRules;
+    this.#userPermissionPolicy = options.permissionRules
+      ? undefined
+      : options.permissionPolicy ??
+        new UserPermissionPolicy({
+          workspaceRoot: options.workspaceRoot,
+          onError: (message) => createLogger().warn(message),
+        });
     this.bus = options.bus ?? new EventBus();
     this.store = options.store ?? new TaskStore(resolveDaedalusHome(this.#settings.daedalusHome, options.workspaceRoot));
     this.approvals = options.approvalBroker ?? new ApprovalBroker({ timeoutMs: resolveApprovalTimeoutMs(options.approvalTimeoutMs) });
@@ -544,7 +557,7 @@ export class TaskRunner {
             action: key.action,
             workspaceRoot: this.#workspaceRoot,
             toolRules: this.#toolRulesByTask.get(key.taskId),
-            userRules: this.#userPermissionRules,
+            userRules: this.#userPermissionRules ?? this.#userPermissionPolicy?.rules(),
             approvalPolicy: options.approvalPolicy,
             hostDecision: typeof host === 'string' ? host : host?.decision,
           });
@@ -2191,6 +2204,7 @@ export class TaskRunner {
       approvalTimeoutMs: this.#options.approvalTimeoutMs,
       harness: this.#options.harness,
       permissionRules: this.#userPermissionRules,
+      permissionPolicy: this.#userPermissionPolicy,
       validator: this.validator,
       approvalPolicy: this.#options.approvalPolicy,
       autoApprove: this.#options.autoApprove,

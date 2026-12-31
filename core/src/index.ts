@@ -272,6 +272,7 @@ export {
 } from "./execution/index.ts";
 
 export {
+  UserPermissionPolicy,
   evaluatePermission,
   globMatch,
   loadUserPermissionRules,

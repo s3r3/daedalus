@@ -95,9 +95,13 @@ string-list shape; the **user policy file** uses the structured shape:
 The policy file is read **only from the user directory**
 (`~/.daedalus/permissions.json`, override `DAEDALUS_PERMISSIONS_FILE`),
 never from the workspace — a repository must not grant itself permissions,
-and a policy file resolving inside the workspace is ignored. It is loaded
-when the runner starts; restart the daemon after editing it. An invalid
-file yields no rules rather than widening permissions.
+and a policy file resolving inside the workspace is ignored. It is
+**hot-reloaded**: the file is stat-checked on every permission
+evaluation, so edits (and creating or deleting the file) take effect on
+the next tool call without restarting the daemon. A corrupt edit keeps
+the last good rules in force and logs a warning; it never widens
+permissions. Measured cost of the check is ~4.5 µs per evaluation
+(VM benchmark, Fase 1.4).
 
 The approval card (Web) and terminal prompt (CLI) show the permission
 details for every gated call: exact argv, cwd, touched paths, destination
