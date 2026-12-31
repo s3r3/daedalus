@@ -111,8 +111,13 @@ domain where determinable, and the reason approval is required.
 
 Approval decides *whether* a command may run; the OS sandbox decides
 *what it can touch* while running. Foreground `run_command`,
-background jobs, `git_status`/`git_diff`, and local MCP servers spawn
-inside it in every mode that can execute:
+background jobs, `git_status`/`git_diff`, local MCP servers, project
+hooks, LSP servers, ripgrep search, and Daedalus's rendering/
+conversion helpers (LibreOffice, pdftoppm, spreadsheet sidecar) spawn
+inside it in every mode that can execute. Documented exceptions:
+screenshot browser (host loopback), Windows COM preview runners,
+SSRF-pinned research curl, git worktree orchestration, and the
+human's Web terminal — see docs/limitations-and-future-work.md.
 
 - **Writes** only inside the workspace and the system tmp dir.
 - **Credential locations are masked** (`~/.ssh`, `~/.aws`,
@@ -129,8 +134,9 @@ inside it in every mode that can execute:
   result names this path explicitly. Local validation commands
   (tests, typecheck, lint) need no network and are unaffected.
 - **Fail closed.** If no sandbox backend can enforce the policy on
-  this machine (Linux: bubblewrap; macOS: Seatbelt profile, BELUM
-  DIUJI live; Windows: no backend yet), execution is rejected with a
+  this machine (Linux: bubblewrap; macOS: Seatbelt profile, live
+  tests in CI; Windows: bubblewrap inside WSL2, BELUM DIUJI live,
+  domain allowlist unsupported there), execution is rejected with a
   clear error and the command does not run. This holds in Auto and
   Manual alike — a Manual approval approves the command, it does not
   waive the sandbox. Ask/Plan never execute commands.
