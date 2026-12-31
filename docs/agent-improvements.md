@@ -193,6 +193,44 @@ hit@5 10/10**; the one rank-2 case is the evaluation-protocol task
 (`evaluation/runners/evaluation-core.ts` behind
 `core/src/providers/llm/text-protocol.ts`, 45.1 vs 45.9).
 
+**Schema memory** (Fase 2.5, `core/src/agent/schema-memory.ts` +
+`core/src/tools/memory.ts`). A structured long-term memory store per
+workspace (`.daedalus/schema-memory.sqlite`) complementing the existing
+surfaces — per-user JSON memory (`workflow/memory.ts`, key-addressed),
+per-task notes (Fase 2.3), and verbatim rules files (`AGENTS.md`) —
+with what none of them have: a schema (`id`, `content`, `kind`,
+provenance `sourceType`/`sourceRef` over task/session/file/user,
+timestamps, `confidence` 0–1, `tags`) and BM25-ranked retrieval.
+Backend: SQLite FTS5 (`bm25()`) via the built-in `node:sqlite` when the
+runtime offers it; otherwise a pure-JS BM25 index persisted as JSON
+(`schema-memory.json`) with the identical API. The fallback exists
+because `engines` promises Node >= 22 while `node:sqlite` landed in
+22.5 behind a flag and was unflagged later — early 22.x cannot load it;
+a native dependency was rejected (install-time compilation/downloads).
+Agent tools `remember_memory` / `recall_memory` / `forget_memory` are
+registered by the runtime only when enabled, as one unit with the
+context injection: BM25-relevant memories for the goal are injected
+under a token budget with provenance shown per entry. Existing memory
+files (`MEMORY.md`, `.daedalus/MEMORY.md`, `.daedalus/memory.md`,
+`.daedalus/memory/*.md`) are migrated in idempotently (deterministic
+ids; identical re-import writes nothing) and stay readable/editable —
+migration augments, never replaces; rules files are excluded from
+auto-migration because they are already injected verbatim (opt in via
+`migrateMemoryFiles(..., { includeRulesFiles: true })`). Stale chunks
+from edited-out text are not auto-deleted. Credential-shaped content is
+refused, same hard rule as per-user memory. A workspace with no store
+and no memory files gets no section and nothing is created on disk.
+Disable with `DAEDALUS_SCHEMA_MEMORY=off`; size the injection with
+`DAEDALUS_SCHEMA_MEMORY_TOKENS` (default 800).
+
+Measured (`core/tests/schema-memory.test.ts`, both backends): relevance
+fixture (12 memories, 8 known queries) **top-1 8/8 and top-3 8/8** on
+FTS5 and on JSON BM25. Seeded corpus of 1,000 memories: FTS5 search
+avg ~3.2 ms / p95 ~3.9 ms, index 589,824 bytes; JSON BM25 avg ~7.7 ms /
+p95 ~13.7 ms, file 427,908 bytes (seed: ~241 ms FTS5 vs ~9 ms JSON).
+Retrieval is lexical BM25 only — no embeddings, no model call — so
+paraphrase recall is bounded by shared vocabulary.
+
 ## 7. Helper model for titles
 
 With `DAEDALUS_HELPER_MODEL` set (same base URL/API key as the main model),
@@ -309,6 +347,8 @@ silence.
 | `DAEDALUS_TASK_NOTES` | on | `off` disables structured task notes (persisted + injected each request) |
 | `DAEDALUS_REPO_MAP` | on | `off` disables the repo map + localization section in Plan mode |
 | `DAEDALUS_REPO_MAP_TOKENS` | `1200` | Approximate token budget for the Plan-mode repo-map section |
+| `DAEDALUS_SCHEMA_MEMORY` | on | `off` disables schema-memory injection + remember/recall/forget tools |
+| `DAEDALUS_SCHEMA_MEMORY_TOKENS` | `800` | Approximate token budget for the injected schema-memory section |
 | `DAEDALUS_HELPER_MODEL` | unset | Cheap model used only to title tasks |
 | `DAEDALUS_OUTPUT_COMPRESSION` | on | `off` disables semantic filtering of `run_command` output (caps+spill still apply) |
 | `DAEDALUS_TAILOR_EARLY_ESCALATION` | on | `off` disables pinning a looping task to the strongest pool model (directive + fail-fast remain) |
