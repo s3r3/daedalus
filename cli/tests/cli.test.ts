@@ -227,6 +227,26 @@ describe('CLI', () => {
       expect(capped).toContain('… (6 more lines)')
       expect(approvalPreviewLine({ key: { tool: 'write_file' } })).toBeUndefined()
     })
+
+    test('appends Fase 1.4 permission details: reason, argv, cwd, paths, domain', () => {
+      const line = approvalPreviewLine({
+        key: { tool: 'run_command' },
+        approval: {
+          preview: { kind: 'command', command: 'cat .env' },
+          details: {
+            argv: ['cat', '.env'],
+            cwd: 'packages/web',
+            touchedPaths: ['.env'],
+            reason: 'protected path (credential): .env',
+          },
+        },
+      })
+      expect(line).toContain('$ cat .env')
+      expect(line).toContain('reason: protected path (credential): .env')
+      expect(line).toContain('argv: ["cat",".env"]')
+      expect(line).toContain('cwd: packages/web')
+      expect(line).toContain('paths: .env')
+    })
   })
 
   describe('color gating', () => {

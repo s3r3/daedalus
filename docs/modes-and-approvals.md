@@ -29,7 +29,9 @@ denied, and `run_command` stays denied outright.
 
 Rules that hold in every mode:
 
-- **Reads never prompt.** Prompting on reads only trains blind approval.
+- **Reads never prompt** — except protected-path reads (below), which ask
+  so the human sees the exact credential path. Prompting on ordinary reads
+  only trains blind approval.
 - **Denials are explained to the model.** A call refused by the mode gate
   comes back with text that names the mode and says what to do instead (in
   ask mode: answer the question, and suggest switching modes for changes; in
@@ -49,6 +51,57 @@ Rules that hold in every mode:
   stored plan steps as a constraint. The Web also offers an explicit
   *Approve & Execute* bar once a plan task finishes with documents; see
   below. There is no modal plan-approval pipeline; see *Honest limits*.
+
+## Permission engine (Fase 1.4)
+
+The matrix above is the baseline. Every tool call is additionally evaluated
+by the permission engine (`core/src/permissions.ts`, `evaluatePermission`)
+in deny → ask → allow order; **deny in any scope wins**:
+
+1. **Mode visibility** — Ask/Plan read-only and the Plan carve-out are hard
+   denies. Rules grant approval, never visibility.
+2. **Protected paths**, even in Auto with auto-approve on: writes to
+   credential stores (`.env*` except `.env.example`/`.sample`/`.template`,
+   `~/.ssh`, `~/.aws`, `providers.json`, `daemon.json`) and config
+   (`.mcp.json`/`mcp.json`, `.daedalus/*.json`, `.git/config`,
+   `.git/hooks/**`) are **denied**; reads of them **ask**; writes under
+   `.github/workflows/**` **ask** (legitimate CI edits stay possible with a
+   human looking). A `run_command` argv referencing a protected path
+   (`cat .env`, `git config …`) asks with the exact argv on the card.
+3. **Deny rules** from per-run tool rules or the user policy file.
+4. **Ask escalations**: protected-path asks, shell usage in `run_command`
+   (shell binaries, standalone operators `|`/`&&`/`;`/redirects, `$(…)`;
+   a `|` inside one argument such as a grep pattern does not escalate,
+   and inline interpreter code like `node -e` stays an ordinary argv
+   command under the matrix), and ask rules.
+   Escalations beat allow rules, auto-approve, remembered grants, and
+   scaffold-chain grants.
+5. **Allow rules** downgrade the mode baseline ask to auto (the pre-1.4
+   behaviour), only when no deny or escalation fired.
+6. **Mode baseline** from the matrix.
+
+Rules are structured: a rule is a tool name (or `*`) or an object whose
+present fields must all match — `tool`, `command` (argv prefix, e.g.
+`["npm", "test"]`), `path` (glob, `*` within a segment, `**` across), and
+`domain` (host glob for network tools). Per-run tool rules keep their
+string-list shape; the **user policy file** uses the structured shape:
+
+```json
+{ "allow": [{ "tool": "run_command", "command": ["npm", "test"] }],
+  "ask":   [{ "tool": "fetch_url", "domain": "*.example.com" }],
+  "deny":  [{ "tool": "run_command", "command": ["docker"] }] }
+```
+
+The policy file is read **only from the user directory**
+(`~/.daedalus/permissions.json`, override `DAEDALUS_PERMISSIONS_FILE`),
+never from the workspace — a repository must not grant itself permissions,
+and a policy file resolving inside the workspace is ignored. It is loaded
+when the runner starts; restart the daemon after editing it. An invalid
+file yields no rules rather than widening permissions.
+
+The approval card (Web) and terminal prompt (CLI) show the permission
+details for every gated call: exact argv, cwd, touched paths, destination
+domain where determinable, and the reason approval is required.
 
 ## Approvals
 

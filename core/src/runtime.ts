@@ -58,7 +58,8 @@ import { reviewDiff } from './agent/review.ts';
 import { loadPins } from './pins.ts';
 import type { EditFormat, ModelTier, PromptFamily, PromptFamilySetting, ReviewGateReport } from './contracts.ts';
 import { TextProtocolProvider, type ProtocolSwitchInfo } from './providers/llm/text-protocol.ts';
-import { ModeController, isPlanDocumentPath, normalizeAgentMode, restrictMode, toolRulesDecision } from './interaction/modes.ts';
+import { ModeController, isPlanDocumentPath, normalizeAgentMode, restrictMode } from './interaction/modes.ts';
+import { evaluatePermission, loadUserPermissionRules, type PermissionRuleSet } from './permissions.ts';
 import { QuestionBroker, createAskUserTool, questionResultOutput, resolveQuestionTimeoutMs, type UserQuestionInfo } from './interaction/questions.ts';
 import { hasPlanDocument, parseTasksDocument, planDecisionsFromEvents, planSlugFromGoal, renderAssembledPlanDocuments, PLAN_DOCUMENT_FILES } from './interaction/plans.ts';
 import { replan as defaultReplan } from './agent/planner.ts';
@@ -146,6 +147,12 @@ export type TaskRunnerOptions = {
    */
   approvalMemory?: Map<string, ApprovalDecision>;
   harness?: Partial<HarnessConfig>;
+  /**
+   * Fase 1.4 user permission rules (allow/ask/deny, structured). When
+   * unset, loaded from the user directory (~/.daedalus/permissions.json)
+   * — never from the workspace. Inject in tests.
+   */
+  permissionRules?: PermissionRuleSet;
   validator?: Validator;
   validationCommands?: ValidationCommand[];
   approvalPolicy?: ApprovalPolicy;
@@ -488,6 +495,8 @@ export class TaskRunner {
    * Set for the run's lifetime in run(), cleared when it ends.
    */
   readonly #toolRulesByTask = new Map<string, ToolRules>();
+  /** Fase 1.4 user policy rules, loaded once from the user directory. */
+  readonly #userPermissionRules?: PermissionRuleSet;
   #extensionStatus: ExtensionStatus = { mcp: [], lsp: [], skills: [], agents: [] };
   /** Language servers of the in-flight run, used by the edit guard. */
   #activeLsp: LspManager | undefined;
@@ -501,6 +510,7 @@ export class TaskRunner {
     registerSecret(this.#settings.llm.apiKey);
     for (const provider of options.providerRegistry?.listInternal() ?? []) registerSecret(provider.apiKey);
     this.#workspaceRoot = options.workspaceRoot;
+    this.#userPermissionRules = options.permissionRules ?? loadUserPermissionRules({ workspaceRoot: options.workspaceRoot });
     this.bus = options.bus ?? new EventBus();
     this.store = options.store ?? new TaskStore(resolveDaedalusHome(this.#settings.daedalusHome, options.workspaceRoot));
     this.approvals = options.approvalBroker ?? new ApprovalBroker({ timeoutMs: resolveApprovalTimeoutMs(options.approvalTimeoutMs) });
@@ -520,27 +530,24 @@ export class TaskRunner {
           const parent = this.#taskParents.get(key.taskId);
           return parent ? [key.taskId, parent] : [key.taskId];
         },
-        policyFor: (key, tool) => {
-          // Call-aware: the Plan mode carve-out allows plan documents and
-          // denies every other mutating path, per call.
-          const modePolicy = this.modeController.approvalForCall(tool.name, key.path);
-          if (!modePolicy.visible) return 'deny';
-          // Per-run tool rules (settings layer 2) override the mode /
-          // auto-approve decision at this exact point — where 'ask'
-          // triggers the approval broker: deny → deny, ask → force the
-          // question, allow → skip it.
-          const rules = this.#toolRulesByTask.get(key.taskId);
-          if (rules) {
-            const decision = toolRulesDecision(rules, tool.name);
-            if (decision === 'deny') return 'deny';
-            if (decision === 'ask') return 'ask';
-            if (decision === 'allow') return 'auto';
-          }
-          if (modePolicy.approval === 'deny') return 'deny';
-          if (key.action === 'read') return 'auto';
-          if (options.approvalPolicy === 'deny') return 'deny';
-          if (userPolicyFor) return userPolicyFor(key, tool);
-          return modePolicy.approval;
+        policyFor: (key, tool, call) => {
+          // Fase 1.4 permission engine: deny → ask → allow across mode
+          // matrix, protected paths, per-run tool rules, user policy
+          // rules, shell escalation, and the host seam. Deny in any
+          // scope wins; ask escalations beat allow/auto-approve.
+          const host = userPolicyFor?.(key, tool, call);
+          return evaluatePermission({
+            mode: this.modeController.mode,
+            autoApprove: this.modeController.autoApprove,
+            tool: tool.name,
+            args: (call.args ?? {}) as Record<string, unknown>,
+            action: key.action,
+            workspaceRoot: this.#workspaceRoot,
+            toolRules: this.#toolRulesByTask.get(key.taskId),
+            userRules: this.#userPermissionRules,
+            approvalPolicy: options.approvalPolicy,
+            hostDecision: typeof host === 'string' ? host : host?.decision,
+          });
         },
         scaffoldChainFor: (key, call) => {
           // One approval covers a scaffold recipe's declared chain for
@@ -2183,6 +2190,7 @@ export class TaskRunner {
       approvalMemory: this.#options.approvalMemory,
       approvalTimeoutMs: this.#options.approvalTimeoutMs,
       harness: this.#options.harness,
+      permissionRules: this.#userPermissionRules,
       validator: this.validator,
       approvalPolicy: this.#options.approvalPolicy,
       autoApprove: this.#options.autoApprove,

@@ -115,11 +115,41 @@ export function ApprovalCard() {
 
         {preview ? <ApprovalPreviewView preview={preview} /> : null}
 
-        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs" data-testid="approval-details">
           <dt className="text-muted">action</dt>
           <dd className="text-foreground">{current.key.action}</dd>
           <dt className="text-muted">target</dt>
           <dd className="truncate text-foreground">{previewTarget(preview) ?? current.key.path ?? '—'}</dd>
+          {approval?.details ? (
+            <>
+              <dt className="text-muted">reason</dt>
+              <dd className="text-foreground">{approval.details.reason}</dd>
+              {approval.details.argv ? (
+                <>
+                  <dt className="text-muted">argv</dt>
+                  <dd className="break-all font-mono text-foreground">{JSON.stringify(approval.details.argv)}</dd>
+                </>
+              ) : null}
+              {approval.details.cwd ? (
+                <>
+                  <dt className="text-muted">cwd</dt>
+                  <dd className="break-all font-mono text-foreground">{approval.details.cwd}</dd>
+                </>
+              ) : null}
+              {approval.details.touchedPaths.length > 0 ? (
+                <>
+                  <dt className="text-muted">paths</dt>
+                  <dd className="break-all font-mono text-foreground">{approval.details.touchedPaths.join(', ')}</dd>
+                </>
+              ) : null}
+              {approval.details.domain ? (
+                <>
+                  <dt className="text-muted">domain</dt>
+                  <dd className="break-all font-mono text-foreground">{approval.details.domain}</dd>
+                </>
+              ) : null}
+            </>
+          ) : null}
         </dl>
       </div>
 
