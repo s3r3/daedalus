@@ -95,6 +95,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
   const [reviewGate, setReviewGate] = useState(false)
   const [earlyEscalation, setEarlyEscalation] = useState(true)
   const [outputCompression, setOutputCompression] = useState(true)
+  const [allowUnlicensedImages, setAllowUnlicensedImages] = useState(true)
   const [domains, setDomains] = useState<DomainsSettings>({})
   const [domainDrafts, setDomainDrafts] = useState<Record<TaskDomain, DomainDraft>>({
     coding: { ...EMPTY_DOMAIN_DRAFT },
@@ -115,6 +116,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
         llm?: { temperature?: number; promptCaching?: boolean; models?: string[] }
         tailor?: { modelRouting?: boolean; qualityEscalation?: boolean; reviewGate?: boolean; earlyEscalation?: boolean }
         outputCompression?: boolean
+        allowUnlicensedImages?: boolean
         maxIterations?: number
         context?: { limitTokens?: number }
         domains?: DomainsSettings
@@ -140,6 +142,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
       if (typeof tailor?.earlyEscalation === 'boolean') setEarlyEscalation(tailor.earlyEscalation)
       const compression = settings.outputCompression
       if (typeof compression === 'boolean') setOutputCompression(compression)
+      if (typeof settings.allowUnlicensedImages === 'boolean') setAllowUnlicensedImages(settings.allowUnlicensedImages)
       const loadedDomains = settings.domains ?? {}
       setDomains(loadedDomains)
       setDomainDrafts({
@@ -262,6 +265,16 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
     await pushSettings(
       { outputCompression: enabled },
       enabled ? 'Output compression on: noisy command output is filtered before the model reads it.' : 'Output compression off: command output reaches the model raw (caps still apply).',
+    )
+  }
+
+  const changeAllowUnlicensedImages = async (enabled: boolean): Promise<void> => {
+    setAllowUnlicensedImages(enabled)
+    await pushSettings(
+      { allowUnlicensedImages: enabled },
+      enabled
+        ? 'Unlicensed images allowed: unknown-licence results are included and flagged UNKNOWN.'
+        : 'Unlicensed images off: only openly-licensed image results are returned.',
     )
   }
 
@@ -620,6 +633,24 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 On by default. Install logs, test runs, and git output are semantically filtered before entering the model's context;
                 failures and exit codes stay verbatim and the complete text is kept in the task store. Turn off to feed the model raw
                 output (the size caps still apply).
+              </p>
+            </div>
+            <div className="flex flex-col gap-1" data-testid="allow-unlicensed-images-settings">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
+                <input
+                  type="checkbox"
+                  className="size-3 accent-primary"
+                  checked={allowUnlicensedImages}
+                  onChange={(event) => void changeAllowUnlicensedImages(event.target.checked)}
+                  data-testid="settings-allow-unlicensed-images"
+                  aria-label="allow unlicensed images"
+                />
+                allow unlicensed images — include image results with unknown licences
+              </label>
+              <p className="text-xs text-muted">
+                On by default. Image search also returns results whose licence could not be read, flagged UNKNOWN with the
+                source page shown; openly-licensed results still rank first. Verify reuse rights before publishing — for
+                personal projects the choice is yours. Turn off to only get openly-licensed images.
               </p>
             </div>
           </div>

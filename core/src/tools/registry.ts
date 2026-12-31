@@ -33,6 +33,13 @@ export type ToolExecutionContext = {
    * image work on vision grounds; kept on the context for back-compat.
    */
   visionEnabled?: boolean;
+  /**
+   * User setting (Settings.allowUnlicensedImages, default on): when
+   * true, search_images includes unknown-licence results (flagged
+   * UNKNOWN) unless the call explicitly passes
+   * include_unknown_license=false. Stamped by the runtime.
+   */
+  allowUnlicensedImages?: boolean;
 };
 
 export type ToolDefinition = {
