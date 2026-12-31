@@ -475,21 +475,22 @@ const HANDLERS: Handler[] = [
       if (!match) return undefined;
       const name = decodeURIComponent(match[1]!);
       return {
-        apiUrl: `https://registry.npmjs.org/${encodeURIComponent(name)}`,
+        // /latest, not the full packument: popular packages' packuments
+        // exceed the fetch body cap (react is >2 MB) and would always
+        // fall back to the generic extractor.
+        apiUrl: `https://registry.npmjs.org/${encodeURIComponent(name)}/latest`,
         accept: 'application/json',
         render(body) {
           const d = jsonField(body);
-          const latest = str((d['dist-tags'] as Record<string, unknown> | undefined)?.latest);
-          const version = ((d.versions as Record<string, unknown> | undefined)?.[latest] ?? {}) as Record<string, unknown>;
           return [
-            `# ${str(d.name)}@${latest}`,
+            `# ${str(d.name)}@${str(d.version)}`,
             '',
             str(d.description),
             '',
             `- License: ${str(d.license)}`,
             `- Homepage: ${str(d.homepage)}`,
             `- Repository: ${str((d.repository as Record<string, unknown> | undefined)?.url)}`,
-            `- Dependencies: ${Object.keys((version.dependencies as Record<string, unknown> | undefined) ?? {}).join(', ') || '(none)'}`,
+            `- Dependencies: ${Object.keys((d.dependencies as Record<string, unknown> | undefined) ?? {}).join(', ') || '(none)'}`,
           ].join('\n');
         },
       };

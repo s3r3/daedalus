@@ -112,7 +112,7 @@ describe('site handlers', () => {
         { 'https://en.wikipedia.org/api/rest_v1/page/summary/TypeScript': stubResponse(200, JSON.stringify({ title: 'TypeScript', extract: 'A language.', content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/TypeScript' } } }), { 'content-type': 'application/json' }) },
         '# TypeScript'],
       ['https://www.npmjs.com/package/react',
-        { 'https://registry.npmjs.org/react': stubResponse(200, JSON.stringify({ name: 'react', description: 'UI lib', license: 'MIT', 'dist-tags': { latest: '19.0.0' }, versions: { '19.0.0': { dependencies: {} } } }), { 'content-type': 'application/json' }) },
+        { 'https://registry.npmjs.org/react/latest': stubResponse(200, JSON.stringify({ name: 'react', version: '19.0.0', description: 'UI lib', license: 'MIT', dependencies: {} }), { 'content-type': 'application/json' }) },
         '# react@19.0.0'],
       ['https://pypi.org/project/requests/',
         { 'https://pypi.org/pypi/requests/json': stubResponse(200, JSON.stringify({ info: { name: 'requests', version: '2.32.0', summary: 'HTTP for humans', license: 'Apache-2.0', requires_python: '>=3.8' } }), { 'content-type': 'application/json' }) },
