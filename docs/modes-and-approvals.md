@@ -107,6 +107,25 @@ The approval card (Web) and terminal prompt (CLI) show the permission
 details for every gated call: exact argv, cwd, touched paths, destination
 domain where determinable, and the reason approval is required.
 
+## Web fetch (`web_fetch`, web capability stage 1)
+
+`web_fetch` turns a public URL into clean markdown (title, headings,
+links preserved, lists, code blocks, tables). Known sites — GitHub
+repo/issue/PR, arXiv, Wikipedia, npm, Hacker News, Stack Overflow,
+PyPI, crates.io — are read through their free public APIs; everything
+else goes through a main-content HTML extractor. JSON is
+pretty-printed, PDFs reuse the dokumen text extractor. It is a
+**read-class** tool: visible and auto-approved in Ask/Manual/Auto/Plan
+like `fetch_url`, and structured `domain` rules apply to it exactly as
+shown above (`{ "tool": "web_fetch", "domain": "*.example.com" }` in
+`ask`/`deny` escalates/blocks with the destination domain on the
+approval card). SSRF posture is fetch_url's, by reuse: http/https
+only, literal private/loopback/link-local/CGNAT hosts refused,
+hostnames resolving to private addresses refused, every redirect hop
+and every handler API URL re-validated. There is no JavaScript
+rendering — JS-heavy pages may return thin content until the stage-2
+browser tool lands.
+
 ## OS sandbox (Fase 1.5)
 
 Approval decides *whether* a command may run; the OS sandbox decides

@@ -78,6 +78,14 @@ Orchestrator mode is sequential by default and decomposes by done criteria or pl
 
 ## Future work
 
+- Web capability stages 2–3: a Puppeteer/CDP browser tool for
+  JS-rendered pages (stage 1 `web_fetch` is fetch+extract only, no JS
+  execution) and a multi-provider search chain on top of the existing
+  Brave/Tavily/DuckDuckGo `web_search`. Site handlers cover GitHub,
+  arXiv, Wikipedia, npm, Hacker News, Stack Overflow, PyPI, and
+  crates.io via free public APIs (unauthenticated rate limits apply;
+  handler failure falls back to the generic extractor).
+
 - Repeat the live 12-task evaluation with stronger tool-calling models and compare configurations, failure taxonomy, recovery behaviour, cost, and variance across repeated runs.
 - Add a maintained native tray backend and verify Open CLI/Open Web/Status/Quit on Windows, macOS, and at least one Linux desktop.
 - Rotate and purge tracked secrets, add repository secret scanning, and consider loading configuration through a documented secure local settings flow instead of shell-only environment variables.
