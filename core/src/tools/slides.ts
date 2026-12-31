@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ToolDefinition, ToolExecutionContext } from './registry.ts';
-import { deckPaths, type DeckSpec, type Slide } from '../slides/deck.ts';
+import { type DeckSpec, type Slide } from '../slides/deck.ts';
+import { confinedExistsSync, isPathInside, resolveConfinedPathSync } from '../path-confinement.ts';
 import { getLayout, LAYOUTS, summarizeLayoutSchema, validateSlideContent } from '../slides/layouts.ts';
 import { ensureDeckDir, newDeck, newSlideId, readDeck, summarizeDeck, validateDeck, writeDeck } from '../slides/store.ts';
 import { getSlideTemplate, SLIDE_TEMPLATES } from '../slides/templates.ts';
@@ -62,8 +63,7 @@ export const createDeckTool: ToolDefinition = {
     const template = getSlideTemplate(typeof a.templateId === 'string' ? a.templateId : undefined);
     if (a.templateId !== undefined && !template) return err(`unknown templateId "${String(a.templateId)}" — warna & font bawaan: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
     const root = context.workspaceRoot;
-    const paths = deckPaths(root);
-    if (existsSync(paths.file)) return err('deck already exists (deck/deck.json). Use read_deck to inspect it, or delete it manually before creating a new one.');
+    if (confinedExistsSync(root, 'deck/deck.json')) return err('deck already exists (deck/deck.json). Use read_deck to inspect it, or delete it manually before creating a new one.');
     try {
       await ensureDeckDir(root);
       const deck = newDeck(a.title.trim());
@@ -246,8 +246,9 @@ export const exportDeckTool: ToolDefinition = {
     try {
       const result = await exportDeckToPptx(deck, context.workspaceRoot);
       // Confine output to deck/ (exportDeckToPptx builds it from deckPaths + slug).
-      const expectedDir = deckPaths(context.workspaceRoot).dir;
-      if (!result.relativePath.startsWith('deck/') || join(context.workspaceRoot, result.relativePath).startsWith(expectedDir) === false) return err('export path escaped deck/');
+      const expectedDir = resolveConfinedPathSync(context.workspaceRoot, 'deck');
+      const exported = resolveConfinedPathSync(context.workspaceRoot, result.relativePath);
+      if (!result.relativePath.startsWith('deck/') || !isPathInside(expectedDir, exported)) return err('export path escaped deck/');
       const kb = (result.bytes / 1024).toFixed(1);
       // Touch basename import to keep path handling explicit & confined.
       void basename(result.relativePath);

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { writeConfinedFile } from '../path-confinement.ts';
 import { join } from 'node:path';
 import type { DokumenSchema, ExtractRecord, FieldStatus } from './document.ts';
 
@@ -137,10 +137,8 @@ export function mergeBatchToCsv(inputs: BatchDocInput[]): BatchMergeResult {
 
 /** Tulis CSV gabungan ke .daedalus/documents/batch/exports/. Kembalikan path relatif-workspace. */
 export async function writeBatchCsv(root: string, csv: string): Promise<{ relPath: string; filename: string }> {
-  const dir = join(root, '.daedalus', 'documents', 'batch', 'exports');
-  await mkdir(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const filename = `batch-${stamp}.csv`;
-  await writeFile(join(dir, filename), csv, 'utf8');
+  await writeConfinedFile(root, join('.daedalus', 'documents', 'batch', 'exports', filename), csv, { encoding: 'utf8' });
   return { relPath: `.daedalus/documents/batch/exports/${filename}`, filename };
 }

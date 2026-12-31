@@ -81,8 +81,17 @@ export function extractZipEntries(data: Buffer): ZipEntry[] {
     const commentLength = data.readUInt16LE(offset + 32);
     const localOffset = data.readUInt32LE(offset + 42);
     const name = data.subarray(offset + 46, offset + 46 + nameLength).toString('utf8');
+    const externalAttributes = data.readUInt32LE(offset + 38);
     offset += 46 + nameLength + extraLength + commentLength;
     if (name.endsWith('/')) continue;
+    // Unix symlink entries carry file type 0o120000 in the high half of
+    // the external attributes. They are never materialized: a later
+    // entry (or a later upload) writing through the link could escape
+    // the extraction directory. Reject the archive entry outright.
+    const unixMode = externalAttributes >>> 16;
+    if ((unixMode & 0o170000) === 0o120000) {
+      throw new Error(`ZIP symlink entries are not allowed: ${name}`);
+    }
     const safePath = sanitizeRelativePath(name);
     totalUncompressed += uncompressedSize;
     if (totalUncompressed > UPLOAD_LIMITS.maxZipUncompressedBytes) throw new Error('ZIP uncompressed content is too large');

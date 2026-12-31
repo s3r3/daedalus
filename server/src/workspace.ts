@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { lstatSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { canonicalWorkspaceRootSync, readConfinedFileSync, resolveConfinedPathSync, type ConfinedPathOptions } from "@daedalus/core";
 
 /** Directories never worth listing in the workspace explorer. */
 export const IGNORED_DIRECTORIES = new Set([
@@ -59,29 +60,18 @@ export const MAX_RECENT_FILE_ENTRIES = 50;
 /** Flat file index budget: enough for @-mention completion in large repos without unbounded walks. */
 export const MAX_FLAT_FILE_ENTRIES = 2000;
 
-/** Reject any path that resolves outside the workspace root. */
-const escapesRoot = (rel: string): boolean => rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel);
-
 /**
- * Path harus berada di dalam root — termasuk SETELAH symlink diselesaikan. Cek leksikal saja membiarkan symlink
- * di workspace (`link -> /etc`) membaca/menulis di luar root. Nama sah seperti `..data` tidak lagi salah ditolak,
- * dan path absolut antar-drive (Windows) ikut tertangkap lewat isAbsolute().
+ * Resolve a workspace target to its canonical absolute path, rejecting
+ * anything whose resolved location leaves the workspace — including
+ * through symlink components, a broken final symlink, `../`, absolute
+ * paths outside the root, and UNC/foreign drive spellings. Delegates to
+ * the shared core confinement helper (Fase 1.3) so server and agent tools
+ * enforce exactly the same boundary. In-workspace symlinks resolve to
+ * their real in-workspace target; pass `finalSymlink: "preserve"` only
+ * for rename/unlink operations that must act on the link itself.
  */
-export function resolveInside(root: string, target: string): string {
-  const absoluteRoot = resolve(root);
-  const absoluteTarget = resolve(absoluteRoot, target);
-  if (escapesRoot(relative(absoluteRoot, absoluteTarget))) throw new Error("path escapes workspace root");
-  // Target boleh belum ada (file baru): periksa leluhur terdekat yang sudah ada.
-  let probe = absoluteTarget;
-  while (!existsSync(probe)) {
-    const parent = dirname(probe);
-    if (parent === probe) break;
-    probe = parent;
-  }
-  if (escapesRoot(relative(realpathSync(absoluteRoot), realpathSync(probe)))) {
-    throw new Error("path escapes workspace root");
-  }
-  return absoluteTarget;
+export function resolveInside(root: string, target: string, options: ConfinedPathOptions = {}): string {
+  return resolveConfinedPathSync(root, target, options);
 }
 
 export function isIgnored(name: string): boolean {
@@ -99,12 +89,12 @@ export function listDirectory(root: string, target: string): WorkspaceEntry[] {
       let size: number | undefined;
       if (!isDirectory) {
         try {
-          size = statSync(child).size;
+          size = lstatSync(child).size;
         } catch {
           size = undefined;
         }
       }
-      return { name: entry.name, path: relative(resolve(root), child), isDirectory, ...(size === undefined ? {} : { size }) };
+      return { name: entry.name, path: relative(canonicalWorkspaceRootSync(root), child), isDirectory, ...(size === undefined ? {} : { size }) };
     });
   return sortEntries(entries);
 }
@@ -195,6 +185,7 @@ export function listRecentFiles(
       if (truncated) return;
       if (entry.name.startsWith(".")) continue;
       const child = join(dir, entry.name);
+      if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (isIgnored(entry.name)) continue;
         walk(child);
@@ -249,8 +240,12 @@ export const MAX_PLAN_DOCUMENTS = 50;
  * empty list. Nothing outside `.daedalus/plans/` is read.
  */
 export function listPlanDocuments(root: string): PlanDocumentGroup[] {
-  const absoluteRoot = resolve(root);
-  const plansDir = join(absoluteRoot, ".daedalus", "plans");
+  let plansDir: string;
+  try {
+    plansDir = resolveInside(root, ".daedalus/plans");
+  } catch {
+    return [];
+  }
   let entries;
   try {
     entries = readdirSync(plansDir, { withFileTypes: true });
@@ -285,7 +280,7 @@ export function listPlanDocuments(root: string): PlanDocumentGroup[] {
     const titleSource = ordered[0];
     if (titleSource) {
       try {
-        const heading = readFileSync(join(dir, titleSource), "utf8")
+        const heading = readConfinedFileSync(dir, titleSource).toString("utf8")
           .split(/\r?\n/)
           .map((line) => line.trim())
           .find((line) => line.startsWith("#"));
@@ -307,13 +302,13 @@ export function listPlanDocuments(root: string): PlanDocumentGroup[] {
 }
 
 function baseName(root: string, target?: string): string {
-  if (target !== undefined) return relative(resolve(root), resolveInside(root, target));
+  if (target !== undefined) return relative(canonicalWorkspaceRootSync(root), resolveInside(root, target));
   const absolute = resolve(root);
   return absolute === "/" ? "/" : absolute.slice(absolute.lastIndexOf("/") + 1);
 }
 
 function absoluteName(root: string, target: string): string {
-  return relative(resolve(root), resolveInside(root, target));
+  return relative(canonicalWorkspaceRootSync(root), resolveInside(root, target));
 }
 
 function sortEntries(entries: WorkspaceEntry[]): WorkspaceEntry[] {

@@ -1,10 +1,11 @@
-import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { readdir, stat } from 'node:fs/promises';
+import { basename, join, relative } from 'node:path';
 import type { ToolDefinition } from '../registry.ts';
 import type { ToolResult } from '../../contracts.ts';
 import { applySearchReplace } from './search-replace.ts';
 import { applyWhitespaceTolerant } from './text-match.ts';
 import { diffLines } from './diff.ts';
+import { canonicalWorkspaceRootSync, ensureConfinedDir, readConfinedFile, resolveConfinedPath, writeConfinedFile } from '../../path-confinement.ts';
 
 const MAX_OUTPUT = 16_000;
 
@@ -50,14 +51,14 @@ export async function walkTreeLines(
 }
 
 /**
- * Resolve a workspace-relative target to an absolute path, throwing if it escapes
- * the resolved workspace root. Returns the resolved absolute path.
+ * Resolve a target to its canonical absolute path inside the workspace,
+ * throwing if any symlink component (or `../`, an absolute path, a UNC or
+ * foreign drive spelling) would land outside the canonical workspace
+ * root. In-workspace symlinks resolve to their real in-workspace target.
+ * The shared implementation lives in path-confinement.ts (Fase 1.3).
  */
 export async function pathInWorkspace(root: string, target: string): Promise<string> {
-  const base = await realpath(root);
-  const path = resolve(base, target);
-  if (relative(base, path).startsWith('..') || relative(base, path) === '..') throw new Error('path escapes workspace root');
-  return path;
+  return resolveConfinedPath(root, target);
 }
 
 export async function confined(root: string, target: string): Promise<string> {
@@ -74,7 +75,7 @@ async function pathSuggestion(root: string, requested: string): Promise<string |
   const wanted = basename(requested);
   if (!wanted || wanted === '.' || wanted === '/') return undefined;
   try {
-    const base = await realpath(root);
+    const base = canonicalWorkspaceRootSync(root);
     const matches: string[] = [];
     const walk = async (current: string, depth: number): Promise<void> => {
       if (depth > 6 || matches.length > 1) return;
@@ -126,7 +127,7 @@ async function resolveExistingPath(root: string, requested: string): Promise<{ t
 async function findUniqueOldString(root: string, oldString: string): Promise<string | undefined> {
   if (!oldString) return undefined;
   try {
-    const base = await realpath(root);
+    const base = canonicalWorkspaceRootSync(root);
     let found: string | undefined;
     let total = 0;
     const walk = async (current: string, depth: number): Promise<void> => {
@@ -140,7 +141,7 @@ async function findUniqueOldString(root: string, oldString: string): Promise<str
           try {
             const info = await stat(full);
             if (info.size > 200_000) continue;
-            const data = await readFile(full, 'utf8');
+            const data = (await readConfinedFile(root, full)).toString('utf8');
             const count = data.split(oldString).length - 1;
             if (count > 0) { total += count; found = relative(base, full); }
           } catch { /* ignore unreadable/binary files */ }
@@ -176,7 +177,7 @@ type ReadRangeArgs = { start_line?: unknown; end_line?: unknown; offset?: unknow
 async function serveOneFile(root: string, requestedPath: string, a: ReadRangeArgs): Promise<ToolResult> {
   try {
     const resolved = await resolveExistingPath(root, requestedPath);
-    const data = await readFile(resolved.target, 'utf8');
+    const data = (await readConfinedFile(root, resolved.target)).toString('utf8');
     const lines = data.split('\n');
     const total = lines.length;
     // offset is the 1-based first line (same anchor as start_line; offset wins).
@@ -273,9 +274,7 @@ export const writeFileTool: ToolDefinition = {
     const a = args as { path?: unknown; content?: unknown };
     if (typeof a.path !== 'string' || typeof a.content !== 'string') return { call_id: '', status: 'error', output: 'path and content must be strings', truncated: false, meta: {} };
     try {
-      const target = await pathInWorkspace(context.workspaceRoot, a.path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, a.content, 'utf8');
+      await writeConfinedFile(context.workspaceRoot, a.path, a.content, { encoding: 'utf8' });
       return { call_id: '', status: 'ok', output: `wrote ${a.path}`, truncated: false, meta: { path: a.path, bytes: Buffer.byteLength(a.content) } };
     }
     catch (error) { return { call_id: '', status: 'error', output: String(error), truncated: false, meta: {} }; }
@@ -289,8 +288,7 @@ export const createDirTool: ToolDefinition = {
     const a = args as { path?: unknown };
     if (typeof a.path !== 'string' || a.path.trim().length === 0) return { call_id: '', status: 'error', output: 'path must be a non-empty string', truncated: false, meta: {} };
     try {
-      const target = await pathInWorkspace(context.workspaceRoot, a.path);
-      await mkdir(target, { recursive: true });
+      await ensureConfinedDir(context.workspaceRoot, a.path);
       return { call_id: '', status: 'ok', output: `created directory ${a.path}`, truncated: false, meta: { path: a.path } };
     } catch (error) { return { call_id: '', status: 'error', output: String(error), truncated: false, meta: {} }; }
   },
@@ -402,7 +400,7 @@ export const editFileTool: ToolDefinition = {
         replacements += outcome.occurrences;
         if (outcome.tolerant) tolerantNotes.push(`note: edit ${specs.length > 1 ? `${index + 1} ` : ''}matched with whitespace tolerance — the file's own indentation was kept; verify that block below.`);
       }
-      await writeFile(target, current, 'utf8');
+      await writeConfinedFile(context.workspaceRoot, target, current, { encoding: 'utf8' });
       const outputText = headOverride
         ? [headOverride, ...tolerantNotes, ...(hunkPreview(content, current) ? ['changed hunk now in the file:', hunkPreview(content, current)] : [])].join('\n')
         : editSuccessOutput('edited', shownPath, specs.length, replacements, tolerantNotes, content, current);
@@ -411,7 +409,7 @@ export const editFileTool: ToolDefinition = {
 
     try {
       const resolved = await resolveExistingPath(context.workspaceRoot, a.path);
-      const data = await readFile(resolved.target, 'utf8');
+      const data = (await readConfinedFile(context.workspaceRoot, resolved.target)).toString('utf8');
       const result = await applyTo(resolved.target, resolved.resolvedPath ?? a.path, data);
       if (result.status === 'error' && single && result.meta.matches === 0) {
         // Legacy retarget: the model named the wrong file but the anchor
@@ -419,7 +417,7 @@ export const editFileTool: ToolDefinition = {
         const byContent = await findUniqueOldString(context.workspaceRoot, single.old_string);
         if (byContent && byContent !== (resolved.resolvedPath ?? a.path)) {
           const target = await pathInWorkspace(context.workspaceRoot, byContent);
-          const content = await readFile(target, 'utf8');
+          const content = (await readConfinedFile(context.workspaceRoot, target)).toString('utf8');
           const retargeted = await applyTo(target, byContent, content, `edited ${byContent} (resolved from ${a.path} by unique old_string match)`);
           if (retargeted.status === 'ok') return retargeted;
         }
@@ -429,12 +427,15 @@ export const editFileTool: ToolDefinition = {
       }
       return result;
     } catch (error) {
+      if (String(error).includes('escapes workspace root')) {
+        return { call_id: '', status: 'error', output: String(error), truncated: false, meta: {} };
+      }
       if (single) {
         const byContent = await findUniqueOldString(context.workspaceRoot, single.old_string);
         if (byContent) {
           try {
             const target = await pathInWorkspace(context.workspaceRoot, byContent);
-            const content = await readFile(target, 'utf8');
+            const content = (await readConfinedFile(context.workspaceRoot, target)).toString('utf8');
             const retargeted = await applyTo(target, byContent, content, `edited ${byContent} (resolved from ${a.path} by unique old_string match)`);
             if (retargeted.status === 'ok') return retargeted;
           } catch { /* fall through to original error */ }
@@ -462,10 +463,10 @@ export const editSearchReplaceTool: ToolDefinition = {
     if (typeof a.path !== 'string' || typeof a.replacements !== 'string') return { call_id: '', status: 'error', output: 'path and replacements must be strings', truncated: false, meta: {} };
     try {
       const resolved = await resolveExistingPath(context.workspaceRoot, a.path);
-      const data = await readFile(resolved.target, 'utf8');
+      const data = (await readConfinedFile(context.workspaceRoot, resolved.target)).toString('utf8');
       const applied = applySearchReplace(data, a.replacements, a.path);
       if ('error' in applied) return { call_id: '', status: 'error', output: applied.error, truncated: false, meta: { path: a.path, reason: 'search_replace_mismatch' } };
-      await writeFile(resolved.target, applied.content, 'utf8');
+      await writeConfinedFile(context.workspaceRoot, resolved.target, applied.content, { encoding: 'utf8' });
       const shownPath = resolved.resolvedPath ?? a.path;
       const hunk = hunkPreview(data, applied.content);
       const outputText = [

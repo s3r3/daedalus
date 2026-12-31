@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import PptxGenJSModule from 'pptxgenjs';
 
@@ -31,9 +31,10 @@ interface PptxInstance {
 }
 type PptxCtor = new () => PptxInstance;
 const PptxGenJS = ((PptxGenJSModule as unknown as { default?: unknown }).default ?? PptxGenJSModule) as unknown as PptxCtor;
-import { deckPaths, slugifyTitle, type DeckSpec, type DeckTheme, type Slide } from './deck.ts';
+import { slugifyTitle, type DeckSpec, type DeckTheme, type Slide } from './deck.ts';
+import { resolveConfinedPathSync, writeConfinedFile } from '../path-confinement.ts';
 import { exportTemplateDeckToPptx } from './export-template.ts';
-import { pptxTemplatesDir, readPptxTemplateSync } from './pptx-template.ts';
+import { readPptxTemplateSync } from './pptx-template.ts';
 import {
   builtinKindOfLayout,
   builtinTemplateForTheme,
@@ -197,6 +198,24 @@ function titleBlock(slide: PptxSlide, slideSpec: Slide, title: string, ctx: Ctx)
   addTitleBar(slide, title, ctx);
 }
 
+function confinedAssetPath(root: string, dir: string, name: string): string {
+  if (!name) return '';
+  try {
+    const path = resolveConfinedPathSync(root, join(dir, basename(name)));
+    return existsSync(path) ? path : '';
+  } catch {
+    return '';
+  }
+}
+
+function deckAssetPath(root: string, name: string): string {
+  return confinedAssetPath(root, join('deck', 'assets'), name);
+}
+
+function templateAssetPath(root: string, name: string): string {
+  return confinedAssetPath(root, '.daedalus/slide-templates', name);
+}
+
 /**
  * Embeds a deck asset (deck/assets/<name>) into rect r when the file truly
  * exists on disk; otherwise draws the same labelled placeholder box the Web
@@ -205,7 +224,7 @@ function titleBlock(slide: PptxSlide, slideSpec: Slide, title: string, ctx: Ctx)
  * same lookup for their legacy rects).
  */
 function placeImage(slide: PptxSlide, root: string, name: string, alt: string, r: Rect, ctx: Ctx, fontSize = 13): void {
-  const imgPath = name ? join(deckPaths(root).assetsDir, basename(name)) : '';
+  const imgPath = deckAssetPath(root, name);
   if (imgPath && existsSync(imgPath)) {
     slide.addImage({ path: imgPath, x: r.x, y: r.y, w: r.w, h: r.h, altText: alt || name });
   } else {
@@ -238,7 +257,7 @@ function renderTemplateSlide(slide: PptxSlide, slideSpec: Slide, deck: DeckSpec,
   const page = template?.pages?.[ref.page];
   const slots = rec(slideSpec.content.slots);
   const themeBackground = (): void => {
-    const bgImagePath = deck.theme.backgroundImage ? join(deckPaths(root).assetsDir, basename(deck.theme.backgroundImage)) : '';
+    const bgImagePath = deck.theme.backgroundImage ? deckAssetPath(root, deck.theme.backgroundImage) : '';
     slide.background = bgImagePath && existsSync(bgImagePath) ? { path: bgImagePath } : { color: ctx.bg };
   };
   if (!page) {
@@ -250,7 +269,7 @@ function renderTemplateSlide(slide: PptxSlide, slideSpec: Slide, deck: DeckSpec,
     });
     return;
   }
-  const pageBgImage = page.background?.imageFile ? join(pptxTemplatesDir(root), page.background.imageFile) : '';
+  const pageBgImage = page.background?.imageFile ? templateAssetPath(root, page.background.imageFile) : '';
   if (pageBgImage && existsSync(pageBgImage)) slide.background = { path: pageBgImage };
   else if (page.background?.color) slide.background = { color: hex(page.background.color, ctx.bg) };
   else themeBackground();
@@ -278,7 +297,7 @@ function renderTemplateSlide(slide: PptxSlide, slideSpec: Slide, deck: DeckSpec,
       // placeholder when the file is gone — never a false image.
       placeImage(slide, root, chosen, chosen, r, ctx);
     } else if (slot.imageFile) {
-      const originalPath = join(pptxTemplatesDir(root), slot.imageFile);
+      const originalPath = templateAssetPath(root, slot.imageFile);
       if (existsSync(originalPath)) {
         slide.addImage({ path: originalPath, x: r.x, y: r.y, w: r.w, h: r.h, altText: slot.imageFile });
       } else {
@@ -302,7 +321,7 @@ function renderSlide(pptx: PptxInstance, slideSpec: Slide, deck: DeckSpec, root:
   // the template was applied) paints behind everything, exactly like the
   // canvas; the theme background color stays the honest fallback when the
   // file is gone.
-  const bgImagePath = deck.theme.backgroundImage ? join(deckPaths(root).assetsDir, basename(deck.theme.backgroundImage)) : '';
+  const bgImagePath = deck.theme.backgroundImage ? deckAssetPath(root, deck.theme.backgroundImage) : '';
   slide.background = bgImagePath && existsSync(bgImagePath) ? { path: bgImagePath } : { color: ctx.bg };
   slide.color = ctx.fg;
   // The built-in template's furniture paints above the background and
@@ -353,7 +372,7 @@ function renderSlide(pptx: PptxInstance, slideSpec: Slide, deck: DeckSpec, root:
       const txtX = side === 'left' ? 7.1 : 0.6;
       const ir = rectFor(slideSpec, 'image', { x: imgX, y: 1.55, w: 5.6, h: 4.9 });
       const imageName = str(c.image);
-      const imgPath = imageName ? join(deckPaths(root).assetsDir, basename(imageName)) : '';
+      const imgPath = deckAssetPath(root, imageName);
       if (imgPath && existsSync(imgPath)) {
         slide.addImage({ path: imgPath, x: ir.x, y: ir.y, w: ir.w, h: ir.h, altText: str(c.alt) || imageName });
       } else {
@@ -717,7 +736,7 @@ function renderSlide(pptx: PptxInstance, slideSpec: Slide, deck: DeckSpec, root:
       tiles.forEach((tile, i) => {
         const r = rectFor(slideSpec, `tile-${i}`, defaults[i]!);
         const imageName = str(tile.image);
-        const imgPath = imageName ? join(deckPaths(root).assetsDir, basename(imageName)) : '';
+        const imgPath = deckAssetPath(root, imageName);
         if (imgPath && existsSync(imgPath)) {
           slide.addImage({ path: imgPath, x: r.x, y: r.y, w: r.w, h: r.h, altText: str(tile.alt) || imageName });
         } else {
@@ -1138,8 +1157,6 @@ export async function exportDeckToPptx(deckInput: DeckSpec, root: string, option
       ? 'Deck template PPT diekspor dengan kulit lain: desain template digambar ulang via ekspor aproksimasi, bukan kloning fidelitas penuh.'
       : 'Sebagian slide memakai template PPT dan sebagian tidak; slide template digambar via ekspor aproksimasi (desain template tidak dipertahankan penuh).';
   }
-  const paths = deckPaths(root);
-  await mkdir(paths.dir, { recursive: true });
 
   const dark = deck.theme.dark !== false;
   const accent = hex(deck.theme.accent, '6B50FF');
@@ -1170,10 +1187,9 @@ export async function exportDeckToPptx(deckInput: DeckSpec, root: string, option
   deck.slides.forEach((s, index) => renderSlide(pptx, s, deck, root, ctx, index));
 
   const fileName = `${slugifyTitle(deck.title)}${options.fileSuffix ? `-${options.fileSuffix}` : ''}.pptx`;
-  const outPath = join(paths.dir, fileName);
   const data = await pptx.write({ outputType: 'nodebuffer' });
   const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
-  await writeFile(outPath, buf);
+  const outPath = await writeConfinedFile(root, join('deck', fileName), buf);
   const info = await stat(outPath);
   return { relativePath: `deck/${fileName}`, bytes: info.size, slideCount: deck.slides.length, ...(templateNote ? { note: templateNote } : {}) };
 }

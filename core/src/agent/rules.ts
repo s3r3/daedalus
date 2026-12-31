@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readConfinedFile } from '../path-confinement.ts';
 
 /**
  * Project rules (rules-file / microagent concept): standing instructions a
@@ -43,7 +44,7 @@ export async function loadProjectRules(workspaceRoot: string, options: ProjectRu
   for (const relative of PROJECT_RULES_FILES) {
     let content: string;
     try {
-      content = await readFile(join(workspaceRoot, relative), 'utf8');
+      content = (await readConfinedFile(workspaceRoot, relative)).toString('utf8');
     } catch {
       continue;
     }

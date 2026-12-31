@@ -1,6 +1,13 @@
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { writeFileAtomicSync } from "./fs-atomic.ts";
-import { dirname, join, resolve, sep } from "node:path";
+import {
+  canonicalWorkspaceRootSync,
+  ensureConfinedDirSync,
+  readConfinedFileSync,
+  resolveConfinedPathSync,
+  writeConfinedFileSync,
+} from "./path-confinement.ts";
+import { join } from "node:path";
 import type { Event, EventType } from "./contracts.ts";
 import type { WorktreeRecord } from "./worktree.ts";
 
@@ -351,13 +358,15 @@ export class TaskStore {
     return join(this.taskDir(taskId), "backups");
   }
 
-  #manifestPath(taskId: string): string {
-    return join(this.backupsDir(taskId), "index.json");
+  /** Canonical backups dir, confined to the store root (symlink-safe). */
+  #backupsDirConfined(taskId: string): string {
+    this.taskDir(taskId); // validates the id segment
+    return resolveConfinedPathSync(this.root, join("tasks", taskId, "backups"));
   }
 
   #readManifest(taskId: string): BackupEntry[] {
     try {
-      const parsed = JSON.parse(readFileSync(this.#manifestPath(taskId), "utf8")) as unknown;
+      const parsed = JSON.parse(readConfinedFileSync(this.#backupsDirConfined(taskId), "index.json").toString("utf8")) as unknown;
       if (!Array.isArray(parsed)) return [];
       return parsed.filter((entry): entry is BackupEntry =>
         typeof entry === "object" && entry !== null
@@ -372,19 +381,26 @@ export class TaskStore {
    * Record the pre-mutation state of one workspace file. The first record
    * for a path wins; later mutations in the same task keep the original.
    * `content === null` means the file did not exist before the task.
+   * The recorded path must stay inside the backups directory: a `../` or
+   * symlinked component must never turn a checkpoint into a write outside
+   * the task store.
    */
   recordBackup(taskId: string, relativePath: string, content: string | null): void {
     const entries = this.#readManifest(taskId);
     if (entries.some((entry) => entry.path === relativePath)) return;
-    const dir = this.backupsDir(taskId);
-    mkdirSync(dir, { recursive: true });
+    this.taskDir(taskId);
+    const dir = ensureConfinedDirSync(this.root, join("tasks", taskId, "backups"));
+    // Validate even for `created` markers: the manifest path is later
+    // joined back onto both the backups dir and the workspace.
+    const target = resolveConfinedPathSync(dir, relativePath);
+    if (target === dir) throw new Error(`refusing to record backup for ${relativePath}: escapes workspace root`);
     if (content !== null) {
-      const target = join(dir, relativePath);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content, "utf8");
+      writeConfinedFileSync(dir, relativePath, content, { encoding: "utf8" });
     }
     entries.push({ path: relativePath, created: content === null });
-    writeFileAtomicSync(this.#manifestPath(taskId), JSON.stringify(entries, null, 2));
+    // Atomic rename inside the canonical backups dir: replaces the
+    // manifest entry itself, never follows a symlinked index.json.
+    writeFileAtomicSync(join(dir, "index.json"), JSON.stringify(entries, null, 2));
   }
 
   /** Files this task can rewind: each entry is a workspace-relative path. */
@@ -396,8 +412,9 @@ export class TaskStore {
    * Rewind the workspace to the state recorded by `recordBackup`: backed-up
    * files are overwritten with their original content and files the task
    * created are deleted. Only recorded files are touched. Every target is
-   * validated to stay inside the workspace root before anything is written;
-   * a single escaping path refuses the whole restore.
+   * canonicalized through the shared confinement helper before anything
+   * is written; a single escaping path (including through a symlink)
+   * refuses the whole restore.
    */
   restoreTask(taskId: string, workspaceRoot?: string): { restored: string[]; deleted: string[] } {
     const entries = this.#readManifest(taskId);
@@ -405,33 +422,44 @@ export class TaskStore {
     const state = this.loadState<{ repo_path?: string }>(taskId);
     const base = workspaceRoot ?? state?.repo_path;
     if (!base) throw new Error(`cannot restore task ${taskId}: workspace root unknown (no recorded repo_path)`);
-    const root = resolve(base);
+    const rootReal = canonicalWorkspaceRootSync(base);
+    const backupsDir = this.#backupsDirConfined(taskId);
+    // Preflight every entry (target + backup content) before mutating.
     const targets = entries.map((entry) => {
-      const target = resolve(root, entry.path);
-      if (target === root || !target.startsWith(root + sep)) {
+      let target: string;
+      try {
+        target = entry.created
+          ? resolveConfinedPathSync(base, entry.path, { finalSymlink: "preserve" })
+          : resolveConfinedPathSync(base, entry.path);
+      } catch {
         throw new Error(`refusing to restore ${entry.path}: escapes workspace root`);
       }
-      return { entry, target };
+      if (target === rootReal) {
+        throw new Error(`refusing to restore ${entry.path}: escapes workspace root`);
+      }
+      let content: string | undefined;
+      if (!entry.created) {
+        try {
+          content = readConfinedFileSync(backupsDir, entry.path).toString("utf8");
+        } catch {
+          throw new Error(`cannot restore task ${taskId}: backup content missing for ${entry.path}`);
+        }
+      }
+      return { entry, target, content };
     });
     const restored: string[] = [];
     const deleted: string[] = [];
-    for (const { entry, target } of targets) {
+    for (const { entry, target, content } of targets) {
       if (entry.created) {
         try {
-          if (statSync(target).isDirectory()) continue;
+          const info = lstatSync(target);
+          if (info.isDirectory()) continue;
         } catch { /* already gone */ }
         rmSync(target, { force: true });
         deleted.push(entry.path);
         continue;
       }
-      let content: string;
-      try {
-        content = readFileSync(join(this.backupsDir(taskId), entry.path), "utf8");
-      } catch {
-        throw new Error(`cannot restore task ${taskId}: backup content missing for ${entry.path}`);
-      }
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content, "utf8");
+      writeConfinedFileSync(base, entry.path, content ?? "", { encoding: "utf8" });
       restored.push(entry.path);
     }
     return { restored, deleted };

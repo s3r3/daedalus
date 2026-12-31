@@ -1,8 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { ToolDefinition } from '../tools/registry.ts';
 import type { ToolResult } from '../contracts.ts';
 import { McpClient, isPlainObject, sanitizeToolSegment, type McpRemoteTool, type McpServerConfig } from './client.ts';
+import { readConfinedFile, resolveConfinedPathSync } from '../path-confinement.ts';
 
 export type { McpServerConfig } from './client.ts';
 
@@ -22,11 +21,15 @@ export const MCP_CONFIG_RELATIVE_PATH = '.daedalus/mcp.json';
  * problem string instead of throwing, so a broken config never bricks a run.
  */
 export async function loadMcpConfig(workspaceRoot: string): Promise<{ servers: McpServerConfig[]; problems: string[] }> {
-  const path = join(workspaceRoot, MCP_CONFIG_RELATIVE_PATH);
   let raw: string;
   try {
-    raw = await readFile(path, 'utf8');
-  } catch {
+    // Confined read: a symlinked `.daedalus/` or `mcp.json` pointing
+    // outside the workspace must not supply server definitions.
+    raw = (await readConfinedFile(workspaceRoot, MCP_CONFIG_RELATIVE_PATH)).toString('utf8');
+  } catch (error) {
+    if (String(error).includes('escapes workspace root')) {
+      return { servers: [], problems: [`${MCP_CONFIG_RELATIVE_PATH}: refused — config path escapes the workspace root (symlink?)`] };
+    }
     return { servers: [], problems: [] };
   }
   let parsed: unknown;
@@ -56,6 +59,63 @@ export async function loadMcpConfig(workspaceRoot: string): Promise<{ servers: M
     });
   }
   return { servers, problems };
+}
+
+
+const MCP_PATH_KEYS = new Set([
+  'path', 'paths', 'file', 'files', 'filepath', 'file_path', 'filename', 'file_name',
+  'directory', 'dir', 'cwd', 'root', 'workspace', 'workspace_root', 'uri',
+]);
+
+/**
+ * Validate path-shaped MCP tool arguments against the workspace before the
+ * call leaves Daedalus. MCP servers are separate processes and are not
+ * filesystem-sandboxed by Daedalus yet (Fase 1.5), so the harness must not
+ * hand them a path that resolves outside the workspace through `../`, an
+ * absolute spelling, a UNC/drive spelling, `~` expansion, or a symlink.
+ * Only well-known path argument names are inspected; other strings are
+ * opaque tool data. Returns an error message, or undefined when clean.
+ */
+export function validateMcpPathArguments(args: unknown, workspaceRoot: string): string | undefined {
+  const visit = (value: unknown, key: string | undefined): string | undefined => {
+    if (typeof value === 'string') {
+      if (!key || !MCP_PATH_KEYS.has(key) || value.trim().length === 0) return undefined;
+      let candidate = value.trim();
+      if (/^file:/i.test(candidate)) {
+        try {
+          candidate = decodeURIComponent(new URL(candidate).pathname);
+        } catch {
+          return `MCP path argument "${key}" is not a valid file URI`;
+        }
+      } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) {
+        return undefined; // non-file URI: not a filesystem path
+      }
+      if (candidate === '~' || candidate.startsWith('~/') || candidate.startsWith('~\\')) {
+        return `MCP path argument "${key}" escapes the workspace root (home-relative path)`;
+      }
+      try {
+        resolveConfinedPathSync(workspaceRoot, candidate);
+      } catch {
+        return `MCP path argument "${key}" escapes the workspace root`;
+      }
+      return undefined;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const problem = visit(item, key);
+        if (problem) return problem;
+      }
+      return undefined;
+    }
+    if (isPlainObject(value)) {
+      for (const [childKey, childValue] of Object.entries(value)) {
+        const problem = visit(childValue, childKey.toLowerCase());
+        if (problem) return problem;
+      }
+    }
+    return undefined;
+  };
+  return visit(args, undefined);
 }
 
 const MAX_TOOL_OUTPUT = 16_000;
@@ -127,7 +187,17 @@ export class McpManager {
       description: remote.description ? `[MCP ${serverName}] ${remote.description}` : `[MCP ${serverName}] MCP tool ${remote.name}.`,
       inputSchema: remote.inputSchema,
       mutating: true,
-      async execute(args): Promise<ToolResult> {
+      async execute(args, context): Promise<ToolResult> {
+        const pathProblem = validateMcpPathArguments(args, context.workspaceRoot);
+        if (pathProblem) {
+          return {
+            call_id: '',
+            status: 'error',
+            output: `${pathProblem} — MCP tool ${remote.name} was not called.`,
+            truncated: false,
+            meta: { mcp_server: serverName, mcp_tool: remote.name, reason: 'path_escape' },
+          };
+        }
         try {
           const outcome = await client.callTool(remote.name, args);
           const output = outcome.text.length > MAX_TOOL_OUTPUT

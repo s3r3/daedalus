@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import type { ChatOptions, LLMProvider } from '../providers/llm/types.ts';
 import { TokenBudgetExhaustedError, isTokenBudgetExhausted } from '../contracts.ts';
 import type { TokenBudget } from '../contracts.ts';
@@ -29,6 +28,7 @@ import {
 import { decisionCounts } from './validate.ts';
 import { inspectDocxStyles, parseStyleInstruction, proposeStyleOps, applyStyleOps } from './style-ops.ts';
 import { DokumenWebTools, type SearchHit } from './web.ts';
+import { resolveConfinedPath } from '../path-confinement.ts';
 
 export type { DokumenSubMode } from './document.ts';
 
@@ -198,7 +198,7 @@ export class DokumenEngine {
     // Ingest: copy bytes in, hash for dedupe (an already-present file
     // is pointed at the existing source, never duplicated).
     for (const sourcePath of run.sources ?? []) {
-      const abs = resolve(root, sourcePath);
+      const abs = await resolveConfinedPath(root, sourcePath);
       const { source, added } = await ingestSourceFile(root, doc, abs, sourcePath);
       await appendAudit(root, doc.id, { action: 'ingest', detail: added ? `sumber masuk: ${source.filename}` : `duplikat terdeteksi (sha256 sama): ${source.filename}` });
       await writeDocument(root, doc);
@@ -490,7 +490,7 @@ export class DokumenEngine {
 
   async #runRelayout(root: string, doc: DocumentState, prompt: string, docxPath: string): Promise<string> {
     this.#stage(doc, 'Membaca gaya dokumen');
-    const abs = resolve(root, docxPath);
+    const abs = await resolveConfinedPath(root, docxPath);
     const current = await inspectDocxStyles(abs).catch((error: unknown) => {
       throw new Error(`tidak dapat membaca DOCX ${docxPath}: ${error instanceof Error ? error.message : String(error)}`);
     });

@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
 import { childEnv } from '../../secrets.ts';
-import { access, mkdir, readFile, stat } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ToolDefinition } from '../registry.ts';
 import type { ToolResult } from '../../contracts.ts';
 import { pathInWorkspace } from '../filesystem/index.ts';
+import { ensureConfinedDir, readConfinedFile } from '../../path-confinement.ts';
 
 /**
  * view_image: let the model actually LOOK at an image in the workspace
@@ -74,7 +75,7 @@ export const viewImageTool: ToolDefinition = {
           meta: { reason: 'too_large', path, bytes: info.size },
         };
       }
-      bytes = await readFile(absolute);
+      bytes = await readConfinedFile(context.workspaceRoot, absolute);
     } catch (error) {
       return { call_id: '', status: 'error', output: String(error), truncated: false, meta: { reason: 'read_failed', path } };
     }
@@ -244,7 +245,7 @@ export function createScreenshotTool(options: { resolveBrowser?: (env: NodeJS.Pr
         };
       }
       try {
-        await mkdir(dirname(absolute), { recursive: true });
+        await ensureConfinedDir(context.workspaceRoot, dirname(absolute));
       } catch (error) {
         return { call_id: '', status: 'error', output: `screenshot: could not prepare ${relPath}: ${(error as Error).message}`, truncated: false, meta: { reason: 'mkdir_failed', path: relPath } };
       }
@@ -255,7 +256,7 @@ export function createScreenshotTool(options: { resolveBrowser?: (env: NodeJS.Pr
       }
       let bytes: Buffer;
       try {
-        bytes = await readFile(absolute);
+        bytes = await readConfinedFile(context.workspaceRoot, absolute);
       } catch {
         return {
           call_id: '',

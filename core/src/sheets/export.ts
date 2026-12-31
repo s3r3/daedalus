@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { childEnv } from '../secrets.ts';
 import { accessSync, constants, existsSync } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,7 @@ import {
   type WorkbookSpec,
 } from './workbook.ts';
 import { workbookPaths } from './store.ts';
+import { ensureConfinedDir, readConfinedFile, writeConfinedFile } from '../path-confinement.ts';
 
 /**
  * Export stage. exceljs writes values, live formulas, number formats,
@@ -137,11 +138,9 @@ export async function exportWorkbookToXlsx(
   root: string,
   opts: { sidecar?: boolean; sidecarSeams?: SidecarResolveSeams } = {},
 ): Promise<SheetExportRecord> {
-  const paths = workbookPaths(root);
-  await mkdir(paths.dir, { recursive: true });
-  const outPath = join(paths.dir, `${slugifyTitle(workbook.title)}.xlsx`);
+  workbookPaths(root);
   const wb = await buildExcelJsWorkbook(workbook);
-  await wb.xlsx.writeFile(outPath);
+  const outPath = await writeConfinedFile(root, join('workbook', `${slugifyTitle(workbook.title)}.xlsx`), Buffer.from(await wb.xlsx.writeBuffer()));
   let record: SheetExportRecord = {
     at: new Date().toISOString(),
     path: outPath,
@@ -198,7 +197,7 @@ export function dashboardComposition(workbook: WorkbookSpec, charts?: Array<{ sh
  */
 export async function appendFormulaSummaryFallback(root: string, workbook: WorkbookSpec, xlsxPath: string): Promise<void> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(xlsxPath);
+  await wb.xlsx.load(await readConfinedFile(root, xlsxPath) as never);
   const pivots = workbook.sheets.flatMap((s) => s.pivots ?? []);
   if (pivots.length === 0) return;
   const ws = wb.getWorksheet('Ringkasan') ?? wb.addWorksheet('Ringkasan');
@@ -254,8 +253,7 @@ export async function appendFormulaSummaryFallback(root: string, workbook: Workb
     row += 1;
   }
   wb.calcProperties.fullCalcOnLoad = true;
-  await wb.xlsx.writeFile(xlsxPath);
-  void root;
+  await writeConfinedFile(root, xlsxPath, Buffer.from(await wb.xlsx.writeBuffer()));
 }
 
 export function exportSheetToCsvText(workbook: WorkbookSpec, sheetName: string): { ok: true; text: string } | { ok: false; issues: string[] } {
@@ -289,14 +287,13 @@ export async function exportWorkbookCsv(
   sheetName?: string,
 ): Promise<SheetExportRecord[]> {
   const paths = workbookPaths(root);
-  await mkdir(paths.dir, { recursive: true });
+  await ensureConfinedDir(root, 'workbook');
   const records: SheetExportRecord[] = [];
   const targets = sheetName ? workbook.sheets.filter((s) => s.name === sheetName) : workbook.sheets;
   for (const sheet of targets) {
     const csv = exportSheetToCsvText(workbook, sheet.name);
     if (!csv.ok) continue;
-    const outPath = join(paths.dir, `${slugifyTitle(workbook.title)}-${slugifyTitle(sheet.name)}.csv`);
-    await writeFile(outPath, csv.text, 'utf8');
+    const outPath = await writeConfinedFile(root, join('workbook', `${slugifyTitle(workbook.title)}-${slugifyTitle(sheet.name)}.csv`), csv.text, { encoding: 'utf8' });
     records.push({ at: new Date().toISOString(), path: outPath, format: 'csv', bytes: Buffer.byteLength(csv.text), via: 'exceljs', note: 'nilai formula dievaluasi core saat ekspor CSV' });
   }
   return records;

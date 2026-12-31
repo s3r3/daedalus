@@ -15,10 +15,10 @@
 // that carries its source package. Anything else (mixed decks, skin-only
 // templates, templates imported before v3) keeps the pptxgenjs path.
 import JSZip from 'jszip';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { deckPaths, slugifyTitle, type DeckSpec } from './deck.ts';
+import { slugifyTitle, type DeckSpec } from './deck.ts';
+import { confinedExistsSync, readConfinedFile, writeConfinedFile } from '../path-confinement.ts';
 import { matchPageAddresses, type PptxTemplatePageAddress } from './pptx-pages.ts';
 import { readPptxTemplateSource, type PptxTemplate } from './pptx-template.ts';
 import { createShapeKeyer, leafShapeKey, splitTopLevelElements, walkShapeTree } from './xml-shape-utils.ts';
@@ -366,12 +366,11 @@ export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, tem
         if (slotAddress.kind !== 'image') continue;
         const chosen = rawSlots[slotAddress.key];
         if (typeof chosen !== 'string' || chosen === '' || basename(chosen) !== chosen) continue;
-        const assetPath = join(deckPaths(root).assetsDir, chosen);
-        if (!existsSync(assetPath)) continue;
+        if (!confinedExistsSync(root, join('deck', 'assets', chosen))) continue;
         const ext = extname(chosen).toLowerCase();
         if (!IMAGE_CONTENT_TYPES[ext]) continue;
         const swapPart = `ppt/media/daedalus-swap-${(swapSeq += 1)}${ext}`;
-        swapParts.push({ part: swapPart, bytes: await readFile(assetPath) });
+        swapParts.push({ part: swapPart, bytes: await readConfinedFile(root, join('deck', 'assets', chosen)) });
         swapExts.add(ext);
         const rels = parseRelEntries(outRels ?? '');
         const rel = rels.find((r) => slotAddress.embedId !== undefined && r.id === slotAddress.embedId)
@@ -420,12 +419,9 @@ export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, tem
   zip.file('ppt/_rels/presentation.xml.rels', rebuiltPresRels);
   zip.file('[Content_Types].xml', contentTypes);
 
-  const paths = deckPaths(root);
-  await mkdir(paths.dir, { recursive: true });
   const fileName = `${slugifyTitle(deck.title)}${options.fileSuffix ? `-${options.fileSuffix}` : ''}.pptx`;
-  const outPath = join(paths.dir, fileName);
   const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-  await writeFile(outPath, buffer);
+  const outPath = await writeConfinedFile(root, join('deck', fileName), buffer);
   const info = await stat(outPath);
   return { relativePath: `deck/${fileName}`, bytes: info.size, slideCount: deck.slides.length };
 }

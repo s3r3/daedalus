@@ -1,9 +1,17 @@
 import JSZip from 'jszip';
 import { inflateSync } from 'node:zlib';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { statSync } from 'node:fs';
+import { readdir, rm, stat } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { deckPaths, slugifyTitle, type DeckTheme } from './deck.ts';
+import { slugifyTitle, type DeckTheme } from './deck.ts';
+import {
+  confinedExistsSync,
+  ensureConfinedDir,
+  readConfinedFile,
+  readConfinedFileSync,
+  resolveConfinedPathSync,
+  writeConfinedFile,
+} from '../path-confinement.ts';
 import {
   extractPptxPageAddresses,
   extractPptxPages,
@@ -116,7 +124,7 @@ export const PPT_TEMPLATES_DIR = '.daedalus/slide-templates';
 export const MAX_PPTX_TEMPLATE_BYTES = 100 * 1024 * 1024;
 
 export function pptxTemplatesDir(root: string): string {
-  return join(root, PPT_TEMPLATES_DIR);
+  return resolveConfinedPathSync(root, PPT_TEMPLATES_DIR);
 }
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -503,7 +511,7 @@ function sourceFileNameFor(id: string): string {
  * disk cannot deliver.
  */
 function templateHasSource(dir: string, id: string): boolean {
-  return existsSync(join(dir, sourceFileNameFor(id)));
+  return confinedExistsSync(dir, sourceFileNameFor(id));
 }
 
 export async function savePptxTemplate(root: string, input: { fileName: string; bytes: Uint8Array }): Promise<PptxTemplate> {
@@ -515,8 +523,7 @@ export async function savePptxTemplate(root: string, input: { fileName: string; 
     throw new PptxTemplateError('pptx_too_large', `Template PPTX terlalu besar (maks ${Math.round(MAX_PPTX_TEMPLATE_BYTES / (1024 * 1024))} MB)`);
   }
   const extracted = await extractPptxDesign(input.bytes);
-  const dir = pptxTemplatesDir(root);
-  await mkdir(dir, { recursive: true });
+  const dir = await ensureConfinedDir(root, PPT_TEMPLATES_DIR);
 
   const stem = sourceFile.slice(0, -'.pptx'.length).trim() || 'Template PPT';
   const baseId = slugifyTitle(stem);
@@ -535,7 +542,7 @@ export async function savePptxTemplate(root: string, input: { fileName: string; 
   const reimport = nameMatches.find((t) => t.id === baseId) ?? (nameMatches.length === 1 ? nameMatches[0] : undefined);
   let id = reimport?.id ?? baseId;
   if (!reimport) {
-    for (let suffix = 2; existsSync(join(dir, `${id}.json`)); suffix += 1) {
+    for (let suffix = 2; confinedExistsSync(dir, `${id}.json`); suffix += 1) {
       id = `${baseId}-${suffix}`;
     }
   }
@@ -575,7 +582,7 @@ export async function savePptxTemplate(root: string, input: { fileName: string; 
     }
     for (const entry of entries) {
       if (entry.startsWith(`${id}.`) && entry !== `${id}.json`) {
-        await rm(join(dir, entry), { force: true });
+        await rm(resolveConfinedPathSync(dir, entry, { finalSymlink: 'preserve' }), { force: true }).catch(() => undefined);
       }
     }
   }
@@ -583,15 +590,15 @@ export async function savePptxTemplate(root: string, input: { fileName: string; 
   let backgroundImageFile: string | undefined;
   if (extracted.backgroundImage) {
     backgroundImageFile = `${id}.background${extracted.backgroundImage.extension}`;
-    await writeFile(join(dir, backgroundImageFile), extracted.backgroundImage.bytes);
+    await writeConfinedFile(dir, backgroundImageFile, extracted.backgroundImage.bytes);
   }
   if (pages) {
     for (const asset of pagesExtract.assets) {
-      await writeFile(join(dir, `${id}.${asset.file}`), asset.bytes);
+      await writeConfinedFile(dir, `${id}.${basename(asset.file)}`, asset.bytes);
     }
   }
   if (sourceFileName) {
-    await writeFile(join(dir, sourceFileName), input.bytes);
+    await writeConfinedFile(dir, sourceFileName, input.bytes);
   }
   // The persisted JSON never carries hasSource — it is derived at read
   // time from the file this save just wrote (or failed to write).
@@ -607,7 +614,7 @@ export async function savePptxTemplate(root: string, input: { fileName: string; 
     ...(sourceFileName ? { sourceFileName } : {}),
     ...(sourceAddresses ? { sourceAddresses } : {}),
   };
-  await writeFile(join(dir, `${id}.json`), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  await writeConfinedFile(dir, `${id}.json`, `${JSON.stringify(record, null, 2)}\n`, { encoding: 'utf8' });
   return { ...record, hasSource: templateHasSource(dir, id) };
 }
 
@@ -623,7 +630,7 @@ export async function listPptxTemplates(root: string): Promise<PptxTemplate[]> {
   for (const entry of entries) {
     if (!entry.endsWith('.json')) continue;
     try {
-      const parsed: unknown = JSON.parse(await readFile(join(dir, entry), 'utf8'));
+      const parsed: unknown = JSON.parse((await readConfinedFile(dir, entry)).toString('utf8'));
       if (isPptxTemplate(parsed)) templates.push({ ...parsed, hasSource: templateHasSource(dir, parsed.id) });
     } catch {
       // A corrupt stored template is skipped, never fatal to the list.
@@ -636,7 +643,7 @@ export async function getPptxTemplate(root: string, id: string): Promise<PptxTem
   assertTemplateId(id);
   try {
     const dir = pptxTemplatesDir(root);
-    const parsed: unknown = JSON.parse(await readFile(join(dir, `${id}.json`), 'utf8'));
+    const parsed: unknown = JSON.parse((await readConfinedFile(dir, `${id}.json`)).toString('utf8'));
     return isPptxTemplate(parsed) ? { ...parsed, hasSource: templateHasSource(dir, parsed.id) } : undefined;
   } catch {
     return undefined;
@@ -647,7 +654,7 @@ export async function readPptxTemplateBackground(root: string, id: string): Prom
   const template = await getPptxTemplate(root, id);
   if (!template?.backgroundImageFile) return undefined;
   try {
-    const bytes = await readFile(join(pptxTemplatesDir(root), template.backgroundImageFile));
+    const bytes = await readConfinedFile(root, join(PPT_TEMPLATES_DIR, basename(template.backgroundImageFile)));
     return { bytes, fileName: template.backgroundImageFile };
   } catch {
     return undefined;
@@ -666,7 +673,7 @@ export async function readPptxTemplateSource(root: string, id: string): Promise<
   if (!ID_PATTERN.test(id)) return undefined;
   const template = await getPptxTemplate(root, id);
   if (!template?.sourceFileName) return undefined;
-  const path = join(pptxTemplatesDir(root), template.sourceFileName);
+  const path = resolveConfinedPathSync(root, join(PPT_TEMPLATES_DIR, basename(template.sourceFileName)));
   let mtimeMs: number;
   try {
     mtimeMs = (await stat(path)).mtimeMs;
@@ -681,7 +688,7 @@ export async function readPptxTemplateSource(root: string, id: string): Promise<
   }
   let bytes: Buffer | undefined;
   try {
-    bytes = await readFile(path);
+    bytes = await readConfinedFile(root, path);
   } catch {
     bytes = undefined;
   }
@@ -692,8 +699,7 @@ export async function readPptxTemplateSource(root: string, id: string): Promise<
 export async function deletePptxTemplate(root: string, id: string): Promise<boolean> {
   assertTemplateId(id);
   const dir = pptxTemplatesDir(root);
-  const jsonPath = join(dir, `${id}.json`);
-  if (!existsSync(jsonPath)) return false;
+  if (!confinedExistsSync(dir, `${id}.json`)) return false;
   // Removes the JSON and every stored asset of this template (`<id>.*`:
   // the v1 master background plus any v2 page backgrounds/pictures).
   let entries: string[] = [];
@@ -704,7 +710,7 @@ export async function deletePptxTemplate(root: string, id: string): Promise<bool
   }
   for (const entry of entries) {
     if (entry === `${id}.json` || entry.startsWith(`${id}.`)) {
-      await rm(join(dir, entry), { force: true });
+      await rm(resolveConfinedPathSync(dir, entry, { finalSymlink: 'preserve' }), { force: true }).catch(() => undefined);
     }
   }
   return true;
@@ -721,9 +727,10 @@ const syncTemplateCache = new Map<string, { mtimeMs: number; template: PptxTempl
 
 export function readPptxTemplateSync(root: string, id: string): PptxTemplate | undefined {
   if (!ID_PATTERN.test(id)) return undefined;
-  const path = join(pptxTemplatesDir(root), `${id}.json`);
+  let path: string;
   let mtimeMs: number;
   try {
+    path = resolveConfinedPathSync(root, join(PPT_TEMPLATES_DIR, `${id}.json`));
     mtimeMs = statSync(path).mtimeMs;
   } catch {
     syncTemplateCache.delete(`${root} ${id}`);
@@ -734,7 +741,7 @@ export function readPptxTemplateSync(root: string, id: string): PptxTemplate | u
   if (cached && cached.mtimeMs === mtimeMs) return cached.template;
   let template: PptxTemplate | undefined;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    const parsed: unknown = JSON.parse(readConfinedFileSync(root, path).toString('utf8'));
     template = isPptxTemplate(parsed) ? { ...parsed, hasSource: templateHasSource(pptxTemplatesDir(root), parsed.id) } : undefined;
   } catch {
     template = undefined;
@@ -755,7 +762,7 @@ export async function readPptxTemplateAsset(root: string, id: string, file: stri
   if (!template) return undefined;
   if (!pptxTemplateAssetFiles(template).includes(file)) return undefined;
   try {
-    const bytes = await readFile(join(pptxTemplatesDir(root), file));
+    const bytes = await readConfinedFile(root, join(PPT_TEMPLATES_DIR, file));
     return { bytes, fileName: file };
   } catch {
     return undefined;
@@ -780,9 +787,7 @@ export async function applyPptxTemplateTheme(root: string, id: string): Promise<
     if (stored) {
       const ext = extname(template.backgroundImageFile).toLowerCase() || '.png';
       backgroundImage = `template-bg-${id}${ext}`;
-      const assetsDir = deckPaths(root).assetsDir;
-      await mkdir(assetsDir, { recursive: true });
-      await writeFile(join(assetsDir, backgroundImage), stored.bytes);
+      await writeConfinedFile(root, join('deck', 'assets', backgroundImage), stored.bytes);
     }
   }
   const theme: DeckTheme = {

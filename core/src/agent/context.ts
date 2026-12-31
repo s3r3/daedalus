@@ -1,11 +1,10 @@
-import { readFile } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
 import type { ContentBlock, Message, ToolDefinition } from '../providers/llm/types.ts';
 import type { Attachment, PromptFamily, TaskDomain, TaskState } from '../contracts.ts';
 import { buildPrompt, estimateTokens, systemMessage, userMessage } from '../providers/index.ts';
 import { modePromptContract } from '../interaction/modes.ts';
 import { MAX_SKILLS_IN_PROMPT, dedupeSkillsByName, formatSkillOrigin, type SkillInfo, type SkillOrigin } from '../skills/index.ts';
 import { walkTreeLines } from '../tools/filesystem/index.ts';
+import { readConfinedFile, resolveConfinedPath } from '../path-confinement.ts';
 import { promptFamilyFragment } from './prompt-dialects.ts';
 import { resolveMentionSection } from './mentions.ts';
 import type { ContextManager, Observation } from './types.ts';
@@ -331,7 +330,7 @@ export class DefaultContextManager implements ContextManager {
     if (!root) return undefined;
     const pinned = await this.#pinnedSection(root);
     try {
-      const { lines, total, truncated } = await walkTreeLines(resolve(root), { maxDepth: 2, maxEntries: 60 });
+      const { lines, total, truncated } = await walkTreeLines(await resolveConfinedPath(root, '.'), { maxDepth: 2, maxEntries: 60 });
       if (lines.length === 0) return pinned;
       const remainder = truncated ? `\n… (${total - lines.length} more entries, truncated)` : '';
       return [
@@ -380,9 +379,7 @@ export class DefaultContextManager implements ContextManager {
 
   async #pinExcerpt(root: string, pin: string): Promise<string | undefined> {
     try {
-      const absolute = resolve(root, pin);
-      if (absolute !== root && !absolute.startsWith(root + sep)) return undefined;
-      const data = await readFile(absolute, 'utf8');
+      const data = (await readConfinedFile(root, pin)).toString('utf8');
       const head = data.split('\n').slice(0, MAX_PINNED_LINES_PER_FILE).join('\n').trim();
       if (!head) return undefined;
       return head.split('\n').map((line) => `  | ${line}`).join('\n');
@@ -429,11 +426,10 @@ export class DefaultContextManager implements ContextManager {
   }
 
   async #imageBlock(state: TaskState, attachment: Attachment): Promise<ContentBlock | undefined> {
-    const root = resolve(this.#workspaceRoot ?? state.repo_path);
-    const candidate = attachment.path ? resolve(attachment.path) : resolve(root, attachment.workspacePath);
-    if (candidate !== root && !candidate.startsWith(root + sep)) return undefined;
+    const root = this.#workspaceRoot ?? state.repo_path;
+    const candidate = attachment.path ?? attachment.workspacePath;
     try {
-      const data = await readFile(candidate);
+      const data = await readConfinedFile(root, candidate);
       if (data.length === 0 || data.length > this.#maxImageBytes) return undefined;
       const mime = attachment.mimeType?.startsWith('image/') ? attachment.mimeType : mimeFromName(attachment.name);
       if (!mime) return undefined;

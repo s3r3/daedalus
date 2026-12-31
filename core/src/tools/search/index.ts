@@ -1,9 +1,10 @@
 import { execFile, spawn } from 'node:child_process';
 import { childEnv } from '../../secrets.ts';
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readdir, stat } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { ToolDefinition } from '../registry.ts';
 import { IGNORED_DIRECTORY_NAMES, confined } from '../filesystem/index.ts';
+import { canonicalWorkspaceRootSync, canonicalizePathSync, isPathInside, readConfinedFile } from '../../path-confinement.ts';
 
 const MAX_RESULTS = 100;
 // Same prune set as list_dir (node_modules, .git, .daedalus, dist): search
@@ -19,6 +20,12 @@ async function walk(root: string, dir = root): Promise<string[]> {
   const files: string[] = [];
   for (const entry of entries) {
     if (IGNORE.has(entry.name)) continue;
+    // Nested symlinks are never followed by search (matching ripgrep's
+    // --no-follow): an explicitly requested search root is canonicalized
+    // by `confined()` first, so an in-workspace symlinked directory can
+    // still be searched by naming it, while a link buried in the tree
+    // cannot pull outside content into results.
+    if (entry.isSymbolicLink()) continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) files.push(...await walk(root, path));
     else if (entry.isFile()) files.push(path);
@@ -38,7 +45,9 @@ type GrepQuery = { pattern: string; regex: RegExp; ignoreCase: boolean; context:
  * Context lines are emitted around matches (bounded, overlapping
  * windows merged by construction of the walk order).
  */
-async function grepWithJs(workspaceRoot: string, root: string, query: GrepQuery): Promise<GrepLine[]> {
+async function grepWithJs(workspaceRootInput: string, root: string, query: GrepQuery): Promise<GrepLine[]> {
+  const workspaceRoot = canonicalWorkspaceRootSync(workspaceRootInput);
+  const searchRoot = canonicalizePathSync(root);
   const lines: GrepLine[] = [];
   let matchCount = 0;
   for (const file of await walk(root)) {
@@ -46,7 +55,7 @@ async function grepWithJs(workspaceRoot: string, root: string, query: GrepQuery)
     if (query.glob && !query.glob.test(relative(root, file))) continue;
     let info; try { info = await stat(file); } catch { continue; }
     if (!info.isFile() || info.size > GREP_MAX_FILE_BYTES) continue;
-    let text: string; try { text = await readFile(file, 'utf8'); } catch { continue; }
+    let text: string; try { text = (await readConfinedFile(workspaceRoot, file)).toString('utf8'); } catch { continue; }
     if (text.includes('\0')) continue; // binary: not searchable text
     const fileLines = text.split('\n');
     const matched = new Set<number>();
@@ -82,7 +91,7 @@ function countPerFile(lines: GrepLine[]): Map<string, number> {
 
 /** rg arguments mirroring the JS semantics (ignore set, size cap, JSON stream). Exported for tests. */
 export function ripgrepArgs(query: { pattern: string; ignoreCase: boolean; context: number; glob?: string }): string[] {
-  const args = ['--json', '--no-messages', '--max-filesize', String(GREP_MAX_FILE_BYTES), '-e', query.pattern];
+  const args = ['--json', '--no-messages', '--no-follow', '--max-filesize', String(GREP_MAX_FILE_BYTES), '-e', query.pattern];
   if (query.ignoreCase) args.push('-i');
   if (query.context > 0) args.push('-C', String(query.context));
   for (const dir of IGNORED_DIRECTORY_NAMES) args.push('--glob', `!${dir}`, '--glob', `!**/${dir}/**`);
@@ -103,7 +112,9 @@ type RgEvent = {
 };
 
 /** Parse `rg --json` output into GrepLine[] (paths normalized to workspace-relative). Exported for tests. */
-export function parseRipgrepJson(stdout: string, workspaceRoot: string, root: string): GrepLine[] {
+export function parseRipgrepJson(stdout: string, workspaceRootInput: string, root: string): GrepLine[] {
+  const workspaceRoot = canonicalWorkspaceRootSync(workspaceRootInput);
+  const searchRoot = canonicalizePathSync(root);
   const lines: GrepLine[] = [];
   for (const raw of stdout.split('\n')) {
     if (!raw.trim()) continue;
@@ -113,7 +124,11 @@ export function parseRipgrepJson(stdout: string, workspaceRoot: string, root: st
     const pathText = event.data?.path?.text;
     const lineNo = event.data?.line_number;
     if (typeof pathText !== 'string' || typeof lineNo !== 'number') continue;
-    const abs = pathText.startsWith('/') ? pathText : join(root, pathText);
+    const abs = canonicalizePathSync(isAbsolute(pathText) ? resolve(pathText) : resolve(searchRoot, pathText));
+    // Defense in depth: ripgrep runs with --no-follow under a confined
+    // root, but a result path that still lands outside the workspace
+    // (or outside the requested search root) is dropped, never rendered.
+    if (!isPathInside(workspaceRoot, abs) || !isPathInside(searchRoot, abs)) continue;
     lines.push({
       path: relative(workspaceRoot, abs),
       line: lineNo,

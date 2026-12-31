@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { resolveConfinedPathSync } from '../path-confinement.ts';
 
 export type DeckTheme = {
   accent?: string;
@@ -119,11 +120,11 @@ export const MAX_SLIDES = 40;
 export const LONG_TEXT_CHARS = 140;
 
 export function deckPaths(root: string): { dir: string; file: string; assetsDir: string } {
-  const dir = join(root, DECK_DIRNAME);
+  const dir = resolveConfinedPathSync(root, DECK_DIRNAME);
   return {
     dir,
     file: join(dir, DECK_FILENAME),
-    assetsDir: join(dir, DECK_ASSETS_DIRNAME),
+    assetsDir: resolveConfinedPathSync(root, join(DECK_DIRNAME, DECK_ASSETS_DIRNAME)),
   };
 }
 

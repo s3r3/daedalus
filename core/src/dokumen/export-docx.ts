@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { childEnv } from '../secrets.ts';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   AlignmentType,
@@ -12,6 +12,7 @@ import {
   TextRun,
 } from 'docx';
 import { documentPaths, type DocumentState } from './document.ts';
+import { ensureConfinedDir, resolveConfinedPath, writeConfinedFile } from '../path-confinement.ts';
 
 /**
  * Compose export: DOCX is the native render (heading styles, a table
@@ -98,13 +99,11 @@ export async function buildDocumentDocxBytes(doc: DocumentState): Promise<Buffer
 }
 
 export async function exportDocumentDocx(root: string, doc: DocumentState): Promise<DocumentExportResult> {
-  const paths = documentPaths(root, doc.id);
-  await mkdir(paths.exportsDir, { recursive: true });
+  documentPaths(root, doc.id);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const name = `dokumen-${stamp}.docx`;
-  const abs = join(paths.exportsDir, name);
   const buffer = await buildDocumentDocxBytes(doc);
-  await writeFile(abs, buffer);
+  await writeConfinedFile(root, `.daedalus/documents/${doc.id}/exports/${name}`, buffer);
   const flagged = doc.sections.filter((s) => s.status === 'critic-flagged').length;
   const result: DocumentExportResult = {
     format: 'docx',
@@ -128,7 +127,8 @@ function run(cmd: string, args: string[]): Promise<void> {
 export async function exportDocumentPdf(root: string, doc: DocumentState): Promise<DocumentExportResult> {
   const docx = await exportDocumentDocx(root, doc);
   const paths = documentPaths(root, doc.id);
-  const absDocx = join(root, docx.path);
+  await ensureConfinedDir(root, join('.daedalus', 'documents', doc.id, 'exports'));
+  const absDocx = await resolveConfinedPath(root, docx.path);
   try {
     await run('soffice', ['--headless', '--convert-to', 'pdf', '--outdir', paths.exportsDir, absDocx]);
   } catch {
