@@ -92,6 +92,11 @@ export {
 export {
   BubblewrapBackend,
   SeatbeltBackend,
+  WslBackend,
+  parseWslDistros,
+  windowsPathToWslPath,
+  wslBwrapArgs,
+  wslInteropDisabled,
   SandboxUnavailableError,
   defaultSandboxBackend,
   domainAllowed,
@@ -106,6 +111,12 @@ export {
   type SandboxBackend,
   type SandboxPrepareInput,
 } from "./sandbox.ts";
+export {
+  runSandboxedCapture,
+  spawnSandboxedChild,
+  type SandboxedCaptureOptions,
+  type SandboxedCaptureResult,
+} from "./sandboxed-exec.ts";
 export {
   appendConfinedFile,
   canonicalWorkspaceRootSync,

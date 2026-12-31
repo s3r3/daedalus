@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import type { AgentMode } from './contracts.ts';
 
 /**
@@ -41,9 +41,17 @@ import type { AgentMode } from './contracts.ts';
  * `/proc/self/setgroups`), so it cannot be verified end-to-end in this
  * environment and is not faked. The Linux backend therefore drives
  * bubblewrap directly; macOS gets a generated Seatbelt profile
- * (BELUM DIUJI — no Mac available); other platforms report
- * unavailable. The `SandboxBackend` interface is the seam where
- * sandbox-runtime can replace the direct backends later.
+ * (BELUM DIUJI — no Mac available); Windows drives bubblewrap inside
+ * a WSL2 distro via `wsl.exe` (BELUM DIUJI live — no Windows machine
+ * available; unit-tested with mocked `wsl.exe` only). The WSL backend
+ * additionally requires WSL interop to be disabled in the distro
+ * (`[interop] enabled=false` in `/etc/wsl.conf`) and a non-root
+ * default user, because interop would let a sandboxed command launch
+ * a Windows `.exe` outside every Linux namespace. Its domain
+ * allowlist is NOT supported yet and fails closed (see WslBackend).
+ * Other platforms report unavailable. The `SandboxBackend` interface
+ * is the seam where sandbox-runtime can replace the direct backends
+ * later.
  */
 
 export const SANDBOX_ALLOWED_DOMAINS_VAR = 'DAEDALUS_SANDBOX_ALLOWED_DOMAINS';
@@ -187,7 +195,7 @@ export function sandboxMaskPaths(input: {
   }
   for (const file of fileCandidates) {
     try {
-      if (statSync(file).isFile() && !files.includes(file) && !dirs.some((dir) => file.startsWith(`${dir}/`))) files.push(file);
+      if (statSync(file).isFile() && !files.includes(file) && !dirs.some((dir) => file.startsWith(`${dir}/`) || file.startsWith(`${dir}\\`))) files.push(file);
     } catch { /* absent: nothing to mask */ }
   }
   return { dirs, files };
@@ -553,6 +561,422 @@ export class SeatbeltBackend implements SandboxBackend {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Windows backend: bubblewrap inside a WSL2 distro, driven via wsl.exe.
+// BELUM DIUJI live (no Windows machine in the development environment);
+// detection, path translation, and command construction are unit-tested
+// with mocked wsl.exe output only. The same policy as Linux applies:
+// writes only in workspace + tmp (translated to /mnt/<drive>/... or the
+// distro filesystem for \\wsl$\... workspaces), credential paths masked,
+// network off via bubblewrap's network namespace inside the distro.
+//
+// Honest limitations, all fail-closed rather than faked:
+// - Domain allowlist (DAEDALUS_SANDBOX_ALLOWED_DOMAINS) is NOT supported
+//   here yet. The Linux/macOS proxy is a host Unix socket reached from
+//   inside the sandbox netns by a forwarder; a Unix socket cannot cross
+//   into WSL, and a TCP proxy on the Windows host would be unreachable
+//   from inside bubblewrap's --unshare-net namespace (WSL2 localhost
+//   forwarding applies to the distro's namespace, not a nested netns
+//   with no loopback route to the host). Dropping --unshare-net to reach
+//   the proxy would also give the command direct egress, bypassing the
+//   allowlist — so prepare() throws instead of weakening the policy.
+// - The command must exist inside the distro (Linux PATH lookup).
+//   Windows executables (.exe/.bat/.cmd/.ps1) are rejected: via WSL
+//   interop they would run as Windows processes outside the sandbox.
+//   For the same reason the distro must have interop disabled
+//   ([interop] enabled=false in /etc/wsl.conf) — otherwise a command
+//   could exec /mnt/c/Windows/System32/cmd.exe and escape entirely —
+//   and its default user must not be root (root could remount).
+// - Arguments are passed through untranslated; only cwd, workspace,
+//   tmp, masks, and HOME/cache env are translated. A Windows path
+//   inside an argument stays a Windows path inside the distro.
+// - Path translation is pure (drive letters and \\wsl$ UNC only); it
+//   does not shell out to `wslpath`, so custom automount roots
+//   (/etc/wsl.conf [automount] root=...) are not honored.
+// ---------------------------------------------------------------------------
+
+/**
+ * Translate an absolute Windows path to its WSL2 path, purely (no
+ * `wslpath` call, so it is unit-testable): `C:\foo\bar` -> `/mnt/c/foo/bar`,
+ * `\\wsl$\Ubuntu\home\user` and `\\wsl.localhost\Ubuntu\home\user` ->
+ * `/home/user`, extended-length `\\?\C:\foo` -> `/mnt/c/foo`. An
+ * already-POSIX absolute path passes through. Relative paths,
+ * drive-relative paths (`C:foo`), and non-WSL UNC shares throw —
+ * guessing would silently sandbox the wrong directory.
+ */
+export function windowsPathToWslPath(path: string): string {
+  if (path.startsWith('/')) {
+    const normalized = posix.normalize(path);
+    return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized;
+  }
+  let rest = path;
+  if (/^\\\\\?\\/.test(rest)) rest = rest.slice(4); // \\?\ extended-length prefix
+  const unc = /^\\\\([^\\]+)\\([^\\]+)(?:\\(.*))?$/.exec(rest)
+    ?? /^UNC\\([^\\]+)\\([^\\]+)(?:\\(.*))?$/.exec(rest);
+  if (unc) {
+    const server = unc[1]!.toLowerCase();
+    if (server !== 'wsl$' && server !== 'wsl.localhost') {
+      throw new Error(`cannot translate UNC path "${path}" into WSL (only \\\\wsl$\\<distro>\\... shares are supported)`);
+    }
+    const segments = normalizeWslSegments((unc[3] ?? '').split(/[\\/]+/));
+    return `/${segments.join('/')}`;
+  }
+  const drive = /^([A-Za-z]):(?:[\\/](.*))?$/.exec(rest);
+  if (drive) {
+    const segments = normalizeWslSegments((drive[2] ?? '').split(/[\\/]+/));
+    return [`/mnt/${drive[1]!.toLowerCase()}`, ...segments].join('/');
+  }
+  throw new Error(`cannot translate non-absolute Windows path "${path}" into WSL`);
+}
+
+function normalizeWslSegments(raw: string[]): string[] {
+  const segments: string[] = [];
+  for (const segment of raw) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') segments.pop();
+    else segments.push(segment);
+  }
+  return segments;
+}
+
+/** wsl.exe writes UTF-16LE when its output is redirected; decode both. */
+function decodeWslOutput(output: string | Buffer | undefined): string {
+  if (output === undefined) return '';
+  if (typeof output === 'string') return output.replace(/\0/g, '').replace(/^\uFEFF/, '');
+  const isUtf16 = output.length >= 2 && (output[1] === 0 || output.includes(0));
+  return (isUtf16 ? output.toString('utf16le') : output.toString('utf8')).replace(/^\uFEFF/, '');
+}
+
+/**
+ * Parse `wsl.exe -l -q` output into distro names. Docker Desktop's
+ * internal distros are filtered out: they are not general-purpose
+ * distros and must never be picked as the sandbox distro.
+ */
+export function parseWslDistros(output: string | Buffer): string[] {
+  return decodeWslOutput(output)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !/^docker-desktop(-data)?$/i.test(line));
+}
+
+/** True only when /etc/wsl.conf explicitly disables WSL interop. */
+export function wslInteropDisabled(wslConf: string): boolean {
+  let section = '';
+  for (const rawLine of wslConf.split(/\r?\n/)) {
+    const line = rawLine.replace(/[#;].*$/, '').trim();
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(line);
+    if (sectionMatch) {
+      section = sectionMatch[1]!.trim().toLowerCase();
+      continue;
+    }
+    if (section === 'interop' && /^enabled\s*=\s*false$/i.test(line)) return true;
+  }
+  return false;
+}
+
+export type WslBwrapArgsInput = {
+  /** Workspace, tmp, cwd, and masks already translated to WSL paths. */
+  workspaceWsl: string;
+  tmpWsl: string;
+  cwdWsl: string;
+  maskDirsWsl: string[];
+  maskFilesWsl: string[];
+  /** Empty file (in tmp) bind-mounted over each masked file. */
+  maskSourceWsl: string;
+  env: NodeJS.ProcessEnv;
+  command: string;
+  args: string[];
+  procMode?: 'proc' | 'tmpfs';
+};
+
+/**
+ * The bubblewrap argument vector run inside the distro — the same
+ * policy as BubblewrapBackend, with translated paths. Masks are
+ * mounted after the workspace/tmp binds so they win; the mask source
+ * is re-bound read-only over itself first, because it lives in the
+ * writable tmp bind and must not be tamperable through that path.
+ */
+export function wslBwrapArgs(input: WslBwrapArgsInput): string[] {
+  const args: string[] = [
+    '--die-with-parent', '--new-session', '--unshare-all', '--cap-drop', 'ALL',
+    '--ro-bind', '/', '/',
+    '--dev', '/dev',
+    ...((input.procMode ?? 'proc') === 'proc' ? ['--proc', '/proc'] : ['--tmpfs', '/proc']),
+    '--bind', input.workspaceWsl, input.workspaceWsl,
+    '--bind', input.tmpWsl, input.tmpWsl,
+  ];
+  for (const dir of [...new Set(input.maskDirsWsl)]) args.push('--tmpfs', dir);
+  const maskFiles = [...new Set(input.maskFilesWsl)];
+  if (maskFiles.length > 0) {
+    args.push('--ro-bind', input.maskSourceWsl, input.maskSourceWsl);
+    for (const file of maskFiles) args.push('--ro-bind', input.maskSourceWsl, file);
+  }
+  args.push('--chdir', input.cwdWsl, '--clearenv');
+  for (const [name, value] of Object.entries(input.env)) {
+    if (value !== undefined) args.push('--setenv', name, value);
+  }
+  args.push('--', input.command, ...input.args);
+  return args;
+}
+
+export type WslExecResult = {
+  status: number | null;
+  stdout?: string | Buffer;
+  stderr?: string | Buffer;
+  error?: Error;
+};
+export type WslExecSync = (file: string, args: string[], options?: { timeout?: number }) => WslExecResult;
+
+export type WslBackendOptions = {
+  /** Explicit wsl.exe path; defaults to PATH, then %SystemRoot%\System32. */
+  wslPath?: string;
+  /** Pin a distro; defaults to DAEDALUS_SANDBOX_WSL_DISTRO, else the first listed. */
+  distro?: string;
+  /** Environment for PATH/SystemRoot/distro lookup (tests inject). */
+  env?: NodeJS.ProcessEnv;
+  /** Host platform; tests inject 'win32' on a Linux host. */
+  platform?: NodeJS.Platform;
+  /** Injectable seams for tests (mocked wsl.exe, fixture filesystem). */
+  execSyncImpl?: WslExecSync;
+  pathExists?: (path: string) => boolean;
+  maskPathsImpl?: (input: { workspaceRoot: string; homeDir: string; daedalusHome?: string }) => MaskPaths;
+  ensureDirImpl?: (path: string) => void;
+  writeMaskFileImpl?: (path: string) => void;
+};
+
+type WslDetection =
+  | { ok: true; wslPath: string; distro: string; procMode: 'proc' | 'tmpfs' }
+  | { ok: false; reason: string };
+
+const WSL_INSTALL_REMEDY = 'install WSL2 with a Linux distro (run `wsl --install` in an elevated PowerShell, then restart), install bubblewrap inside the distro (e.g. `sudo apt install bubblewrap`), disable interop there ([interop] enabled=false in /etc/wsl.conf, then `wsl --shutdown`), or run commands in Manual mode with DAEDALUS_SANDBOX=off';
+const WSL_LINUX_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+// Windows-only variables whose values are Windows paths: meaningless and
+// misleading inside the distro, so they are dropped from the sandbox env.
+const WSL_DROPPED_ENV = new Set([
+  'PATH', 'PATHEXT', 'COMSPEC', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE',
+  'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
+  'PROGRAMDATA', 'TEMP', 'TMP', 'WSLENV', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY',
+]);
+
+function isWindowsPath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
+}
+
+function joinHostPath(base: string, ...parts: string[]): string {
+  return isWindowsPath(base) ? win32.join(base, ...parts) : join(base, ...parts);
+}
+
+export class WslBackend implements SandboxBackend {
+  readonly name = 'wsl2-bubblewrap';
+  readonly #options: WslBackendOptions;
+  readonly #env: NodeJS.ProcessEnv;
+  #detected?: WslDetection & { ok: true };
+
+  constructor(options: WslBackendOptions = {}) {
+    this.#options = options;
+    this.#env = options.env ?? process.env;
+  }
+
+  async check(): Promise<{ available: boolean; reason?: string }> {
+    const detection = this.#detect();
+    return detection.ok ? { available: true } : { available: false, reason: detection.reason };
+  }
+
+  #exec(file: string, args: string[]): WslExecResult {
+    if (this.#options.execSyncImpl) return this.#options.execSyncImpl(file, args, { timeout: 30_000 });
+    const result = spawnSync(file, args, { timeout: 30_000, windowsHide: true, maxBuffer: 1024 * 1024 });
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, error: result.error };
+  }
+
+  #findWslExe(): string | undefined {
+    const pathExists = this.#options.pathExists ?? existsSync;
+    if (this.#options.wslPath) return pathExists(this.#options.wslPath) ? this.#options.wslPath : undefined;
+    const candidates: string[] = [];
+    for (const dir of (this.#env.PATH ?? '').split(';')) {
+      const clean = dir.trim().replace(/^"|"$/g, '');
+      if (clean) candidates.push(win32.join(clean, 'wsl.exe'));
+    }
+    const systemRoot = this.#env.SystemRoot ?? this.#env.WINDIR ?? 'C:\\Windows';
+    candidates.push(win32.join(systemRoot, 'System32', 'wsl.exe'));
+    return candidates.find((candidate) => pathExists(candidate));
+  }
+
+  #detect(): WslDetection {
+    if (this.#detected) return this.#detected;
+    const platform = this.#options.platform ?? process.platform;
+    if (platform !== 'win32') {
+      return { ok: false, reason: `WSL2 sandbox backend requires Windows (platform is "${platform}")` };
+    }
+    const wslPath = this.#findWslExe();
+    if (!wslPath) {
+      return { ok: false, reason: `wsl.exe not found on PATH or in %SystemRoot%\\System32; ${WSL_INSTALL_REMEDY}` };
+    }
+    const list = this.#exec(wslPath, ['-l', '-q']);
+    if (list.error || list.status !== 0) {
+      const detail = decodeWslOutput(list.stderr).trim() || list.error?.message || `exit ${list.status}`;
+      return { ok: false, reason: `wsl.exe -l -q failed (${detail}); ${WSL_INSTALL_REMEDY}` };
+    }
+    const distros = parseWslDistros(list.stdout ?? '');
+    const pinned = this.#options.distro ?? this.#env.DAEDALUS_SANDBOX_WSL_DISTRO;
+    const distro = pinned ?? distros[0];
+    if (!distro || (pinned && !distros.includes(pinned))) {
+      return {
+        ok: false,
+        reason: pinned
+          ? `WSL distro "${pinned}" (DAEDALUS_SANDBOX_WSL_DISTRO) is not installed (found: ${distros.join(', ') || 'none'}); ${WSL_INSTALL_REMEDY}`
+          : `no WSL2 distro installed; ${WSL_INSTALL_REMEDY}`,
+      };
+    }
+    const probeEnv = this.#exec(wslPath, ['-d', distro, '-e', 'sh', '-c', 'command -v bwrap; id -u']);
+    const [bwrapPath, uid] = decodeWslOutput(probeEnv.stdout).trim().split(/\r?\n/).map((line) => line.trim());
+    if (!bwrapPath || !bwrapPath.startsWith('/')) {
+      return { ok: false, reason: `bubblewrap (bwrap) is not installed inside WSL distro "${distro}"; install it there (e.g. \`wsl -d ${distro} -e sudo apt install bubblewrap\`), or run commands in Manual mode with DAEDALUS_SANDBOX=off` };
+    }
+    if (uid === '0') {
+      return { ok: false, reason: `WSL distro "${distro}" runs as root by default, which could remount its way out of the sandbox; set a non-root default user for the distro (e.g. \`wsl -d ${distro} --user <name>\` once, or [user] default=<name> in /etc/wsl.conf), or run commands in Manual mode with DAEDALUS_SANDBOX=off` };
+    }
+    const wslConf = this.#exec(wslPath, ['-d', distro, '-e', 'sh', '-c', 'cat /etc/wsl.conf 2>/dev/null']);
+    if (!wslInteropDisabled(decodeWslOutput(wslConf.stdout))) {
+      return { ok: false, reason: `WSL interop is enabled in distro "${distro}", so a sandboxed command could launch a Windows .exe outside the sandbox; add [interop] enabled=false to /etc/wsl.conf in the distro and run \`wsl --shutdown\`, or run commands in Manual mode with DAEDALUS_SANDBOX=off` };
+    }
+    let lastReason = 'bubblewrap probe failed inside WSL';
+    for (const procMode of ['proc', 'tmpfs'] as const) {
+      const probe = this.#exec(wslPath, [
+        '-d', distro, '-e', 'bwrap',
+        '--die-with-parent', '--new-session', '--unshare-all', '--cap-drop', 'ALL',
+        '--ro-bind', '/', '/', '--dev', '/dev',
+        ...(procMode === 'proc' ? ['--proc', '/proc'] : ['--tmpfs', '/proc']),
+        '--', 'sh', '-c', 'true',
+      ]);
+      if (probe.status === 0 && !probe.error) {
+        this.#detected = { ok: true, wslPath, distro, procMode };
+        return this.#detected;
+      }
+      const detail = decodeWslOutput(probe.stderr).trim() || probe.error?.message || `exit ${probe.status}`;
+      lastReason = `bubblewrap cannot create namespaces inside WSL distro "${distro}": ${detail}; ensure unprivileged user namespaces are allowed in the distro (kernel.unprivileged_userns_clone / AppArmor userns restrictions), or run commands in Manual mode with DAEDALUS_SANDBOX=off`;
+    }
+    return { ok: false, reason: lastReason };
+  }
+
+  async prepare(input: SandboxPrepareInput): Promise<PreparedSpawn> {
+    const allowedDomains = input.allowedDomains ?? parseSandboxAllowedDomains(this.#env);
+    if (allowedDomains.length > 0) {
+      throw new SandboxUnavailableError(
+        'the domain allowlist proxy (DAEDALUS_SANDBOX_ALLOWED_DOMAINS) is not supported on the Windows WSL2 sandbox backend yet: '
+        + 'the host proxy cannot be reached from inside bubblewrap\'s network namespace in the distro, and dropping the namespace '
+        + 'would allow direct egress around the allowlist. Unset DAEDALUS_SANDBOX_ALLOWED_DOMAINS for network-off sandboxing, '
+        + 'or run commands in Manual mode with DAEDALUS_SANDBOX=off',
+      );
+    }
+    if (/\.(exe|bat|cmd|ps1|com|msi)$/i.test(input.command)) {
+      throw new SandboxUnavailableError(
+        `"${input.command}" is a Windows executable and cannot run inside the WSL2 sandbox (via interop it would run outside every namespace); install the Linux version inside the WSL distro and use its bare name`,
+      );
+    }
+    const detection = this.#detect();
+    if (!detection.ok) throw new SandboxUnavailableError(detection.reason);
+
+    // On a real Windows host, canonicalize first (junctions/symlinks);
+    // injected-platform tests keep the Windows paths as given.
+    const hostPath = (path: string): string => {
+      if (process.platform === 'win32') return canonical(path);
+      return isWindowsPath(path) ? win32.normalize(path) : path;
+    };
+    const workspace = hostPath(input.workspaceRoot);
+    const cwd = hostPath(input.cwd);
+    const home = hostPath(input.homeDir ?? this.#env.USERPROFILE ?? homedir());
+    const tmp = hostPath(input.tmpDir ?? this.#env.TEMP ?? this.#env.TMP ?? tmpdir());
+    const translate = (path: string): string => {
+      try {
+        return windowsPathToWslPath(path);
+      } catch (error) {
+        throw new SandboxUnavailableError(error instanceof Error ? error.message : String(error));
+      }
+    };
+
+    const masks = (this.#options.maskPathsImpl ?? sandboxMaskPaths)({
+      workspaceRoot: workspace, homeDir: home, daedalusHome: input.daedalusHome,
+    });
+    // Windows-home credential dirs beyond the shared list.
+    const pathExists = this.#options.pathExists ?? existsSync;
+    for (const dir of [joinHostPath(home, '.azure'), joinHostPath(home, '.kube')]) {
+      if (pathExists(dir) && !masks.dirs.includes(dir)) masks.dirs.push(dir);
+    }
+    const dockerConfig = joinHostPath(home, '.docker', 'config.json');
+    if (pathExists(dockerConfig) && !masks.files.includes(dockerConfig)) masks.files.push(dockerConfig);
+
+    const ensureDir = this.#options.ensureDirImpl ?? ((path: string) => mkdirSync(path, { recursive: true }));
+    const tmpWsl = translate(tmp);
+    try {
+      ensureDir(joinHostPath(tmp, 'daedalus-sandbox-home'));
+      ensureDir(joinHostPath(tmp, 'daedalus-cache'));
+      ensureDir(joinHostPath(tmp, 'daedalus-npm-cache'));
+    } catch (error) {
+      throw new SandboxUnavailableError(`could not create sandbox home/cache dirs in tmp "${tmp}": ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    // Empty mask source in tmp, re-bound read-only over itself inside
+    // the sandbox (see wslBwrapArgs) so it cannot be tampered with
+    // through the writable tmp bind.
+    const maskSource = joinHostPath(tmp, 'daedalus-sandbox-mask');
+    if (masks.files.length > 0) {
+      try {
+        if (this.#options.writeMaskFileImpl) this.#options.writeMaskFileImpl(maskSource);
+        else {
+          let reusable = false;
+          try { reusable = statSync(maskSource).size === 0; } catch { /* create below */ }
+          if (!reusable) {
+            try { chmodSync(maskSource, 0o600); } catch { /* absent */ }
+            writeFileSync(maskSource, '', { mode: 0o444 });
+            chmodSync(maskSource, 0o444);
+          }
+        }
+      } catch (error) {
+        throw new SandboxUnavailableError(`could not create sandbox mask file in tmp "${tmp}": ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+
+    const env: NodeJS.ProcessEnv = {};
+    for (const [name, value] of Object.entries(input.env)) {
+      if (value !== undefined && !WSL_DROPPED_ENV.has(name.toUpperCase())) env[name] = value;
+    }
+    env.PATH = WSL_LINUX_PATH;
+    env.HOME = `${tmpWsl}/daedalus-sandbox-home`;
+    env.TMPDIR = tmpWsl;
+    env.XDG_CACHE_HOME = `${tmpWsl}/daedalus-cache`;
+    env.npm_config_cache = `${tmpWsl}/daedalus-npm-cache`;
+
+    const command = isWindowsPath(input.command) ? translate(input.command) : input.command;
+    const args = [
+      '-d', detection.distro, '-e', 'bwrap',
+      ...wslBwrapArgs({
+        workspaceWsl: translate(workspace),
+        tmpWsl,
+        cwdWsl: translate(cwd),
+        maskDirsWsl: masks.dirs.map(translate),
+        maskFilesWsl: masks.files.map(translate),
+        maskSourceWsl: translate(maskSource),
+        env,
+        command,
+        args: input.args,
+        procMode: detection.procMode,
+      }),
+    ];
+    return {
+      command: detection.wslPath,
+      args,
+      cwd: input.cwd,
+      // Host env for wsl.exe itself; the sandbox env travels via
+      // bwrap --clearenv/--setenv. WSLENV is blanked so wsl.exe does
+      // not forward Windows variables into the distro.
+      env: { ...input.env, WSLENV: '' },
+      sandboxed: true,
+      backend: this.name,
+      cleanup: async () => undefined,
+    };
+  }
+}
+
 class UnavailableBackend implements SandboxBackend {
   readonly name = 'unavailable';
   readonly #reason: string;
@@ -570,7 +994,8 @@ class UnavailableBackend implements SandboxBackend {
 export function defaultSandboxBackend(platform: NodeJS.Platform = process.platform): SandboxBackend {
   if (platform === 'linux') return new BubblewrapBackend();
   if (platform === 'darwin') return new SeatbeltBackend();
-  return new UnavailableBackend(`no OS sandbox backend for platform "${platform}" yet (Linux bubblewrap and macOS Seatbelt are implemented; Windows is BELUM DIUJI)`);
+  if (platform === 'win32') return new WslBackend();
+  return new UnavailableBackend(`no OS sandbox backend for platform "${platform}" yet (Linux bubblewrap, macOS Seatbelt, and Windows WSL2+bubblewrap are implemented; macOS and Windows are BELUM DIUJI live)`);
 }
 
 /**

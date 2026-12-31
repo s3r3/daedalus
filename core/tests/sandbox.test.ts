@@ -15,6 +15,14 @@ import {
   type SandboxBackend,
 } from '../src/index.ts';
 import { run } from '../src/tools/terminal/index.ts';
+import {
+  WslBackend,
+  parseWslDistros,
+  windowsPathToWslPath,
+  wslBwrapArgs,
+  wslInteropDisabled,
+  type WslExecResult,
+} from '../src/sandbox.ts';
 
 const dirs: string[] = [];
 function temp(prefix: string): string {
@@ -272,5 +280,177 @@ rl.on('line', (line) => {
     }
     expect(manager.status('t1', 'job-1')?.job.state).toBe('exited');
     expect(readFileSync(join(workspace, 'job-inside.txt'), 'utf8')).toBe('ok');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Windows WSL2 backend (item 5). BELUM DIUJI live: wsl.exe is mocked,
+// the platform is injected, and no Windows machine is involved.
+// ---------------------------------------------------------------------------
+
+describe('WSL2 sandbox backend (mocked wsl.exe, BELUM DIUJI live)', () => {
+  test('windowsPathToWslPath: drive letters, spaces, UNC, extended-length, POSIX', () => {
+    expect(windowsPathToWslPath('C:\\Users\\Farid\\proj')).toBe('/mnt/c/Users/Farid/proj');
+    expect(windowsPathToWslPath('D:\\My Projects\\a b\\file name.txt')).toBe('/mnt/d/My Projects/a b/file name.txt');
+    expect(windowsPathToWslPath('c:/forward/slashes')).toBe('/mnt/c/forward/slashes');
+    expect(windowsPathToWslPath('C:\\')).toBe('/mnt/c');
+    expect(windowsPathToWslPath('\\\\wsl$\\Ubuntu\\home\\farid\\proj')).toBe('/home/farid/proj');
+    expect(windowsPathToWslPath('\\\\wsl.localhost\\Ubuntu-24.04\\home\\farid')).toBe('/home/farid');
+    expect(windowsPathToWslPath('\\\\wsl$\\Ubuntu')).toBe('/');
+    expect(windowsPathToWslPath('\\\\?\\C:\\Users\\Farid\\proj')).toBe('/mnt/c/Users/Farid/proj');
+    expect(windowsPathToWslPath('/home/farid/proj/')).toBe('/home/farid/proj');
+    expect(() => windowsPathToWslPath('relative\\path')).toThrow('non-absolute');
+    expect(() => windowsPathToWslPath('C:relative')).toThrow('non-absolute');
+    expect(() => windowsPathToWslPath('\\\\server\\share\\proj')).toThrow('UNC');
+  });
+
+  test('parseWslDistros: UTF-16LE output, docker-desktop filtered', () => {
+    const utf16 = Buffer.from('Ubuntu\r\ndocker-desktop\r\nDebian\r\n', 'utf16le');
+    expect(parseWslDistros(utf16)).toEqual(['Ubuntu', 'Debian']);
+    expect(parseWslDistros('U\0b\0u\0n\0t\0u\0\r\0\n\0')).toEqual(['Ubuntu']);
+    expect(parseWslDistros('')).toEqual([]);
+    expect(parseWslDistros(Buffer.from('docker-desktop-data\r\n', 'utf16le'))).toEqual([]);
+  });
+
+  test('wslInteropDisabled: only an explicit [interop] enabled=false counts', () => {
+    expect(wslInteropDisabled('[interop]\nenabled=false\n')).toBe(true);
+    expect(wslInteropDisabled('[automount]\nenabled=false\n')).toBe(false);
+    expect(wslInteropDisabled('[interop]\nenabled=true\n')).toBe(false);
+    expect(wslInteropDisabled('')).toBe(false);
+  });
+
+  test('wslBwrapArgs: unshare, binds, masks after binds, chdir, clearenv/setenv, command', () => {
+    const args = wslBwrapArgs({
+      workspaceWsl: '/mnt/c/Users/Farid/proj',
+      tmpWsl: '/mnt/c/Users/Farid/AppData/Local/Temp',
+      cwdWsl: '/mnt/c/Users/Farid/proj/sub',
+      maskDirsWsl: ['/mnt/c/Users/Farid/.ssh'],
+      maskFilesWsl: ['/mnt/c/Users/Farid/proj/.env'],
+      maskSourceWsl: '/mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-mask',
+      env: { PATH: '/usr/bin:/bin', HOME: '/mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-home' },
+      command: 'node',
+      args: ['-e', 'console.log(1)'],
+    });
+    expect(args).toContain('--unshare-all');
+    expect(args).toContain('--cap-drop');
+    expect(args.join(' ')).toContain('--ro-bind / /');
+    expect(args.join(' ')).toContain('--bind /mnt/c/Users/Farid/proj /mnt/c/Users/Farid/proj');
+    expect(args.join(' ')).toContain('--tmpfs /mnt/c/Users/Farid/.ssh');
+    // Mask source re-bound read-only over itself, then over the .env.
+    expect(args.join(' ')).toContain('--ro-bind /mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-mask /mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-mask');
+    expect(args.join(' ')).toContain('--ro-bind /mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-mask /mnt/c/Users/Farid/proj/.env');
+    expect(args.indexOf('--tmpfs')).toBeGreaterThan(args.indexOf('--bind'));
+    expect(args.join(' ')).toContain('--chdir /mnt/c/Users/Farid/proj/sub');
+    expect(args).toContain('--clearenv');
+    expect(args.join(' ')).toContain('--setenv PATH /usr/bin:/bin');
+    expect(args.slice(-4)).toEqual(['--', 'node', '-e', 'console.log(1)']);
+  });
+
+  type MockWsl = {
+    distros?: string;
+    bwrap?: string;
+    uid?: string;
+    wslConf?: string;
+    probeStatus?: number;
+    probeStderr?: string;
+  };
+  function mockWslBackend(mock: MockWsl = {}, calls: string[][] = []): WslBackend {
+    const execSyncImpl = (_file: string, args: string[]): WslExecResult => {
+      calls.push(args);
+      if (args[0] === '-l') return { status: 0, stdout: Buffer.from(mock.distros ?? 'Ubuntu\r\n', 'utf16le') };
+      const script = args[args.length - 1] ?? '';
+      if (script.includes('command -v bwrap')) {
+        return { status: 0, stdout: `${mock.bwrap ?? '/usr/bin/bwrap'}\n${mock.uid ?? '1000'}\n` };
+      }
+      if (script.includes('wsl.conf')) return { status: 0, stdout: mock.wslConf ?? '[interop]\nenabled=false\n' };
+      if (args.includes('bwrap')) return { status: mock.probeStatus ?? 0, stderr: mock.probeStderr ?? '' };
+      return { status: 1, stderr: `unexpected mock call: ${args.join(' ')}` };
+    };
+    return new WslBackend({
+      platform: 'win32',
+      env: { PATH: 'C:\\Windows\\System32', SystemRoot: 'C:\\Windows' },
+      pathExists: (path) => path === 'C:\\Windows\\System32\\wsl.exe',
+      execSyncImpl,
+      maskPathsImpl: () => ({
+        dirs: ['C:\\Users\\Farid\\.ssh', 'C:\\Users\\Farid\\proj\\.git\\hooks'],
+        files: ['C:\\Users\\Farid\\proj\\.env', 'C:\\Users\\Farid\\proj\\.git\\config'],
+      }),
+      ensureDirImpl: () => undefined,
+      writeMaskFileImpl: () => undefined,
+    });
+  }
+
+  test('check() succeeds with wsl.exe + distro + bwrap + interop off, pinning the distro', async () => {
+    const calls: string[][] = [];
+    const backend = mockWslBackend({}, calls);
+    expect(await backend.check()).toEqual({ available: true });
+    expect(calls[0]).toEqual(['-l', '-q']);
+    expect(calls.slice(1).every((args) => args[0] === '-d' && args[1] === 'Ubuntu' && args[2] === '-e')).toBe(true);
+    expect(defaultSandboxBackend('win32').name).toBe('wsl2-bubblewrap');
+  });
+
+  test('check() failure reasons name the remedy', async () => {
+    const noWsl = new WslBackend({ platform: 'win32', env: { PATH: '', SystemRoot: 'C:\\Windows' }, pathExists: () => false });
+    expect((await noWsl.check()).reason).toContain('wsl --install');
+
+    expect((await mockWslBackend({ distros: '' }).check()).reason).toContain('no WSL2 distro');
+    expect((await mockWslBackend({ bwrap: '' }).check()).reason).toContain('apt install bubblewrap');
+    expect((await mockWslBackend({ uid: '0' }).check()).reason).toContain('root');
+    expect((await mockWslBackend({ wslConf: '' }).check()).reason).toContain('interop');
+    const probeFail = await mockWslBackend({ probeStatus: 1, probeStderr: 'bwrap: No permissions to create new namespace' }).check();
+    expect(probeFail.available).toBe(false);
+    expect(probeFail.reason).toContain('cannot create namespaces');
+    expect((await new WslBackend({ platform: 'linux' }).check()).reason).toContain('requires Windows');
+  });
+
+  test('prepare() builds wsl.exe -d <distro> -e bwrap with translated workspace/tmp/masks/env', async () => {
+    const backend = mockWslBackend();
+    const prepared = await backend.prepare({
+      command: 'node',
+      args: ['--version'],
+      cwd: 'C:\\Users\\Farid\\proj\\sub dir',
+      workspaceRoot: 'C:\\Users\\Farid\\proj',
+      homeDir: 'C:\\Users\\Farid',
+      tmpDir: 'C:\\Users\\Farid\\AppData\\Local\\Temp',
+      env: { PATH: 'C:\\Windows\\System32', FOO: 'bar', WSLENV: 'FOO', HTTP_PROXY: 'http://evil:1' },
+      allowedDomains: [],
+    });
+    expect(prepared.command).toBe('C:\\Windows\\System32\\wsl.exe');
+    expect(prepared.args.slice(0, 4)).toEqual(['-d', 'Ubuntu', '-e', 'bwrap']);
+    const joined = prepared.args.join(' ');
+    expect(joined).toContain('--unshare-all');
+    expect(joined).toContain('--bind /mnt/c/Users/Farid/proj /mnt/c/Users/Farid/proj');
+    expect(joined).toContain('--bind /mnt/c/Users/Farid/AppData/Local/Temp /mnt/c/Users/Farid/AppData/Local/Temp');
+    expect(joined).toContain('--tmpfs /mnt/c/Users/Farid/.ssh');
+    expect(joined).toContain('--tmpfs /mnt/c/Users/Farid/proj/.git/hooks');
+    expect(joined).toContain('--ro-bind /mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-mask /mnt/c/Users/Farid/proj/.env');
+    expect(joined).toContain('--ro-bind /mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-mask /mnt/c/Users/Farid/proj/.git/config');
+    expect(joined).toContain('--chdir /mnt/c/Users/Farid/proj/sub dir');
+    expect(joined).toContain('--clearenv');
+    expect(joined).toContain('--setenv FOO bar');
+    expect(joined).toContain('--setenv HOME /mnt/c/Users/Farid/AppData/Local/Temp/daedalus-sandbox-home');
+    expect(joined).toContain('--setenv PATH /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin');
+    expect(joined).not.toContain('WSLENV');
+    expect(joined).not.toContain('evil');
+    expect(prepared.args.slice(-3)).toEqual(['--', 'node', '--version']);
+    expect(prepared.cwd).toBe('C:\\Users\\Farid\\proj\\sub dir');
+    expect(prepared.env.WSLENV).toBe('');
+    expect(prepared.sandboxed).toBe(true);
+    expect(prepared.backend).toBe('wsl2-bubblewrap');
+  });
+
+  test('prepare() fails closed on allowlist domains and on Windows executables', async () => {
+    const calls: string[][] = [];
+    const backend = mockWslBackend({}, calls);
+    const base = {
+      command: 'node', args: [] as string[],
+      cwd: 'C:\\Users\\Farid\\proj', workspaceRoot: 'C:\\Users\\Farid\\proj',
+      homeDir: 'C:\\Users\\Farid', tmpDir: 'C:\\Temp', env: {},
+    };
+    await expect(backend.prepare({ ...base, allowedDomains: ['registry.npmjs.org'] }))
+      .rejects.toThrow(/allowlist proxy.*not supported on the Windows WSL2/);
+    await expect(backend.prepare({ ...base, command: 'node.exe', allowedDomains: [] }))
+      .rejects.toThrow(/Windows executable/);
+    expect(calls).toEqual([]); // both rejections happen before touching wsl.exe
   });
 });
