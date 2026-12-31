@@ -50,6 +50,7 @@ export {
   type WebSearchFetchImpl,
   type WebSearchResult,
 } from './web/index.ts';
+export { createWebFetchTool, webFetchTool, htmlToMarkdown, extractHtmlTitle, matchSiteHandler, WEB_FETCH_DEFAULT_MAX_CHARS, WEB_FETCH_MAX_CHARS, type WebFetchOptions } from './web/fetch-markdown.ts';
 export { createScreenshotTool, screenshotTool, resolveScreenshotBrowser, screenshotChromeArgs, SCREENSHOT_DEFAULT_HEIGHT, SCREENSHOT_DEFAULT_WIDTH, SCREENSHOT_TIMEOUT_MS, viewImageTool, VIEW_IMAGE_MAX_BYTES, sniffImageMime, type ScreenshotRunner } from './media/index.ts';
 export {
   createDownloadFileTool,
@@ -82,6 +83,7 @@ import { createDirTool, editFileTool, listDirTool, readFileTool, writeFileTool }
 import { commandKillTool, commandStatusTool, gitDiffTool, gitStatusTool, runCommandTool } from './terminal/index.ts';
 import { globTool, grepTool } from './search/index.ts';
 import { fetchUrlTool, webSearchTool } from './web/index.ts';
+import { webFetchTool } from './web/fetch-markdown.ts';
 import { screenshotTool, viewImageTool } from './media/index.ts';
 import { downloadFileTool, searchImagesTool } from './images/index.ts';
 import { ToolRegistry, type ToolDefinition } from './registry.ts';
@@ -97,7 +99,7 @@ import { ToolRegistry, type ToolDefinition } from './registry.ts';
  * contract steering it at the deck tools and the loop's slide-export
  * gate both arm on that same goal.
  */
-export const DEFAULT_TOOLS: ToolDefinition[] = [readFileTool, writeFileTool, editFileTool, createDirTool, listDirTool, grepTool, globTool, runCommandTool, commandStatusTool, commandKillTool, gitDiffTool, gitStatusTool, fetchUrlTool, webSearchTool, viewImageTool, screenshotTool, searchImagesTool, downloadFileTool];
+export const DEFAULT_TOOLS: ToolDefinition[] = [readFileTool, writeFileTool, editFileTool, createDirTool, listDirTool, grepTool, globTool, runCommandTool, commandStatusTool, commandKillTool, gitDiffTool, gitStatusTool, fetchUrlTool, webFetchTool, webSearchTool, viewImageTool, screenshotTool, searchImagesTool, downloadFileTool];
 
 export function createDefaultRegistry(): ToolRegistry {
   const registry = new ToolRegistry();

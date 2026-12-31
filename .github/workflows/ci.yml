@@ -74,3 +74,27 @@ jobs:
 
       - name: Run live Seatbelt sandbox tests
         run: cd core && ../node_modules/.bin/vitest run tests/sandbox-macos-live.test.ts
+
+  # Live macOS Keychain round-trip tests (Fase 1.6): the OS-keychain
+  # secret store (@napi-rs/keyring) was previously only proven live on
+  # Linux/gnome-keyring. This job runs
+  # core/tests/keychain-macos-live.test.ts on a real Mac runner —
+  # dummy-value set -> get -> delete against the real Keychain,
+  # asserting the round-trip and absence after delete. The test file
+  # skips itself on non-darwin, so the ubuntu check job above is
+  # unaffected.
+  keychain-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run live macOS Keychain round-trip tests
+        run: cd core && ../node_modules/.bin/vitest run tests/keychain-macos-live.test.ts
