@@ -1,0 +1,31 @@
+{
+  "task_id": "feature-unique-array",
+  "category": "feature_addition",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 7391,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/arrays.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "unique validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2228,
+    "completion_tokens": 707,
+    "total_tokens": 2935
+  },
+  "files_changed": 1
+}

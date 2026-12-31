@@ -1,0 +1,31 @@
+{
+  "task_id": "feature-csv-quote",
+  "category": "feature_addition",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 20408,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/csv.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "csv validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2277,
+    "completion_tokens": 2208,
+    "total_tokens": 4485
+  },
+  "files_changed": 1
+}

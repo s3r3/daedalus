@@ -1,0 +1,59 @@
+{
+  "task_id": "feature-unique-array",
+  "category": "feature_addition",
+  "model": "cbai/glm-5.2",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 2508,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/arrays.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "unique validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 983,
+    "completion_tokens": 39,
+    "total_tokens": 1022,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": 0,
+      "audio_tokens": 0,
+      "reasoning_tokens": 0,
+      "rejected_prediction_tokens": 0,
+      "cached_tokens": 0
+    },
+    "prompt_tokens_details": {
+      "accepted_prediction_tokens": 0,
+      "audio_tokens": 0,
+      "reasoning_tokens": 0,
+      "rejected_prediction_tokens": 0,
+      "cached_tokens": 768
+    },
+    "prompt_cache_hit_tokens": 768,
+    "prompt_cache_miss_tokens": 215,
+    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "prompt_cache_write_tokens": 0,
+    "completion_thinking_tokens": 0,
+    "credit": 0.06,
+    "cached_tokens": 0,
+    "quota": {
+      "model": "glm-5.2",
+      "percent": 0,
+      "reset_at": "1798728422",
+      "shared_models": []
+    }
+  },
+  "files_changed": 1
+}

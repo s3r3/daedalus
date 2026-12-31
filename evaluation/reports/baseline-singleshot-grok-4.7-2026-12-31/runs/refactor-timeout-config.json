@@ -1,0 +1,31 @@
+{
+  "task_id": "refactor-timeout-config",
+  "category": "refactor",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 6789,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/jobs.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "timeout config refactor validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2294,
+    "completion_tokens": 691,
+    "total_tokens": 2985
+  },
+  "files_changed": 2
+}

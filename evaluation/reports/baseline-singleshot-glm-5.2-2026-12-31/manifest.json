@@ -1,0 +1,22 @@
+{
+  "mode": "single-shot-baseline",
+  "provider_id": "9router",
+  "model": "cbai/glm-5.2",
+  "temperature": 0,
+  "seed": 42,
+  "tasks": [
+    "bug-fallback-greeting",
+    "bug-cart-quantity-total",
+    "bug-slugify-format",
+    "bug-date-padding",
+    "feature-clamp-number",
+    "feature-unique-array",
+    "feature-csv-quote",
+    "feature-markdown-title",
+    "refactor-extract-tax",
+    "refactor-normalize-name",
+    "refactor-extract-price-format",
+    "refactor-timeout-config"
+  ],
+  "note": "Non-agentic baseline: one model call per task, no tools, no recovery loop."
+}

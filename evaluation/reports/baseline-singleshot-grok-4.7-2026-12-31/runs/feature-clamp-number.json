@@ -1,0 +1,31 @@
+{
+  "task_id": "feature-clamp-number",
+  "category": "feature_addition",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 9267,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/math.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "clamp validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2271,
+    "completion_tokens": 914,
+    "total_tokens": 3185
+  },
+  "files_changed": 1
+}

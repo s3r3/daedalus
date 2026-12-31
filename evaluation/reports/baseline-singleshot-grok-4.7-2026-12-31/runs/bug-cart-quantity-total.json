@@ -1,0 +1,31 @@
+{
+  "task_id": "bug-cart-quantity-total",
+  "category": "bug_fix",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 6912,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/cart.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "cart validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2217,
+    "completion_tokens": 769,
+    "total_tokens": 2986
+  },
+  "files_changed": 1
+}

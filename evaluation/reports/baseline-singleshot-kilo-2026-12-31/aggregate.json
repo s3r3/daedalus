@@ -1,0 +1,13 @@
+{
+  "mode": "single-shot-baseline",
+  "model": "kgw/kilo-auto/free",
+  "total": 12,
+  "success": 11,
+  "failed": 1,
+  "success_rate": 91.67,
+  "avg_wall_clock_ms": 6997.83,
+  "failure_taxonomy": {
+    "none": 11,
+    "parse_error": 1
+  }
+}

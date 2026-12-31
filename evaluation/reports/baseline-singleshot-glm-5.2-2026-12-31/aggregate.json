@@ -1,0 +1,13 @@
+{
+  "mode": "single-shot-baseline",
+  "model": "cbai/glm-5.2",
+  "total": 12,
+  "success": 11,
+  "failed": 1,
+  "success_rate": 91.67,
+  "avg_wall_clock_ms": 2471.33,
+  "failure_taxonomy": {
+    "none": 11,
+    "validation_failed": 1
+  }
+}

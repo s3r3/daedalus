@@ -285,6 +285,97 @@ Data ini melengkapi Bagian 5.1 dan 4.1 untuk keperluan naskah (tabel arsitektur 
 
 ---
 
+### 5.6 Perbandingan Head-to-Head: Daedalus vs Baseline Single-Shot LLM
+
+**Desain.** Perbandingan terkontrol pada 12 tugas yang sama, provider dan model yang sama (`9router`, `temperature 0`, `seed 42`), dengan satu variabel independen: **agentic loop** (Daedalus: alat, multi-turn, validasi + pemulihan) vs **single-shot** (satu panggilan model per tugas, tanpa alat, tanpa loop pemulihan; model mengembalikan peta JSON berkas, runner menulisnya lalu menjalankan perintah validasi yang sama). Baseline dijalankan dengan `evaluation/runners/run-baseline-singleshot.py`; dataset di `evaluation/reports/baseline-singleshot-<model>-2026-12-31/`.
+
+| Model | Daedalus sukses | Baseline sukses | Daedalus rata-rata wall (ms) | Baseline rata-rata wall (ms) | Daedalus rata-rata turn | Daedalus rata-rata alat |
+|---|---:|---:|---:|---:|---:|---:|
+| `cbai/deepseek-v4.1-flash` | 12/12 (100%) | 0/12* (provider error) | 2.839 | — | 2,00 | 2,25 |
+| `cbai/glm-5.2` | 12/12 (100%) | 11/12 (91,7%) | 4.866 | 2.471 | 2,00 | 3,50 |
+| `cbai/kimi-k2.6` | 12/12 (100%) | 12/12 (100%) | 7.208 | 1.969 | 2,25 | 3,17 |
+| `kgw/kilo-auto/free` | 12/12 (100%) | 11/12 (91,7%) | 8.738 | 6.998 | 2,33 | 3,83 |
+| `gcli/grok-4.7` | 12/12 (100%) | 12/12 (100%) | 5.554 | 12.431 | 2,00 | 3,92 |
+
+\* `cbai/deepseek-v4.1-flash` gagal di baseline karena upstream 9router mengembalikan HTTP 503 untuk semua 12 tugas saat run baseline (provider tidak tersedia) — **bukan** kegagalan model; tidak dimasukkan ke perbandingan.
+
+**Kegagalan baseline:** `cbai/glm-5.2` gagal di `refactor-timeout-config` (validasi perilaku `fail`, sintaks `pass`); `kgw/kilo-auto/free` gagal di `feature-csv-quote` (`parse_error` — respons model bukan JSON valid). Daedalus 0 kegagalan pada kelima model.
+
+**Biaya token (rata-rata per tugas, dari log):**
+
+| Model | Daedalus prompt token | Baseline prompt token | Daedalus completion token | Baseline completion token |
+|---|---:|---:|---:|---:|
+| `cbai/deepseek-v4.1-flash` | 15.794 | — | 185 | — |
+| `cbai/glm-5.2` | 15.133 | 1.011 | 161 | 62 |
+| `cbai/kimi-k2.6` | 15.180 | 1.010 | 195 | 71 |
+| `kgw/kilo-auto/free` | 22.383 | 1.060 | 353 | 750 |
+| `gcli/grok-4.7` | 18.360 | 2.261 | 481 | 1.179 |
+
+**Penafsiran (jujur).** Pada suite sintetis 12 tugas ini, baseline single-shot **juga** mencapai 91,7–100% untuk model yang sama. Artinya suite ini **tidak** mendiskriminasi secara kuat antara agen dan single-shot: tugasnya cukup kecil untuk sekali jawab. Keunggulan yang terukur dari Daedalus pada run ini adalah **keandalan** (0 kegagalan vs 2 kegagalan baseline: 1 validasi gagal + 1 parse error) dan **jejak audit** (event log, diff, bukti validasi per tugas). Biaya Daedalus lebih tinggi: prompt token ~10–22× baseline (system prompt + skema alat dikirim per request, rata-rata ~2 request/tugas) dan wall-clock lebih lama untuk sebagian model. **Jangan** menyimpulkan Daedalus lebih baik secara umum dari tabel ini — diperlukan suite yang lebih sulit (mis. SWE-bench) dan benchmark head-to-head terhadap kerangka agen lain (OpenHands, SWE-agent, Cline, Crush) yang belum dijalankan.
+
+### 5.7 Statistik Tambahan (Data Pendukung)
+
+**Distribusi wall-clock Daedalus per model (ms, 12 tugas):**
+
+| Model | Mean | Median | SD | Min | Max |
+|---|---:|---:|---:|---:|---:|
+| `cbai/deepseek-v4.1-flash` | 2.839 | 2.844 | 321 | 2.370 | 3.313 |
+| `cbai/glm-5.2` | 4.866 | 4.798 | 394 | 4.346 | 5.920 |
+| `cbai/kimi-k2.6` | 7.208 | 6.799 | 1.198 | 6.092 | 9.853 |
+| `kgw/kilo-auto/free` | 8.738 | 6.479 | 5.913 | 5.607 | 26.889 |
+| `gcli/grok-4.7` | 5.554 | 5.390 | 771 | 4.751 | 7.323 |
+
+**Distribusi wall-clock baseline single-shot per model (ms, 12 tugas):**
+
+| Model | Mean | Median | SD | Min | Max |
+|---|---:|---:|---:|---:|---:|
+| `cbai/glm-5.2` | 2.471 | 2.032 | 1.400 | 1.713 | 6.804 |
+| `cbai/kimi-k2.6` | 1.969 | 1.935 | 317 | 1.566 | 2.754 |
+| `kgw/kilo-auto/free` | 6.998 | 3.570 | 9.569 | 1.545 | 36.038 |
+| `gcli/grok-4.7` | 12.431 | 8.958 | 7.075 | 6.789 | 29.924 |
+
+**Per tugas (rata-rata 5 model Daedalus, n=5 per tugas):**
+
+| Tugas | Kategori | Sukses | Avg turn | Avg alat | Avg ms |
+|---|---|---:|---:|---:|---:|
+| `bug-fallback-greeting` | `bug_fix` | 5/5 | 2,00 | 2,80 | 5.967 |
+| `bug-cart-quantity-total` | `bug_fix` | 5/5 | 2,00 | 2,80 | 4.954 |
+| `bug-slugify-format` | `bug_fix` | 5/5 | 2,00 | 3,20 | 5.483 |
+| `bug-date-padding` | `bug_fix` | 5/5 | 2,00 | 3,00 | 5.161 |
+| `feature-clamp-number` | `feature_addition` | 5/5 | 2,20 | 2,40 | 5.617 |
+| `feature-unique-array` | `feature_addition` | 5/5 | 2,00 | 3,60 | 5.079 |
+| `feature-csv-quote` | `feature_addition` | 5/5 | 2,60 | 3,40 | 9.484 |
+| `feature-markdown-title` | `feature_addition` | 5/5 | 2,20 | 3,40 | 5.723 |
+| `refactor-extract-tax` | `refactor` | 5/5 | 2,00 | 4,00 | 5.571 |
+| `refactor-normalize-name` | `refactor` | 5/5 | 2,00 | 3,80 | 5.156 |
+| `refactor-extract-price-format` | `refactor` | 5/5 | 2,20 | 3,80 | 5.849 |
+| `refactor-timeout-config` | `refactor` | 5/5 | 2,20 | 3,80 | 6.048 |
+
+**Per kategori (agregat 5 model Daedalus, n=20 per kategori):**
+
+| Kategori | Sukses | Avg turn | Avg alat | Avg ms |
+|---|---:|---:|---:|---:|
+| `bug_fix` | 20/20 | 2,00 | 2,95 | 5.391 |
+| `feature_addition` | 20/20 | 2,25 | 3,20 | 6.476 |
+| `refactor` | 20/20 | 2,10 | 3,85 | 5.656 |
+
+**Distribusi panggilan alat (60 run Daedalus, 5 model × 12 tugas):** `read_file` 121, `edit_file` 54, `write_file` 21, `run_command` 1, `cat` 1, `grep` 1, `read_skill` 1. Tidak ada pemulihan (`recovery_events` = 0) dan tidak ada replan (`replans` = 0) di seluruh 60 run.
+
+**Perbandingan konseptual dengan kerangka kerja terkait (bukan benchmark kinerja):**
+
+| Aspek | Daedalus | OpenHands | SWE-agent | Cline | Crush |
+|---|---|---|---|---|---|
+| Bahasa/stack | TypeScript (core/server/web/cli), Rust (island), Go (sheet sidecar) | Python backend + TypeScript canvas | Python | TypeScript | Go |
+| Arsitektur | satu inti `@s3r3/core`, antarmuka tipis CLI/Web/Tauri/Wayland | server + frontend + Runtime API sandbox | `Agent.forward()` + environment-backed shell | loop agen stateless + runtime stateful | koordinator agen + tools + permission |
+| Cakupan domain | 5 mesin (coding, slide, dokumen, spreadsheet, research) | coding agent (rekayasa perangkat lunak) | coding (SWE-bench) | asisten coding (IDE) | coding (CLI/TUI) |
+| Validasi | build/test/lint di dalam loop + pemulihan | sandbox runtime (isolasi eksekusi) | ACI tools terbatas, history processor, retry | approval/hooks | permission + hooks |
+| Persistensi | `events.jsonl` + `state.json` append-only | conversation/event store via socket | trajectories | session | DB + migrasi |
+| Lisensi (terverifikasi) | core/server `UNLICENSED`; dae-island MIT | MIT | perlu verifikasi | perlu verifikasi | perlu verifikasi |
+
+Sumber baris OpenHands: repositori `OpenHands/OpenHands` (MIT) dan dokumentasi OpenHands (diakses 2026-12-31). Sumber baris lain: catatan riset internal `docs/research/{openhands,swe-agent,cline,crush}.md` (observasi kode lokal oleh penulis; verifikasi lisensi dan detail terbaru diperlukan sebelum sitasi).
+
+---
+
 ## 6. Pembahasan
 
 1. **Validasi berbasis eksekusi adalah pembeda utama.** Baik run live 1 maupun live 2 menunjukkan kegagalan terdeteksi lewat validasi (bukan diterima sebagai "selesai"): 12/12 `validation_failed` pada run 1, dan 1 `validation_failed` + 5 `budget_exceeded` pada run 2. Ini mendukung argumen bahwa gerbang eksekusi menangkap klaim palsu model.
@@ -363,6 +454,8 @@ Data ini melengkapi Bagian 5.1 dan 4.1 untuk keperluan naskah (tabel arsitektur 
 | Dataset live 1 (0/12) | `evaluation/reports/live-kilo-2026-10-05/` |
 | Dataset live 2 (6/12) | `evaluation/reports/live-pool-strong-full-2026-10-05/` |
 | Dataset live 3–7 (9router, 12/12 masing-masing) | `evaluation/reports/live-9router-deepseek-2026-12-31/`, `live-9router-glm-5.2-2026-12-31/`, `live-9router-kimi-k2.6-2026-12-31/`, `live-9router-kilo-2026-12-31/`, `live-9router-grok-4.7-2026-12-31/` |
+| Dataset baseline single-shot (head-to-head) | `evaluation/reports/baseline-singleshot-{deepseek,glm-5.2,kimi-k2.6,kilo,grok-4.7}-2026-12-31/` |
+| Runner baseline single-shot | `evaluation/runners/run-baseline-singleshot.py` |
 | Agregat gabungan | `evaluation/reports/aggregate-combined-2026-10-05/` |
 | Dataset perantara / subset (tidak dipakai di tabel hasil) | `deterministic-subset/`, `aggregate-deterministic/`, `live-pool-strong-subset*-2026-10-05/`, `live-pool-subset-2026-10-05/`, `live-smoke*-2026-10-05/` |
 | Laporan per-run | `evaluation/reports/<dataset>/runs/<task>.json` + `.events.jsonl` |
@@ -402,3 +495,4 @@ npm test --workspaces
 4. **Sebutkan konfigurasi lengkap** (model, provider, mode `auto`, approval `auto`, 12 tugas sintetis, budget 20 turn) di setiap klaim hasil.
 5. **Sebutkan keterbatasan keamanan** (bukan sandbox OS, konfinement leksikal, tanpa autentikasi multi-pengguna) di bagian diskusi.
 6. **Lisensi:** `core/` dan `server/` berlisensi proprietary (`UNLICENSED`); `dae-island` MIT; isle GPL-3.0 (konsep saja, tanpa kode).
+7. **Head-to-head baseline single-shot (Bagian 5.6) bukan bukti keunggulan agen.** Pada 12 tugas sintetis ini baseline single-shot juga mencapai 91,7–100% untuk model yang sama; yang berbeda adalah keandalan (2 kegagalan baseline vs 0 Daedalus) dan biaya (prompt token Daedalus ~10–22× baseline). Baseline `cbai/deepseek-v4.1-flash` gagal karena upstream HTTP 503 saat run, bukan karena model. Perbandingan terhadap kerangka agen lain (OpenHands, SWE-agent, Cline, Crush) **belum dijalankan** dan tidak boleh diklaim tanpa run head-to-head pada tugas yang sama.

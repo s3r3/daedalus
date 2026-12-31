@@ -1,0 +1,36 @@
+{
+  "task_id": "feature-csv-quote",
+  "category": "feature_addition",
+  "model": "kgw/kilo-auto/free",
+  "mode": "single-shot-baseline",
+  "outcome": "failed",
+  "failure_taxonomy": "parse_error",
+  "wall_clock_ms": 36038,
+  "validation": [],
+  "checks_passed": 0,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 1069,
+    "completion_tokens": 4096,
+    "total_tokens": 5165,
+    "cost": 0,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 4096,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  },
+  "raw_response": ""
+}

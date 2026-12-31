@@ -1,0 +1,31 @@
+{
+  "task_id": "bug-fallback-greeting",
+  "category": "bug_fix",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 14185,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/greeting.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "greeting validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2236,
+    "completion_tokens": 852,
+    "total_tokens": 3088
+  },
+  "files_changed": 1
+}

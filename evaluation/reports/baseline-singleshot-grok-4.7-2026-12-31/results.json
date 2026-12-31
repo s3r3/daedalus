@@ -1,0 +1,374 @@
+[
+  {
+    "task_id": "bug-fallback-greeting",
+    "category": "bug_fix",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 14185,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/greeting.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "greeting validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2236,
+      "completion_tokens": 852,
+      "total_tokens": 3088
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "bug-cart-quantity-total",
+    "category": "bug_fix",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 6912,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/cart.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "cart validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2217,
+      "completion_tokens": 769,
+      "total_tokens": 2986
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "bug-slugify-format",
+    "category": "bug_fix",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 16207,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/slug.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "slug validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2259,
+      "completion_tokens": 1696,
+      "total_tokens": 3955
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "bug-date-padding",
+    "category": "bug_fix",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 7738,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/date.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "date validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2272,
+      "completion_tokens": 865,
+      "total_tokens": 3137
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "feature-clamp-number",
+    "category": "feature_addition",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 9267,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/math.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "clamp validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2271,
+      "completion_tokens": 914,
+      "total_tokens": 3185
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "feature-unique-array",
+    "category": "feature_addition",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 7391,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/arrays.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "unique validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2228,
+      "completion_tokens": 707,
+      "total_tokens": 2935
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "feature-csv-quote",
+    "category": "feature_addition",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 20408,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/csv.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "csv validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2277,
+      "completion_tokens": 2208,
+      "total_tokens": 4485
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "feature-markdown-title",
+    "category": "feature_addition",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 29924,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/markdown.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "markdown validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2246,
+      "completion_tokens": 2635,
+      "total_tokens": 4881
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "refactor-extract-tax",
+    "category": "refactor",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 8650,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/order.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "tax refactor validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2306,
+      "completion_tokens": 841,
+      "total_tokens": 3147
+    },
+    "files_changed": 2
+  },
+  {
+    "task_id": "refactor-normalize-name",
+    "category": "refactor",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 7337,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/input.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "normalize refactor validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2227,
+      "completion_tokens": 571,
+      "total_tokens": 2798
+    },
+    "files_changed": 1
+  },
+  {
+    "task_id": "refactor-extract-price-format",
+    "category": "refactor",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 14364,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/receipt.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "price format refactor validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2296,
+      "completion_tokens": 1394,
+      "total_tokens": 3690
+    },
+    "files_changed": 2
+  },
+  {
+    "task_id": "refactor-timeout-config",
+    "category": "refactor",
+    "model": "gcli/grok-4.7",
+    "mode": "single-shot-baseline",
+    "outcome": "success",
+    "failure_taxonomy": "none",
+    "wall_clock_ms": 6789,
+    "validation": [
+      {
+        "name": "syntax",
+        "cmd": "node --check src/jobs.js",
+        "status": "pass",
+        "summary": "passed"
+      },
+      {
+        "name": "behavior",
+        "cmd": "node validate.mjs",
+        "status": "pass",
+        "summary": "timeout config refactor validation passed"
+      }
+    ],
+    "checks_passed": 2,
+    "checks_failed": 0,
+    "usage": {
+      "prompt_tokens": 2294,
+      "completion_tokens": 691,
+      "total_tokens": 2985
+    },
+    "files_changed": 2
+  }
+]

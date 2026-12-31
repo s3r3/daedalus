@@ -1,0 +1,48 @@
+{
+  "task_id": "feature-markdown-title",
+  "category": "feature_addition",
+  "model": "kgw/kilo-auto/free",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 12169,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/markdown.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "markdown validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 1044,
+    "completion_tokens": 1438,
+    "total_tokens": 2482,
+    "cost": 0,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 832,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 1375,
+      "image_tokens": 0
+    },
+    "cache_creation_input_tokens": 0
+  },
+  "files_changed": 1
+}

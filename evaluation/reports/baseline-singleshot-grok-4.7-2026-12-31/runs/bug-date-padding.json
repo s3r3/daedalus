@@ -1,0 +1,31 @@
+{
+  "task_id": "bug-date-padding",
+  "category": "bug_fix",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 7738,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/date.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "date validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2272,
+    "completion_tokens": 865,
+    "total_tokens": 3137
+  },
+  "files_changed": 1
+}

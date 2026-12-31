@@ -1,0 +1,31 @@
+{
+  "task_id": "feature-markdown-title",
+  "category": "feature_addition",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 29924,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/markdown.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "markdown validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2246,
+    "completion_tokens": 2635,
+    "total_tokens": 4881
+  },
+  "files_changed": 1
+}

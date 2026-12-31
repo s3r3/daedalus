@@ -1,0 +1,31 @@
+{
+  "task_id": "refactor-normalize-name",
+  "category": "refactor",
+  "model": "gcli/grok-4.7",
+  "mode": "single-shot-baseline",
+  "outcome": "success",
+  "failure_taxonomy": "none",
+  "wall_clock_ms": 7337,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/input.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "pass",
+      "summary": "normalize refactor validation passed"
+    }
+  ],
+  "checks_passed": 2,
+  "checks_failed": 0,
+  "usage": {
+    "prompt_tokens": 2227,
+    "completion_tokens": 571,
+    "total_tokens": 2798
+  },
+  "files_changed": 1
+}

@@ -1,0 +1,12 @@
+{
+  "mode": "single-shot-baseline",
+  "model": "cbai/deepseek-v4.1-flash",
+  "total": 12,
+  "success": 0,
+  "failed": 12,
+  "success_rate": 0.0,
+  "avg_wall_clock_ms": 7.42,
+  "failure_taxonomy": {
+    "provider_error": 12
+  }
+}

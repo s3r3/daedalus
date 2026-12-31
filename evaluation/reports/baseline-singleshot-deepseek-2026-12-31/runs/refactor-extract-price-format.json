@@ -1,0 +1,13 @@
+{
+  "task_id": "refactor-extract-price-format",
+  "category": "refactor",
+  "model": "cbai/deepseek-v4.1-flash",
+  "mode": "single-shot-baseline",
+  "outcome": "failed",
+  "failure_taxonomy": "provider_error",
+  "error": "HTTP Error 503: Service Unavailable",
+  "wall_clock_ms": 6,
+  "validation": [],
+  "checks_passed": 0,
+  "checks_failed": 0
+}
