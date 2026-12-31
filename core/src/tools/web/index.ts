@@ -43,10 +43,11 @@ export type FetchUrlResponse = {
   status: number;
   headers: { get(name: string): string | null };
   text(): Promise<string>;
+  arrayBuffer?: () => Promise<ArrayBuffer>;
 };
 
 /** Injectable fetch seam (tests drive redirects, timeouts, bodies — never the network). */
-export type FetchUrlImpl = (url: string, init: { redirect: 'manual'; signal: AbortSignal }) => Promise<FetchUrlResponse>;
+export type FetchUrlImpl = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers?: Record<string, string> }) => Promise<FetchUrlResponse>;
 
 /** IPv4 ranges blocked by the SSRF guard (ported from server ssrf.ts). */
 function isBlockedIPv4(o: number[]): boolean {
@@ -223,7 +224,7 @@ export function capFetchedText(text: string, cap = FETCH_URL_MAX_CHARS): { text:
   };
 }
 
-function envAllowHosts(): string[] {
+export function envAllowHosts(): string[] {
   return (process.env.DAEDALUS_SSRF_ALLOW_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 }
 
@@ -231,7 +232,7 @@ function hostAllowed(host: string, list: string[]): boolean {
   return list.some((entry) => (entry.startsWith('*.') ? host.endsWith(entry.slice(1)) : host === entry));
 }
 
-class DnsAbortError extends Error {
+export class DnsAbortError extends Error {
   constructor() { super('dns aborted'); this.name = 'DnsAbortError'; }
 }
 
@@ -262,7 +263,7 @@ async function withTimeoutAndAbort<T>(p: Promise<T>, ms: number, signal: AbortSi
  * hosts skip it too — the allow-list never excuses a literal private
  * address, only a hostname whose resolution the operator trusts.
  */
-async function checkFetchTargetDns(url: URL, lookup: FetchUrlLookup, allowHosts: string[], signal: AbortSignal): Promise<{ ok: true } | { reason: string; detail: string }> {
+export async function checkFetchTargetDns(url: URL, lookup: FetchUrlLookup, allowHosts: string[], signal: AbortSignal): Promise<{ ok: true } | { reason: string; detail: string }> {
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (isIP(host) !== 0) return { ok: true };
   if (hostAllowed(host, allowHosts)) return { ok: true };

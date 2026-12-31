@@ -65,6 +65,7 @@ export {
   sanitizeProviderInput,
   seedProviderFromSettings,
   toPublicProvider,
+  type KeyMigrationResult,
   type ProviderPreset,
 } from './providers.ts';
 

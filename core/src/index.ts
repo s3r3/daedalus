@@ -77,7 +77,10 @@ export {
 } from "./logger.ts";
 
 export {
+  applyPersistedSettings,
   loadSettings,
+  loadSettingsFile,
+  persistSettingsValue,
   normalizeEditFormat,
   parseEditFormat,
   parseThinkingLevel,
@@ -101,6 +104,18 @@ export {
   registerSecret,
   registerSecretsFromEnv,
 } from "./secrets.ts";
+export {
+  KEYCHAIN_REF_PREFIX,
+  KEYCHAIN_SERVICE,
+  KeyringSecretStore,
+  MemorySecretStore,
+  defaultSecretStore,
+  isKeychainRef,
+  keychainDisabledByEnv,
+  keychainRef,
+  parseKeychainRef,
+  type SecretStore,
+} from "./secret-store.ts";
 export {
   BubblewrapBackend,
   SeatbeltBackend,
@@ -369,6 +384,11 @@ export {
   createFetchUrlTool,
   createWebSearchTool,
   webSearchTool,
+  createWebFetchTool,
+  webFetchTool,
+  htmlToMarkdown,
+  extractHtmlTitle,
+  matchSiteHandler,
   parseDuckDuckGoHtml,
   webSearchBackend,
   createSearchImagesTool,

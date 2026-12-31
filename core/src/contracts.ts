@@ -197,7 +197,11 @@ export type ProviderConfig = {
   contextWindows?: Record<string, number>;
 };
 
-export type ProviderConfigPublic = Omit<ProviderConfig, 'apiKey'> & { hasApiKey: boolean };
+export type ProviderConfigPublic = Omit<ProviderConfig, 'apiKey'> & {
+  hasApiKey: boolean;
+  /** Where the API key is stored at rest: OS keychain, plaintext file fallback, or no key. */
+  keyStorage?: 'keychain' | 'file' | 'none';
+};
 
 export type AttachmentKind = 'file' | 'folder' | 'image' | 'zip';
 export type Attachment = {

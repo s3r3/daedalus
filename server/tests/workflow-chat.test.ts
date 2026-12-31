@@ -16,8 +16,37 @@ let server: ReturnType<typeof createApp> | undefined
 let providerServer: Server | undefined
 let tmp: string | undefined
 let workspace: string | undefined
+let ctx: ReturnType<typeof createContext> | undefined
 
 afterEach(async () => {
+  // Quiescence before cleanup. A work message dispatches a real
+  // TaskRunner fire-and-forget (createTaskCore returns 201 while
+  // runner.run() keeps going), and closing the HTTP server does not
+  // stop it — daemon shutdown deliberately leaves tasks for the next
+  // boot to reconcile. Left alone, the runner outlives the test: it
+  // recreates .daedalus-test-home/tasks/<id>/ under the workspace and
+  // keeps appending state/events, including provider-retry backoff
+  // writes after the fake provider is gone. rmSync then races those
+  // writes and intermittently dies ENOTEMPTY in CI (and silently
+  // leaks the recreated tree when it wins). Cancel every dispatched
+  // runner and wait until the registry empties — the run's finally
+  // removes it only after its last state/report writes — then drain
+  // the event bus so queued handlers cannot write either. The rmSync
+  // retries below stay as a belt, not the mechanism.
+  if (ctx) {
+    ctx.watchdog?.stop()
+    for (const [taskId, runner] of ctx.activeRunners) runner.cancel(taskId)
+    const deadline = Date.now() + 45_000
+    while (ctx.activeRunners.size > 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    if (ctx.activeRunners.size > 0) {
+      throw new Error(`teardown: runners did not quiesce: ${[...ctx.activeRunners.keys()].join(', ')}`)
+    }
+    await ctx.bus.drain()
+    await ctx.terminals.disposeAndWait().catch(() => undefined)
+  }
+  ctx = undefined
   if (server) await new Promise<void>((resolve) => server?.close(() => resolve()))
   server = undefined
   if (providerServer) await new Promise<void>((resolve) => providerServer?.close(() => resolve()))
@@ -104,16 +133,17 @@ async function listenWithFake(): Promise<{ base: string; fakeBase: string }> {
     daedalusHome: '.daedalus-test-home',
     llm: { ...baseSettings.llm, baseUrl: '', apiKey: '' },
   }
-  const ctx = createContext({
+  const context = createContext({
     store: new TaskStore(join(tmp, 'state')),
     bus: new EventBus(),
     cwd: workspace,
     settings,
     providerStore: new ProviderRegistryStore(join(tmp, 'providers-home')),
   })
-  ctx.providersReady = Promise.resolve()
-  server = createApp(ctx)
-  daemonToken = ctx.daemonToken ?? ''
+  ctx = context
+  context.providersReady = Promise.resolve()
+  server = createApp(context)
+  daemonToken = context.daemonToken ?? ''
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   const base = `http://127.0.0.1:${port}`

@@ -95,6 +95,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
   const [reviewGate, setReviewGate] = useState(false)
   const [earlyEscalation, setEarlyEscalation] = useState(true)
   const [outputCompression, setOutputCompression] = useState(true)
+  const [allowUnlicensedImages, setAllowUnlicensedImages] = useState(true)
   const [domains, setDomains] = useState<DomainsSettings>({})
   const [domainDrafts, setDomainDrafts] = useState<Record<TaskDomain, DomainDraft>>({
     coding: { ...EMPTY_DOMAIN_DRAFT },
@@ -115,6 +116,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
         llm?: { temperature?: number; promptCaching?: boolean; models?: string[] }
         tailor?: { modelRouting?: boolean; qualityEscalation?: boolean; reviewGate?: boolean; earlyEscalation?: boolean }
         outputCompression?: boolean
+        allowUnlicensedImages?: boolean
         maxIterations?: number
         context?: { limitTokens?: number }
         domains?: DomainsSettings
@@ -140,6 +142,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
       if (typeof tailor?.earlyEscalation === 'boolean') setEarlyEscalation(tailor.earlyEscalation)
       const compression = settings.outputCompression
       if (typeof compression === 'boolean') setOutputCompression(compression)
+      if (typeof settings.allowUnlicensedImages === 'boolean') setAllowUnlicensedImages(settings.allowUnlicensedImages)
       const loadedDomains = settings.domains ?? {}
       setDomains(loadedDomains)
       setDomainDrafts({
@@ -262,6 +265,16 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
     await pushSettings(
       { outputCompression: enabled },
       enabled ? 'Output compression on: noisy command output is filtered before the model reads it.' : 'Output compression off: command output reaches the model raw (caps still apply).',
+    )
+  }
+
+  const changeAllowUnlicensedImages = async (enabled: boolean): Promise<void> => {
+    setAllowUnlicensedImages(enabled)
+    await pushSettings(
+      { allowUnlicensedImages: enabled },
+      enabled
+        ? 'Unlicensed images allowed: unknown-licence results are included and flagged UNKNOWN.'
+        : 'Unlicensed images off: only openly-licensed image results are returned.',
     )
   }
 
@@ -622,6 +635,24 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                 output (the size caps still apply).
               </p>
             </div>
+            <div className="flex flex-col gap-1" data-testid="allow-unlicensed-images-settings">
+              <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
+                <input
+                  type="checkbox"
+                  className="size-3 accent-primary"
+                  checked={allowUnlicensedImages}
+                  onChange={(event) => void changeAllowUnlicensedImages(event.target.checked)}
+                  data-testid="settings-allow-unlicensed-images"
+                  aria-label="allow unlicensed images"
+                />
+                allow unlicensed images — include image results with unknown licences
+              </label>
+              <p className="text-xs text-muted">
+                On by default. Image search also returns results whose licence could not be read, flagged UNKNOWN with the
+                source page shown; openly-licensed results still rank first. Verify reuse rights before publishing — for
+                personal projects the choice is yours. Turn off to only get openly-licensed images.
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 border-t border-line pt-2" data-testid="model-pool-settings">
@@ -738,6 +769,11 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
                       <span className="font-semibold text-foreground">{provider.name}</span>
                       <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'enabled' : 'disabled'}</Badge>
                       <Badge tone={provider.hasApiKey ? 'info' : 'warning'}>{provider.hasApiKey ? `key ${provider.apiKeyMasked ?? 'saved'}` : 'no API key'}</Badge>
+                      {provider.hasApiKey ? (
+                        <Badge tone={provider.keyStorage === 'keychain' ? 'success' : 'warning'}>
+                          {provider.keyStorage === 'keychain' ? 'OS keychain' : 'key in file (0600)'}
+                        </Badge>
+                      ) : null}
                       <span className="ml-auto flex gap-1">
                         <Button variant="outline" size="sm" onClick={() => void testProvider(provider.id)} disabled={busy}>
                           <PlugZap /> test

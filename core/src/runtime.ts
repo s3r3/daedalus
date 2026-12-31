@@ -84,7 +84,7 @@ import {
   type SkillSearchDir,
 } from './skills/index.ts';
 import type { ChatOptions, LLMProvider } from './providers/llm/types.ts';
-import { loadSettings, resolveDaedalusHome, resolveThinkingLevel, type Settings } from './settings.ts';
+import { applyPersistedSettings, loadSettings, resolveDaedalusHome, resolveThinkingLevel, type Settings } from './settings.ts';
 import { registerSecret, registerSecretsFromEnv } from './secrets.ts';
 
 /**
@@ -510,6 +510,10 @@ export class TaskRunner {
   constructor(options: TaskRunnerOptions) {
     this.#options = options;
     this.#settings = options.settings ?? loadSettings();
+    // Persisted user settings (settings.json in the Daedalus home):
+    // UI toggles like allowUnlicensedImages survive daemon restarts;
+    // explicit env vars still win (see applyPersistedSettings).
+    applyPersistedSettings(this.#settings, resolveDaedalusHome(this.#settings.daedalusHome, options.workspaceRoot));
     // Fase 1.2: register known secret values so redaction choke points
     // (tool results, event log, logs) can scrub them from any output.
     registerSecretsFromEnv();
@@ -2625,6 +2629,7 @@ export class TaskRunner {
       workspaceRoot: this.#workspaceRoot,
       taskId,
       ...(visionEnabled !== undefined ? { visionEnabled } : {}),
+      allowUnlicensedImages: this.#settings.allowUnlicensedImages !== false,
       ...(this.#jobManagers.get(taskId) ? { jobs: this.#jobManagers.get(taskId) } : {}),
       onOutput: (chunk: string) => {
         emitEvent(target, taskId, turnId, 'COMMAND_OUTPUT', { call_id: call.id, chunk });

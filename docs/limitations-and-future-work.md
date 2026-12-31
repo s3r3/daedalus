@@ -50,6 +50,12 @@ Residual risks, stated plainly: this is namespace/profile isolation, not a conta
 
 Documented sandbox exceptions (each also commented at its spawn site): the screenshot browser (its job is loading the user's dev server on host loopback, which the sandbox network namespace cannot reach; Chrome already runs `--no-sandbox` headless — mitigations are the child-env allowlist, confined output path, and hard timeout); PowerPoint/Excel/Word COM preview runners (Windows-native Office automation cannot run inside WSL2); the research curl fallback (its SSRF defence is pinning curl to the validated IP, which the allowlist proxy's own DNS resolution would defeat); git worktree orchestration (host machinery that writes the main repo's `.git` and a checkout outside the workspace by design — agent commands inside the worktree are sandboxed); CLI launcher/tray processes (host UI, not agent-influenced).
 
+### Provider API keys live in the OS keychain (Fase 1.6)
+
+Since Fase 1.6 (2027-01-01), provider API keys are stored in the OS credential store via `@napi-rs/keyring` 2.1.3 (pinned optional dependency; maintained successor of the archived keytar — macOS Keychain, Windows Credential Manager, Linux Secret Service). `providers.json` then holds only a `keychain://daedalus/<provider-id>` reference; the daemon resolves keys in memory at load and registers them for Fase 1.2 redaction. `daedalus keys migrate` moves existing plaintext keys (write + read-back verify before the file is rewritten, idempotent), `daedalus keys status` reports storage per provider without printing keys, and deleting a provider deletes its keychain entry. An unreadable keychain reference is preserved across saves, never wiped.
+
+Fallback is explicit, never silent: if the keychain is unavailable (no Secret Service on Linux, optional native module not installed, or `DAEDALUS_KEYCHAIN=off`), keys stay in `providers.json` with 0600 permissions and a warning is surfaced in Settings, the `/providers` API (`keyStorage.warning`), and `daedalus keys status`. The `LLM_API_KEY` environment override still works and takes precedence at the settings level; env-provided keys are never written to the keychain or the file by migration. Residual: anyone with the logged-in OS user session can read the keychain (that is the platform trust boundary), and keys entered before migration remain in old backups/history of `providers.json` until those are rotated or purged.
+
 ### Provider and model variability
 
 Daedalus uses OpenAI-compatible APIs, but providers differ in tool-call formatting, streaming, refusal behaviour, context limits, vision support, timeout behaviour, and whether temperature/seed controls are honoured. The registry's vision detection combines explicit flags and model-name heuristics; it is not a guarantee for every provider/model. Live results must identify provider/model/configuration precisely.
@@ -71,6 +77,14 @@ Uploads are limited to 20 files, 10 MiB per file, 25 MiB total, and ZIP archives
 Orchestrator mode is sequential by default and decomposes by done criteria or plan steps. It has per-child/total budgets and no-progress stopping, but it is not a persistent multi-agent team system, does not guarantee optimal decomposition, and only parallelizes if a future implementation proves child independence.
 
 ## Future work
+
+- Web capability stages 2–3: a Puppeteer/CDP browser tool for
+  JS-rendered pages (stage 1 `web_fetch` is fetch+extract only, no JS
+  execution) and a multi-provider search chain on top of the existing
+  Brave/Tavily/DuckDuckGo `web_search`. Site handlers cover GitHub,
+  arXiv, Wikipedia, npm, Hacker News, Stack Overflow, PyPI, and
+  crates.io via free public APIs (unauthenticated rate limits apply;
+  handler failure falls back to the generic extractor).
 
 - Repeat the live 12-task evaluation with stronger tool-calling models and compare configurations, failure taxonomy, recovery behaviour, cost, and variance across repeated runs.
 - Add a maintained native tray backend and verify Open CLI/Open Web/Status/Quit on Windows, macOS, and at least one Linux desktop.

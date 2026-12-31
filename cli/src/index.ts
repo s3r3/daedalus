@@ -961,6 +961,49 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       if (status.reason) process.stdout.write(`Note: ${status.reason}\n`);
     });
 
+  const keys = program
+    .command("keys")
+    .description("provider API key storage (OS keychain, Fase 1.6)");
+
+  keys
+    .command("status")
+    .description("show where each provider API key is stored (never prints keys)")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .option("--json", "emit JSON", false)
+    .action(async (options: { cwd: string; json?: boolean }) => {
+      const settings = loadSettings();
+      const store = new ProviderRegistryStore(resolveDaedalusHome(settings.daedalusHome, options.cwd));
+      await store.load(seedProviderFromSettings(settings));
+      const providers = store.registry.list().map((p) => ({ id: p.id, hasApiKey: p.hasApiKey, keyStorage: p.keyStorage ?? "none" }));
+      const payload = { backend: store.secretStoreName, warning: store.keyStorageWarning, providers };
+      if (options.json) {
+        process.stdout.write(JSON.stringify(payload, null, 2) + "\n");
+        return;
+      }
+      process.stdout.write(`Keychain backend: ${payload.backend}\n`);
+      for (const p of providers) process.stdout.write(`${p.id}: ${p.hasApiKey ? p.keyStorage : "no key"}\n`);
+      if (payload.warning) process.stdout.write(`WARNING: ${payload.warning}\n`);
+    });
+
+  keys
+    .command("migrate")
+    .description("move plaintext provider API keys from providers.json into the OS keychain (verified read-back, idempotent)")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .option("--json", "emit JSON", false)
+    .action(async (options: { cwd: string; json?: boolean }) => {
+      const settings = loadSettings();
+      const store = new ProviderRegistryStore(resolveDaedalusHome(settings.daedalusHome, options.cwd));
+      await store.load(seedProviderFromSettings(settings));
+      const results = await store.migrateKeysToKeychain();
+      if (options.json) {
+        process.stdout.write(JSON.stringify({ results, warning: store.keyStorageWarning }, null, 2) + "\n");
+      } else {
+        for (const r of results) process.stdout.write(`${r.providerId}: ${r.status}${r.detail ? ` (${r.detail})` : ""}\n`);
+        if (store.keyStorageWarning) process.stdout.write(`WARNING: ${store.keyStorageWarning}\n`);
+      }
+      if (results.some((r) => r.status === "failed")) process.exitCode = 1;
+    });
+
   program
     .command("stop")
     .description("stop the background Daedalus server")
