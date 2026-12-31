@@ -1,0 +1,18 @@
+{
+  "mode": "opencode-cli-partial",
+  "framework": "opencode",
+  "version": "1.19.0",
+  "model": "gcli/grok-4.7",
+  "total_completed": 4,
+  "tasks_planned": 12,
+  "success": 1,
+  "failed": 3,
+  "success_rate_completed": 25.0,
+  "avg_wall_clock_ms": 194449.0,
+  "failure_taxonomy": {
+    "none": 1,
+    "timeout": 2,
+    "validation_failed": 1
+  },
+  "note": "Partial run stopped early at user request after 4/12 tasks; not a complete head-to-head. Timeout was 240s per task."
+}

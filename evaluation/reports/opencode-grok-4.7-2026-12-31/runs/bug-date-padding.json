@@ -1,0 +1,13 @@
+{
+  "task_id": "bug-date-padding",
+  "category": "bug_fix",
+  "model": "gcli/grok-4.7",
+  "framework": "opencode-1.19.0",
+  "mode": "opencode-cli",
+  "outcome": "failed",
+  "failure_taxonomy": "timeout",
+  "wall_clock_ms": 240215,
+  "validation": [],
+  "checks_passed": 0,
+  "checks_failed": 0
+}

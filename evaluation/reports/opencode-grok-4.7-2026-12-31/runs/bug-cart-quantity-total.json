@@ -1,0 +1,27 @@
+{
+  "task_id": "bug-cart-quantity-total",
+  "category": "bug_fix",
+  "model": "gcli/grok-4.7",
+  "framework": "opencode-1.19.0",
+  "mode": "opencode-cli",
+  "outcome": "failed",
+  "failure_taxonomy": "validation_failed",
+  "wall_clock_ms": 176511,
+  "validation": [
+    {
+      "name": "syntax",
+      "cmd": "node --check src/cart.js",
+      "status": "pass",
+      "summary": "passed"
+    },
+    {
+      "name": "behavior",
+      "cmd": "node validate.mjs",
+      "status": "fail",
+      "summary": "dule_job:561:25)\n    at async node:internal/modules/esm/loader:647:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 15,\n  expected: 35,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v24.22.1"
+    }
+  ],
+  "checks_passed": 1,
+  "checks_failed": 1,
+  "exit_code": 1
+}

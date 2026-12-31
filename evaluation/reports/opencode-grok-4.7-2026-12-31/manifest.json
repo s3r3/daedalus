@@ -1,0 +1,10 @@
+{
+  "mode": "opencode-cli-partial",
+  "framework": "opencode",
+  "version": "1.19.0",
+  "provider_id": "9router",
+  "model": "gcli/grok-4.7",
+  "tasks_planned": 12,
+  "tasks_completed": 4,
+  "note": "Partial run stopped early."
+}

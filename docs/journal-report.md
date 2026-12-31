@@ -374,6 +374,21 @@ Data ini melengkapi Bagian 5.1 dan 4.1 untuk keperluan naskah (tabel arsitektur 
 
 Sumber baris OpenHands: repositori `OpenHands/OpenHands` (MIT) dan dokumentasi OpenHands (diakses 2026-12-31). Sumber baris lain: catatan riset internal `docs/research/{openhands,swe-agent,cline,crush}.md` (observasi kode lokal oleh penulis; verifikasi lisensi dan detail terbaru diperlukan sebelum sitasi).
 
+### 5.8 Perbandingan Awal dengan OpenCode (Parsial — Dihentikan)
+
+Perbandingan nyata terhadap kerangka agen lain dimulai dengan **OpenCode CLI 1.19.0** (framework agen open-source yang berbeda), memakai 9router dengan model dan prompt tugas yang sama (`gcli/grok-4.7`, mode non-interaktif `opencode run --pure --dir <workspace>`, validasi identik). Runner: `evaluation/runners/run-opencode.py`; dataset: `evaluation/reports/opencode-grok-4.7-2026-12-31/`.
+
+Run **dihentikan atas permintaan penulis setelah 4 dari 12 tugas** selesai (timeout 240 detik/tugas), sehingga tabel ini **bukan** head-to-head lengkap dan tidak boleh dipakai untuk menyimpulkan framework mana yang lebih baik.
+
+| Tugas | Hasil OpenCode | Wall (detik) | Catatan |
+|---|---|---:|---|
+| `bug-fallback-greeting` | sukses | 121 | validasi lulus |
+| `bug-cart-quantity-total` | gagal | 177 | `validation_failed` |
+| `bug-slugify-format` | gagal | 240 | `timeout` (batas 240 dtk) |
+| `bug-date-padding` | gagal | 240 | `timeout` (batas 240 dtk) |
+
+Ringkasan parsial: 1/4 tugas selesai sukses (25%), rata-rata wall-clock 194,4 detik/tugas — jauh lebih lambat daripada Daedalus (rata-rata 5,6 detik/tugas untuk model yang sama pada 12 tugas). Perbandingan lengkap terhadap OpenCode (dan framework lain) belum dijalankan.
+
 ---
 
 ## 6. Pembahasan
@@ -456,6 +471,8 @@ Sumber baris OpenHands: repositori `OpenHands/OpenHands` (MIT) dan dokumentasi O
 | Dataset live 3–7 (9router, 12/12 masing-masing) | `evaluation/reports/live-9router-deepseek-2026-12-31/`, `live-9router-glm-5.2-2026-12-31/`, `live-9router-kimi-k2.6-2026-12-31/`, `live-9router-kilo-2026-12-31/`, `live-9router-grok-4.7-2026-12-31/` |
 | Dataset baseline single-shot (head-to-head) | `evaluation/reports/baseline-singleshot-{deepseek,glm-5.2,kimi-k2.6,kilo,grok-4.7}-2026-12-31/` |
 | Runner baseline single-shot | `evaluation/runners/run-baseline-singleshot.py` |
+| Dataset OpenCode (parsial, 4/12 tugas, dihentikan) | `evaluation/reports/opencode-grok-4.7-2026-12-31/` |
+| Runner OpenCode | `evaluation/runners/run-opencode.py` |
 | Agregat gabungan | `evaluation/reports/aggregate-combined-2026-10-05/` |
 | Dataset perantara / subset (tidak dipakai di tabel hasil) | `deterministic-subset/`, `aggregate-deterministic/`, `live-pool-strong-subset*-2026-10-05/`, `live-pool-subset-2026-10-05/`, `live-smoke*-2026-10-05/` |
 | Laporan per-run | `evaluation/reports/<dataset>/runs/<task>.json` + `.events.jsonl` |
