@@ -1,7 +1,15 @@
 import { afterEach } from 'vitest'
+import { cleanup } from '@testing-library/react'
 import { __cancelPendingEventTimers } from './state/taskStore'
 
 afterEach(() => {
+  // Vitest globals are off, so RTL auto-cleanup never registers: a test that
+  // renders without unmounting (e.g. the Spinner glyph test) leaks its
+  // 50ms interval past jsdom teardown, and the next tick's setState makes
+  // react-dom read the deleted `window` — an unhandled "window is not
+  // defined" that fails the run despite every test passing. Unmount first
+  // so effect cleanups clear their intervals.
+  cleanup()
   // TaskStore debounces event/revision updates via setTimeout; a suite that
   // ends with a timer pending fires it after the jsdom environment is torn
   // down and surfaces a spurious unhandled "window is not defined". Drop the
