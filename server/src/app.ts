@@ -177,6 +177,9 @@ import {
   translateArtifacts,
   registerSecret,
   deriveTaskStatusLabel,
+  AuditLog,
+  readKillSwitch,
+  setKillSwitch,
   registerSecretsFromEnv,
   updateTurn,
 } from "@daedalus/core";
@@ -4047,6 +4050,43 @@ export function createApp(ctx: AppContext) {
     }
 
     // Readiness (S1): 200 saat siap, 503 + penjelasan per komponen saat belum. Di belakang auth token seperti endpoint lain.
+    // Kill switch + audit (Fase 4.3). Behind the same daemon-token auth
+    // as every API route above; engaging cancels every active runner now
+    // and the persisted flag refuses all future starts until explicitly
+    // disengaged.
+    if (method === "GET" && url.pathname === "/kill-switch") {
+      sendJson(res, 200, { ...readKillSwitch(ctx.store.root), active_tasks: ctx.activeRunners.size, request_id: requestId });
+      return;
+    }
+    if (method === "POST" && url.pathname === "/kill-switch") {
+      runRoute(ctx, res, requestId, async () => {
+        const parsed = await readJson(req) as { engaged?: unknown; reason?: unknown } | undefined;
+        if (!parsed || typeof parsed.engaged !== "boolean") {
+          sendJson(res, 400, { error: "invalid_body", message: "expected { engaged: boolean, reason?: string }", request_id: requestId });
+          return;
+        }
+        const state = setKillSwitch(ctx.store.root, parsed.engaged, {
+          by: "api",
+          reason: typeof parsed.reason === "string" ? parsed.reason : undefined,
+        });
+        let cancelled = 0;
+        if (state.engaged) {
+          for (const [taskId, runner] of ctx.activeRunners) { runner.cancel(taskId); cancelled += 1; }
+        }
+        sendJson(res, 200, { ...state, cancelled_tasks: cancelled, request_id: requestId });
+      });
+      return;
+    }
+    if (method === "GET" && url.pathname === "/audit/verify") {
+      sendJson(res, 200, { ...new AuditLog(ctx.store.root).verify(), request_id: requestId });
+      return;
+    }
+    if (method === "GET" && url.pathname === "/audit") {
+      const entries = new AuditLog(ctx.store.root).entries();
+      sendJson(res, 200, { entries: entries.slice(-100), count: entries.length, request_id: requestId });
+      return;
+    }
+
     if (method === "GET" && url.pathname === "/ready") {
       runRoute(ctx, res, requestId, async () => {
         const { ready, components } = await computeReadiness(ctx);

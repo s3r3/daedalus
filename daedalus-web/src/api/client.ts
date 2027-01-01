@@ -562,6 +562,11 @@ export type WorkbookGenerateResult = {
 export const api = {
   health: () => request<{ status: string; service: string; active_tasks: number }>('/health'),
 
+  /** Kill switch (Fase 4.3): read state / engage-disengage (auth-protected API). */
+  killSwitch: () => request<{ engaged: boolean; at?: string; by?: string; reason?: string; active_tasks: number }>('/kill-switch'),
+  setKillSwitch: (engaged: boolean) =>
+    request<{ engaged: boolean; cancelled_tasks: number }>('/kill-switch', { method: 'POST', body: JSON.stringify({ engaged, reason: 'web top-bar' }) }),
+
   /** The workspace's active Dokumen document (null = none yet). */
   dokumenDocument: (root: string) =>
     request<{ root: string; document: DocumentState | null }>(`/dokumen/document?root=${encodeURIComponent(root)}`),

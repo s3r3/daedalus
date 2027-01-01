@@ -592,7 +592,7 @@ export class AgentLoop {
     let validationFailures = 0;
     const validationRecoveryLimit = Math.max(1, Math.min(3, this.#stopPolicy.max_errors));
     for (;;) {
-      if (this.#cancelled.has(state.id) || this.#store.isCancelRequested(state.id)) { state = { ...state, status: 'failed', last_error: 'aborted' }; await this.#emit(state.id, undefined, 'TASK_COMPLETED', { state, outcome: 'failed', reason: 'aborted', ...this.#cancelledBy({ ...state, last_error: 'aborted' }) }); this.#store.saveState(state.id, state); return state; }
+      if (this.#cancelled.has(state.id) || this.#store.isStopRequested(state.id)) { state = { ...state, status: 'failed', last_error: 'aborted' }; await this.#emit(state.id, undefined, 'TASK_COMPLETED', { state, outcome: 'failed', reason: 'aborted', ...this.#cancelledBy({ ...state, last_error: 'aborted' }) }); this.#store.saveState(state.id, state); return state; }
       // Cooperative pause (Dae Captain pill ⏸): suspend at this safe
       // checkpoint until the pause marker is cleared. State is untouched —
       // resume continues the loop from here.
@@ -2224,7 +2224,7 @@ export class AgentLoop {
 
   /** Stop dari pengguna di titik mana pun: Set stop(), signal task, atau marker cancel dari server/CLI. */
   #isCancelled(taskId: string): boolean {
-    return this.#cancelled.has(taskId) || this.#taskSignalAborted(taskId) || this.#store.isCancelRequested(taskId);
+    return this.#cancelled.has(taskId) || this.#taskSignalAborted(taskId) || this.#store.isStopRequested(taskId);
   }
 
   /** Tidur yang putus segera bila task di-Stop (backoff tidak boleh menahan tombol Stop). */

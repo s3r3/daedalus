@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Circle, Moon, Settings, Sun } from 'lucide-react'
+import { Circle, Moon, OctagonX, Settings, Sun } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Separator } from '../ui/separator'
@@ -34,6 +34,20 @@ export function TopBar() {
   const taskEvents = useTaskEvents()
   const { theme, toggle } = useTheme()
   const [refreshing, setRefreshing] = useState(false)
+  const [killSwitchEngaged, setKillSwitchEngaged] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    api.killSwitch().then((state) => { if (!cancelled) setKillSwitchEngaged(state.engaged) }).catch(() => { /* older server: button still posts */ })
+    return () => { cancelled = true }
+  }, [])
+  const toggleKillSwitch = async (): Promise<void> => {
+    const next = !killSwitchEngaged
+    if (next && !window.confirm('Engage the kill switch? All running tasks stop and new tasks are refused until you resume.')) return
+    try {
+      const state = await api.setKillSwitch(next)
+      setKillSwitchEngaged(state.engaged)
+    } catch { /* connection badge already reports outages */ }
+  }
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyFilter, setHistoryFilter] = useState('')
   // Anchor for the portaled history dropdown, measured from the wrapper
@@ -293,6 +307,17 @@ export function TopBar() {
           data-testid="settings-toggle"
         >
           <Settings /> settings
+        </Button>
+
+        <Button
+          variant={killSwitchEngaged ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => void toggleKillSwitch()}
+          aria-label={killSwitchEngaged ? 'kill switch engaged — resume agent execution' : 'engage kill switch — stop all agent execution'}
+          data-testid="kill-switch-toggle"
+          title={killSwitchEngaged ? 'Kill switch ENGAGED — click to resume' : 'Kill switch: stop all agent execution'}
+        >
+          <OctagonX /> {killSwitchEngaged ? 'resume' : 'stop all'}
         </Button>
 
         <Button variant="ghost" size="icon" onClick={toggle} aria-label={`switch to ${theme === 'daedalus-dark' ? 'light' : 'dark'} theme`}>

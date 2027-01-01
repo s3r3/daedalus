@@ -120,7 +120,7 @@ export function executeFastPath(run: FastPathRun): void {
   const target = { bus: ctx.bus, store };
   void (async () => {
     // Cek cancel sebelum mulai (BUG-7)
-    if (signal?.aborted || store.isCancelRequested(taskId)) {
+    if (signal?.aborted || store.isStopRequested(taskId)) {
       persistTerminal(run, "failed", "aborted");
       emitEvent(target, taskId, undefined, "TASK_COMPLETED", { outcome: "failed", reason: "aborted", intent });
       return;
@@ -156,7 +156,7 @@ export function executeFastPath(run: FastPathRun): void {
           : "Maaf, pertanyaan itu belum bisa saya jawab — koneksi ke model barusan gagal. Coba lagi sebentar.";
       ctx.log.error("fast path provider error", { task_id: taskId, intent, error: String(error) });
     }
-    if (signal?.aborted || store.isCancelRequested(taskId)) {
+    if (signal?.aborted || store.isStopRequested(taskId)) {
       persistTerminal(run, "failed", "aborted");
       emitEvent(target, taskId, undefined, "TASK_COMPLETED", { outcome: "failed", reason: "aborted", intent });
       return;

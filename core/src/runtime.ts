@@ -13,6 +13,8 @@ import { guardEditedFile } from './agent/edit-guard.ts';
 import { loadHooksConfig, runPostToolHooks, runPreToolHooks, type HooksConfig } from './agent/hooks.ts';
 import { loadAgents, workspaceAgentsDir, type AgentDefinition } from './agents/index.ts';
 import { createTaskWorktree, worktreeChangedFiles } from './worktree.ts';
+import { AuditLog } from './audit-log.ts';
+import { KillSwitchEngagedError, readKillSwitch } from './kill-switch.ts';
 import { createDefaultRegistry, editSearchReplaceTool, MEMORY_TOOLS, SLIDE_TOOLS } from './tools/index.ts';
 import { confinedRelativePathSync, readConfinedFile, resolveConfinedPathSync } from './path-confinement.ts';
 import type { ToolDefinition } from './tools/registry.ts';
@@ -937,6 +939,18 @@ export class TaskRunner {
   }
 
   async run(options: RunOptions): Promise<RunResult> {
+    // Kill switch (Fase 4.3): refuse to start ANY agent execution while
+    // engaged — checked against the persisted flag, so a CLI-engaged
+    // switch stops a daemon too. Resume is explicit, never automatic.
+    const killSwitch = readKillSwitch(this.store.root);
+    if (killSwitch.engaged) throw new KillSwitchEngagedError(killSwitch);
+    try {
+      new AuditLog(this.store.root).append({
+        type: 'task.started',
+        task_id: options.taskId,
+        detail: { domain: options.domain ?? 'coding', mode: options.mode },
+      });
+    } catch { /* audit must never block execution */ }
     // Batas global task bersamaan: diambil SINKRON di awal (sebelum `await` pertama) agar pengecekan server
     // (`hasCapacity`) dan pengambilan slot tidak bisa disela task lain. Dilepas di `finally`.
     const slotKey = options.taskId ?? `run-${randomUUID()}`;
