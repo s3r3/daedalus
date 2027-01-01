@@ -116,6 +116,16 @@ describe('Fase 3.5 headless print mode', () => {
     expect(stdout.trim().split('\n').length).toBeLessThanOrEqual(2)
   }, 60_000)
 
+  test('invalid --mode in JSON mode is a usage error (exit 2, one JSON object)', async () => {
+    // Regression (Fase 3.5 external-CI smoke): flag parsers other than
+    // --output-format used to throw uncaught — exit 1, bare stderr, no JSON.
+    const { stdout } = await runCli(['run', 'goal', '--print', '--output-format', 'json', '--mode', 'bogus'])
+    const parsed = JSON.parse(stdout.trim()) as Record<string, unknown>
+    expect(parsed).toMatchObject({ schema_version: 1, type: 'result', outcome: 'failed', exit_code: 2 })
+    expect(String(parsed.error)).toContain('--mode')
+    expect(process.exitCode).toBe(2)
+  })
+
   test('invalid --output-format is a usage error (exit 2, nothing on stdout)', async () => {
     const { stdout, stderr } = await runCli(['run', 'goal', '--print', '--output-format', 'yaml'])
     expect(stdout).toBe('')

@@ -31,6 +31,15 @@ One JSON object on stdout, described by
 
 On a thrown error the object is
 `{"schema_version":1,"type":"result","outcome":"failed","exit_code":1,"result":"","error":"…"}`.
+A usage error (invalid flag value such as `--mode bogus`) in JSON mode emits
+the same object with `"exit_code":2` and process exit 2 — stdout still
+carries exactly one JSON object. (An invalid `--output-format` itself cannot
+honour JSON mode, so it prints to stderr with exit 2 and empty stdout.)
+
+This contract is exercised in GitHub CI by the `headless-ci` job
+(`scripts/headless-ci-smoke.mjs`): the built `daedalus -p` against a local
+stub provider, no secrets, asserting the schema v1 fields and exit codes
+0/1/2/3.
 
 `stream-json` emits one NDJSON event per line (the core `Event` shape:
 `seq`, `task_id`, `type`, `payload`, `ts`), then the final
