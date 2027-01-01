@@ -124,7 +124,7 @@ export function isFatalLLMError(error: unknown): boolean {
 export function classifyProviderError(status: number, body: unknown): LLMError {
   if (status === 401 || status === 403) return new LLMAuthError("provider auth failed");
   if (status === 429) {
-    const retryAfterMs = retryAfterMsFromResponse(body);
+    const retryAfterMs = retryAfterMsFromBody(body);
     return new LLMRateLimitError("provider rate limited", { retryAfterMs });
   }
   if (status >= 500) return new LLMError("provider transient error", { code: "transient" });
@@ -148,13 +148,39 @@ export function hasUpstreamFailureMarker(body: unknown): boolean {
   return lower.includes("upstream request failed") || lower.includes("upstream error") || lower.includes("error from provider");
 }
 
-function retryAfterMsFromResponse(body: unknown): number | undefined {
-  if (body && typeof body === "object") {
-    const obj = body as Record<string, unknown>;
-    const seconds = obj.retry_after;
-    if (typeof seconds === "number") return Math.max(0, seconds * 1000);
-    const header = obj["Retry-After"];
-    if (typeof header === "number") return Math.max(0, header * 1000);
+/**
+ * Reset hint from a 429 body, for providers/routers that send no
+ * Retry-After header: numeric `retry_after` (seconds) / `retry_after_ms`
+ * at the top level or under `error`, or a message like "retry after 2s",
+ * "try again in 1.5 seconds", "rate limit resets in 2000ms". Returns
+ * undefined when the body carries no usable hint, so callers fall back
+ * to exponential backoff. The agent loop caps the value it honours.
+ */
+export function retryAfterMsFromBody(body: unknown): number | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const obj = body as Record<string, unknown>;
+  const error = obj.error && typeof obj.error === "object" ? obj.error as Record<string, unknown> : undefined;
+  for (const source of [obj, error]) {
+    if (!source) continue;
+    if (typeof source.retry_after_ms === "number" && Number.isFinite(source.retry_after_ms)) {
+      return Math.max(0, source.retry_after_ms);
+    }
+    if (typeof source.retry_after === "number" && Number.isFinite(source.retry_after)) {
+      return Math.max(0, source.retry_after * 1000);
+    }
+    const header = source["Retry-After"];
+    if (typeof header === "number" && Number.isFinite(header)) return Math.max(0, header * 1000);
   }
-  return undefined;
+  const message = (typeof error?.message === "string" ? error.message
+    : typeof obj.message === "string" ? obj.message : "").slice(0, 1000);
+  // Single [\s:]* separator: \s*:?\s* backtracks polynomially on a
+  // provider-controlled message (CodeQL js/polynomial-redos).
+  const match = /(?:retry[ -]?after|try again in|resets? in|wait)[\s:]*(\d+(?:\.\d+)?)\s*(ms|milliseconds?|seconds?|secs?|minutes?|mins?|s|m)?\b/i.exec(message);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value)) return undefined;
+  const unit = (match[2] ?? "s").toLowerCase();
+  const factor = unit.startsWith("ms") || unit.startsWith("millisecond") ? 1
+    : unit.startsWith("m") ? 60_000 : 1000;
+  return Math.max(0, value * factor);
 }

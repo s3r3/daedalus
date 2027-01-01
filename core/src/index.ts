@@ -820,6 +820,7 @@ export {
   parseToolProtocol,
   protocolBlock,
   registerProvider,
+  retryAfterMsFromBody,
   stablePrefixCacheKey,
   strongestModelFor,
   systemMessage,

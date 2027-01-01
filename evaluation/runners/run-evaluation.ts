@@ -4,7 +4,14 @@ import { aggregateEvaluation, loadEvaluationTasks, readRecords, runEvaluation, s
 function usage(): string {
   return `Usage:
   node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode deterministic [--suite core|hard|terminal|all] [--task <id> ...] [--category bug_fix|feature_addition|refactor|multi_file_bug|terminal] [--limit <n>] [--repetitions <n>] [--output <dir>] [--validate-suite]
-  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live [--suite core|hard|terminal|all] [--provider-id <id>] [--model <model>] [--models <a,b,c>] [--model-strategy failover|round-robin] [--task <id> ...] [--repetitions <n>] [--output <dir>]
+  node --experimental-strip-types evaluation/runners/run-evaluation.ts --mode live [--suite core|hard|terminal|all] [--provider-id <id>] [--model <model>] [--models <a,b,c>] [--model-strategy failover|round-robin] [--task <id> ...] [--repetitions <n>] [--output <dir>] [--delay-ms <ms>] [--backoff-base-ms <ms>] [--backoff-max-ms <ms>] [--retry-after-cap-ms <ms>] [--max-errors <n>]
+
+Pacing (live, rate-limited providers):
+  --delay-ms <ms>          Sleep between task runs (not before the first).
+  --backoff-base-ms <ms>   First sleep after a transient provider failure (429/5xx); doubles per consecutive failure.
+  --backoff-max-ms <ms>    Cap for that doubling (a Retry-After/reset hint overrides, capped by --retry-after-cap-ms).
+  --retry-after-cap-ms <ms> Cap on honouring a provider Retry-After/reset hint (core default 60000).
+  --max-errors <n>         Consecutive-error budget per task (default 3). With backoff, raise it so a 429 window can pass.
 
 Modes:
   deterministic  Scripted-provider harness validation. Never label this as live.
@@ -43,6 +50,13 @@ function parseModels(value: string | undefined): string[] | undefined {
   const models = [...new Set(value.split(',').map((model) => model.trim()).filter(Boolean))];
   if (models.length === 0) throw new Error('--models expects a comma-separated list of model ids');
   return models;
+}
+
+function parseNonNegativeMs(flag: string, value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`--${flag} expects a non-negative number of milliseconds, got ${value}`);
+  return parsed;
 }
 
 function parseModelStrategy(value: string | undefined): ModelStrategy | undefined {
@@ -90,6 +104,13 @@ async function main(): Promise<void> {
     modelStrategy: parseModelStrategy(typeof args['model-strategy'] === 'string' ? args['model-strategy'] : undefined),
     seed: typeof args.seed === 'string' ? Number(args.seed) : undefined,
     repetitions: typeof args.repetitions === 'string' ? Number(args.repetitions) : undefined,
+    delayMs: parseNonNegativeMs('delay-ms', typeof args['delay-ms'] === 'string' ? args['delay-ms'] : undefined),
+    providerBackoff: {
+      baseMs: parseNonNegativeMs('backoff-base-ms', typeof args['backoff-base-ms'] === 'string' ? args['backoff-base-ms'] : undefined),
+      maxMs: parseNonNegativeMs('backoff-max-ms', typeof args['backoff-max-ms'] === 'string' ? args['backoff-max-ms'] : undefined),
+      retryAfterCapMs: parseNonNegativeMs('retry-after-cap-ms', typeof args['retry-after-cap-ms'] === 'string' ? args['retry-after-cap-ms'] : undefined),
+    },
+    maxErrors: typeof args['max-errors'] === 'string' ? Number(args['max-errors']) : undefined,
     tasksFile: typeof args.tasks === 'string' ? args.tasks : undefined,
   });
   console.log(JSON.stringify({ mode, output: outputRoot, total: records.length, success: records.filter((record) => record.outcome === 'success').length, outcomes: Object.fromEntries(Object.entries(Object.groupBy(records, (record) => record.outcome)).map(([key, value]) => [key, value?.length ?? 0])) }, null, 2));

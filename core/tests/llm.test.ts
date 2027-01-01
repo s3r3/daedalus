@@ -22,6 +22,7 @@ import {
   isModelPoolRetryableError,
   isTransientLLMError,
   registerProvider,
+  retryAfterMsFromBody,
   systemMessage,
   userMessage,
   withRetry,
@@ -168,6 +169,41 @@ describe("OpenAICompatProvider non-streaming", () => {
       expect(err).toBeInstanceOf(LLMRateLimitError);
       expect((err as LLMRateLimitError).retryAfterMs).toBe(5000);
     }
+  });
+
+  test("surfaces 429 reset hint from the body when no Retry-After header is sent", async () => {
+    const bodies: Array<[unknown, number]> = [
+      [{ error: { message: "Rate limit exceeded", retry_after: 2 } }, 2000],
+      [{ retry_after_ms: 1500, error: { message: "slow down" } }, 1500],
+      [{ error: { message: "Rate limit reached, please retry after 1.5s" } }, 1500],
+      [{ error: { message: "Too many requests. Rate limit resets in 2000ms" } }, 2000],
+      [{ error: { message: "try again in 1 minute" } }, 60_000],
+    ];
+    for (const [body, expected] of bodies) {
+      const provider = new OpenAICompatProvider({
+        baseUrl: "https://llm.ayid.cc.cd/v1",
+        apiKey: "test-key",
+        model: "m",
+        fetch: fakeFetch(async () => new Response(JSON.stringify(body), { status: 429 })),
+      });
+      const err = await provider.chat([userMessage("hi")]).catch((error: unknown) => error);
+      expect(err).toBeInstanceOf(LLMRateLimitError);
+      expect((err as LLMRateLimitError).retryAfterMs).toBe(expected);
+    }
+    // Header still wins over a conflicting body hint; no hint stays undefined.
+    const headerWins = new OpenAICompatProvider({
+      baseUrl: "https://llm.ayid.cc.cd/v1",
+      apiKey: "test-key",
+      model: "m",
+      fetch: fakeFetch(async () => new Response(
+        JSON.stringify({ error: { message: "retry after 30s" } }),
+        { status: 429, headers: { "retry-after": "5" } },
+      )),
+    });
+    const headerErr = await headerWins.chat([userMessage("hi")]).catch((error: unknown) => error);
+    expect((headerErr as LLMRateLimitError).retryAfterMs).toBe(5000);
+    expect(retryAfterMsFromBody({ error: { message: "Rate limit exceeded" } })).toBeUndefined();
+    expect(retryAfterMsFromBody("not an object")).toBeUndefined();
   });
 
   test("times out when request exceeds timeout_ms", async () => {

@@ -15,6 +15,7 @@ import {
   aggregateEvaluation,
   classifyFailure,
   metricStats,
+  normalizePacing,
   normalizeRecord,
   runEvaluation,
   summarizeGroups,
@@ -128,4 +129,33 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 
-console.log(`protocol check: ${checks} assertions passed (repetitions, mean±sd aggregation, taxonomy, baselines, legacy normalization)`);
+// --- pacing: normalization, validation, inter-task delay (injected sleep) ---
+const defaultPacing = normalizePacing({});
+assert(defaultPacing.delayMs === 0 && defaultPacing.maxErrors === 3 && defaultPacing.providerBackoff === undefined, 'pacing defaults: no delay, maxErrors 3, core backoff');
+const paced = normalizePacing({ delayMs: 5000, maxErrors: 8, providerBackoff: { baseMs: 5000, maxMs: 60000 } });
+assert(paced.delayMs === 5000 && paced.maxErrors === 8 && paced.providerBackoff?.baseMs === 5000, 'pacing values pass through');
+for (const bad of [{ delayMs: -1 }, { maxErrors: 0 }, { providerBackoff: { baseMs: 10, maxMs: 5 } }, { providerBackoff: { baseMs: -1 } }]) {
+  let threw = false;
+  try { normalizePacing(bad); } catch { threw = true; }
+  assert(threw, `invalid pacing rejected: ${JSON.stringify(bad)}`);
+}
+const pacingRoot = await mkdtemp(join(tmpdir(), 'daedalus-pacing-check-'));
+try {
+  const sleeps: number[] = [];
+  const pacedRun = await runEvaluation({
+    mode: 'deterministic', suite: 'core',
+    taskIds: ['bug-fallback-greeting', 'feature-clamp-number'], repetitions: 2,
+    outputRoot: join(pacingRoot, 'paced'),
+    delayMs: 1234, maxErrors: 8, providerBackoff: { baseMs: 5000, maxMs: 60000, retryAfterCapMs: 60000 },
+    sleep: async (ms) => { sleeps.push(ms); },
+  });
+  assert(pacedRun.records.length === 4 && pacedRun.records.every((record) => record.outcome === 'success'), 'paced deterministic 2 tasks x 2 reps success');
+  assert(sleeps.length === 3 && sleeps.every((ms) => ms === 1234), `delay between runs only (3 sleeps of 1234, got ${JSON.stringify(sleeps)})`);
+  assert(pacedRun.records.every((record) => record.config.maxErrors === 8
+    && record.config.pacing?.delayMs === 1234
+    && record.config.pacing?.providerBackoff?.baseMs === 5000), 'pacing recorded in run config');
+} finally {
+  await rm(pacingRoot, { recursive: true, force: true });
+}
+
+console.log(`protocol check: ${checks} assertions passed (repetitions, mean±sd aggregation, taxonomy, baselines, legacy normalization, pacing)`);
