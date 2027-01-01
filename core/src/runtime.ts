@@ -532,6 +532,13 @@ export class TaskRunner {
    * Set for the run's lifetime in run(), cleared when it ends.
    */
   readonly #toolRulesByTask = new Map<string, ToolRules>();
+  /**
+   * Per-run approval callback (RunOptions.onApproval), keyed by task id.
+   * ACP/headless hosts use it to route the approval question to their own
+   * client instead of the shared broker. Registered in run() for the run's
+   * lifetime; child tasks resolve through their parent id.
+   */
+  readonly #approvalHandlerByTask = new Map<string, NonNullable<RunOptions['onApproval']>>();
   /** Fase 1.4 static user rules (injected); undefined = use the hot-reloading policy. */
   readonly #userPermissionRules?: PermissionRuleSet;
   /** Fase 1.4 user policy file, hot-reloaded on edit (mtime check per evaluation). */
@@ -614,7 +621,23 @@ export class TaskRunner {
       },
       { bus: this.bus, store: this.store },
     );
-    this.harness.setApprovalCallback((info) => this.approvals.request(info));
+    this.harness.setApprovalCallback(async (info) => {
+      const handler = this.#approvalHandlerByTask.get(info.key.taskId)
+        ?? (info.requestedBy.parentTaskId ? this.#approvalHandlerByTask.get(info.requestedBy.parentTaskId) : undefined);
+      if (!handler) return this.approvals.request(info);
+      try {
+        const result = await handler({
+          taskId: info.key.taskId,
+          tool: info.tool,
+          action: info.key.action,
+          ...(info.key.path ? { path: info.key.path } : {}),
+        });
+        return { decision: result.decision, ...(result.remember ? { remember: true } : {}) };
+      } catch {
+        // Fail closed: a broken approval host must never become a grant.
+        return { decision: 'deny', outcome: 'cancelled' };
+      }
+    });
     this.validator = options.validator ?? new CommandValidator();
   }
 
@@ -920,9 +943,18 @@ export class TaskRunner {
     if (!options.parentTaskId && this.#options.limiter && !releaseSlot) {
       throw new TaskConcurrencyError(this.#options.limiter.max, this.#options.limiter.active);
     }
+    // A per-run approval handler needs a stable task id before the run
+    // starts (the harness looks it up by task id at approval time).
+    const effectiveOptions: RunOptions = options.onApproval && !options.taskId
+      ? { ...options, taskId: randomUUID() }
+      : options;
+    if (effectiveOptions.onApproval && effectiveOptions.taskId) {
+      this.#approvalHandlerByTask.set(effectiveOptions.taskId, effectiveOptions.onApproval);
+    }
     try {
-      return await this.#runInner(options);
+      return await this.#runInner(effectiveOptions);
     } finally {
+      if (effectiveOptions.taskId) this.#approvalHandlerByTask.delete(effectiveOptions.taskId);
       releaseSlot?.();
     }
   }

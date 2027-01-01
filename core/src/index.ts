@@ -205,6 +205,20 @@ export {
 } from "./runtime.ts";
 
 export {
+  ACP_PROTOCOL_VERSION,
+  AcpServer,
+  promptBlocksToText,
+  type AcpPermissionOutcome,
+  type AcpPermissionRequest,
+  type AcpPromptContext,
+  type AcpPromptResult,
+  type AcpServerOptions,
+  type AcpSession,
+  type AcpStopReason,
+  type AcpUpdate,
+} from "./acp/server.ts";
+
+export {
   McpClient,
   McpManager,
   McpPinStore,
