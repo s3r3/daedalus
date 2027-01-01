@@ -72,6 +72,9 @@ import { createTrayBackend } from "./tray-linux.ts";
 import { createTrayHandlers } from "./tray-actions.ts";
 import { DeltaSuffixTracker, formatCount, scrambleText, spinnerGlyph, tokenSummary } from "./live-render.ts";
 import { formatSkillsListing, installBundledSkills, listSkills, setSkillDisabledForWorkspace } from "./skills-bundled.ts";
+import { headlessResultObject, parseOutputFormat, rewritePrintArgs, type OutputFormat } from "./headless.ts";
+
+export { finalResultText, headlessResultObject, parseOutputFormat, rewritePrintArgs, HEADLESS_SCHEMA_VERSION, type HeadlessResult, type OutputFormat } from "./headless.ts";
 
 const SPINNER_INTERVAL_MS = 50;
 
@@ -660,7 +663,9 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
     .description("execute a task autonomously through Daedalus Core")
     .argument("<task>", "natural language software engineering goal")
     .option("--cwd <path>", "target workspace directory", process.cwd())
-    .option("--json", "emit JSON events and final report", false)
+    .option("--json", "emit JSON events and final report (= --output-format stream-json)", false)
+    .option("-p, --print", "headless print mode: run non-interactively, stdout carries only the result (never prompts; approvals denied unless --yolo)", false)
+    .option("--output-format <format>", "headless output format: text, json (one stable object), or stream-json (NDJSON events + result)")
     .option("--yolo", "auto-approve all mutating tool actions", false)
     .option("--max-iterations <number>", "max agent loop iterations (default: domain override, DAEDALUS_MAX_ITERATIONS, or 25)")
     .option("--model <name>", "override the model from settings (LLM_MODEL)")
@@ -679,19 +684,30 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
     .option("--verbose", "also stream the raw JSON event line for every event", false)
     .action(async (
       task: string,
-      options: { cwd: string; json?: boolean; yolo?: boolean; maxIterations?: string; model?: string; models?: string; modelStrategy?: string; provider?: string; providerId?: string; mode?: string; skill?: string; thinking?: boolean; thinkingLevel?: string; tokenBudget?: string; ci?: boolean; isolation?: string; timeout?: string; verbose?: boolean },
+      options: { cwd: string; json?: boolean; print?: boolean; outputFormat?: string; yolo?: boolean; maxIterations?: string; model?: string; models?: string; modelStrategy?: string; provider?: string; providerId?: string; mode?: string; skill?: string; thinking?: boolean; thinkingLevel?: string; tokenBudget?: string; ci?: boolean; isolation?: string; timeout?: string; verbose?: boolean },
     ) => {
       const workspaceRoot = options.cwd;
       const ci = options.ci === true;
-      const json = ci || options.json === true;
+      let outputFormat: OutputFormat | undefined;
+      try {
+        outputFormat = parseOutputFormat(options.outputFormat);
+      } catch (error) {
+        process.stderr.write(`${String(error)}\n`);
+        process.exitCode = 2;
+        return;
+      }
+      const print = options.print === true || outputFormat !== undefined;
+      // --json / --ci keep their historical stream-json behaviour exactly.
+      const json = ci || options.json === true || outputFormat === "stream-json";
+      const singleJson = !ci && outputFormat === "json";
       const isolation = parseIsolation(options.isolation);
       const mode = parseMode(options.mode) ?? (options.yolo ? "auto" : "auto");
       // CI never prompts: the ask policy becomes deny-on-missing, so a
       // mutating call that would need approval is denied outright (unless
       // --yolo was passed deliberately). Piped stdin closes are irrelevant.
-      const approvalPolicy = options.yolo ? "auto" : ci ? "deny" : "ask";
+      const approvalPolicy = options.yolo ? "auto" : ci || print ? "deny" : "ask";
       const maxIterations = parsePositiveInt(options.maxIterations, "--max-iterations");
-      const tty = process.stdout.isTTY && !json;
+      const tty = process.stdout.isTTY && !json && !print;
 
       const modelTimeoutMs = parsePositiveInt(options.timeout, "--timeout");
 
@@ -816,6 +832,9 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
             if (options.verbose) process.stderr.write(JSON.stringify(event) + "\n");
             if (json) {
               process.stdout.write(JSON.stringify(event) + "\n");
+            } else if (print) {
+              // Headless print: stdout is reserved for the final result.
+              return;
             } else if (tty) {
               if (event.type === "MODEL_TEXT_DELTA") {
                 // Streamed model text: print only the new suffix. The
@@ -887,11 +906,26 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
           // CI contract: outcome + mapped exit code on the final line; the
           // report carries title/validation_source/worktree when present.
           process.stdout.write(JSON.stringify({ outcome: result.outcome, exit_code: exitCodeFor(result.outcome), report: result.report }) + "\n");
+        } else if (singleJson) {
+          process.stdout.write(JSON.stringify(headlessResultObject({
+            outcome: result.outcome,
+            exitCode: exitCodeFor(result.outcome),
+            events: result.events,
+            report: result.report,
+          })) + "\n");
         } else if (json) {
           process.stdout.write(JSON.stringify({ report: result.report, outcome: result.outcome }) + "\n");
+        } else if (print) {
+          const text = headlessResultObject({
+            outcome: result.outcome,
+            exitCode: exitCodeFor(result.outcome),
+            events: result.events,
+            report: result.report,
+          }).result;
+          if (text) process.stdout.write(`${text}\n`);
         }
 
-        if (!json) {
+        if (!json && !print) {
           // The Web's per-task token line, at last also in `run`.
           const tokens = tokenSummary(result.report.metrics, result.report.cost);
           if (tokens) process.stdout.write(`${tokens}\n`);
@@ -902,7 +936,9 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       } catch (error) {
         stopSpinner?.();
         stopSpinner = undefined;
-        if (json) {
+        if (singleJson) {
+          process.stdout.write(JSON.stringify({ schema_version: 1, type: "result", outcome: "failed", exit_code: 1, result: "", error: String(error) }) + "\n");
+        } else if (json) {
           process.stdout.write(JSON.stringify({ error: String(error), ...(ci ? { exit_code: 1 } : {}) }) + "\n");
         } else {
           process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
@@ -1214,7 +1250,7 @@ const invokedDirectly =
   (process.argv[1] ?? "").endsWith("cli/src/index.ts");
 
 if (invokedDirectly) {
-  buildProgram().parseAsync(process.argv).catch((error: unknown) => {
+  buildProgram().parseAsync(rewritePrintArgs(process.argv)).catch((error: unknown) => {
     process.stderr.write(String(error) + "\n");
     process.exitCode = 1;
   });
