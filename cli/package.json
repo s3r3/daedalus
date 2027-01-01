@@ -12,12 +12,12 @@
     "build": "tsc -p tsconfig.build.json",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "commander": "^13.1.0",
-    "@s3r3/core": "*",
-    "@daedalus/core": "file:../core"
+    "@s3r3/core": "*"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
@@ -28,5 +28,10 @@
     "dist/",
     "assets/",
     "tray/"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "Daedalus CLI \u2014 agentic coding framework (Coding, Slide, Dokumen, Spreadsheet, Research)",
+  "license": "UNLICENSED"
 }

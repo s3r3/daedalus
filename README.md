@@ -142,9 +142,21 @@ Providers are OpenAI-compatible endpoints managed through the core provider regi
 
 See [`.env.example`](.env.example) for a non-secret template.
 
+## Safety, status, and operations
+
+- **Auth token**: the daemon API requires an auto-generated token stored in a `0600` config file. The Web UI and CLI read it themselves — no manual typing, and the UX is unchanged. Requests without a valid token get `401`.
+- **Sandbox**: agent commands run sandboxed — writes confined to the workspace, network off by default, secrets redacted from tool output and logs. Approval gates cover mutating/executing tools per mode.
+- **Routing**: chat-first domain routing selects the engine (Coding/Slide/Dokumen/Spreadsheet/Research); model routing/fallback across configured providers is measured per task with provider-reported usage and cost.
+- **Status labels**: one canonical vocabulary everywhere (`daedalus tasks`, Web badges, API `status_label`): `running`, `waiting-approval`, `waiting-answer`, `paused`, `stalled`, `done`, `partial`, `stopped`, `failed`. A user-stopped task is never reported as failed.
+- **Checkpoints**: `daedalus checkpoint create|list|restore --scope file|task|workspace` snapshots the working tree into hidden git refs (`refs/daedalus/*`) without touching your branches, HEAD, or index. Parallel tasks can run isolated in git worktrees (`--isolation worktree`, applied with `daedalus apply`).
+- **Kill switch + audit**: `daedalus kill-switch on` stops all agent execution (running tasks stop at their next checkpoint, new tasks are refused) until explicitly resumed with `kill-switch off`; also available in the Web top bar and the auth-protected API. Security-relevant events go to a hash-chained audit log — `daedalus audit verify` detects tampering.
+- **Telemetry**: opt-in only, local only. `DAEDALUS_TELEMETRY=console` or `file:<path>` emits OpenTelemetry GenAI spans (`gen_ai.system`, `gen_ai.request.model`, token usage); unset means no spans and no network.
+- **Headless / CI**: `daedalus run --print --output-format json` emits one stable JSON object; mutating calls auto-deny without `--yolo`; exit codes map the outcome (see [docs/headless.md](docs/headless.md)).
+- **ACP**: `daedalus acp` serves the Agent Client Protocol for editors such as Zed, with permission round-trips and honest stop reasons (see [docs/acp.md](docs/acp.md)).
+
 ## Evaluation
 
-The suite contains 12 small fixture tasks: 4 bug fixes, 4 feature additions, 4 refactors.
+The suite contains 44 fixture tasks (core 12, hard 14, terminal 18) with mutation-proof validators (32/32 discriminating).
 
 ```bash
 # Validate the suite definition.
