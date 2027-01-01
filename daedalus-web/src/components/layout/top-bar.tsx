@@ -37,6 +37,7 @@ export function TopBar() {
   const [killSwitchEngaged, setKillSwitchEngaged] = useState(false)
   useEffect(() => {
     let cancelled = false
+    if (typeof api.killSwitch !== 'function') return
     api.killSwitch().then((state) => { if (!cancelled) setKillSwitchEngaged(state.engaged) }).catch(() => { /* older server: button still posts */ })
     return () => { cancelled = true }
   }, [])
@@ -44,6 +45,7 @@ export function TopBar() {
     const next = !killSwitchEngaged
     if (next && !window.confirm('Engage the kill switch? All running tasks stop and new tasks are refused until you resume.')) return
     try {
+      if (typeof api.setKillSwitch !== 'function') return
       const state = await api.setKillSwitch(next)
       setKillSwitchEngaged(state.engaged)
     } catch { /* connection badge already reports outages */ }
