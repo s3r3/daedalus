@@ -158,4 +158,24 @@ try {
   await rm(pacingRoot, { recursive: true, force: true });
 }
 
-console.log(`protocol check: ${checks} assertions passed (repetitions, mean±sd aggregation, taxonomy, baselines, legacy normalization, pacing)`);
+// --- baseline pacing parity: --delay-ms between runs, recorded in config ---
+const baselinePacingRoot = await mkdtemp(join(tmpdir(), 'daedalus-baseline-pacing-check-'));
+try {
+  const sleeps: number[] = [];
+  const pacedBaseline = await runBaseline({
+    system: 'single-shot', mode: 'deterministic', suite: 'core',
+    taskIds: ['bug-fallback-greeting', 'feature-clamp-number'], repetitions: 2,
+    outputRoot: join(baselinePacingRoot, 'paced'),
+    delayMs: 4321, maxErrors: 5, providerBackoff: { baseMs: 1000, maxMs: 8000 },
+    sleep: async (ms) => { sleeps.push(ms); },
+  });
+  assert(pacedBaseline.records.length === 4 && pacedBaseline.records.every((record) => record.outcome === 'success'), 'paced baseline 2 tasks x 2 reps success');
+  assert(sleeps.length === 3 && sleeps.every((ms) => ms === 4321), `baseline delay between runs only (3 sleeps of 4321, got ${JSON.stringify(sleeps)})`);
+  assert(pacedBaseline.records.every((record) => record.config.maxErrors === 5
+    && record.config.pacing?.delayMs === 4321
+    && record.config.pacing?.providerBackoff?.baseMs === 1000), 'baseline pacing recorded in run config');
+} finally {
+  await rm(baselinePacingRoot, { recursive: true, force: true });
+}
+
+console.log(`protocol check: ${checks} assertions passed (repetitions, mean±sd aggregation, taxonomy, baselines, legacy normalization, pacing, baseline pacing)`);

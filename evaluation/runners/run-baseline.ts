@@ -23,6 +23,7 @@ import { performance } from 'node:perf_hooks';
 import {
   ProviderRegistryStore,
   createDefaultRegistry,
+  isTransientLLMError,
   createProviderForConfig,
   loadSettings,
   seedProviderFromSettings,
@@ -36,10 +37,12 @@ import {
   goalForTask,
   heldOutValidatorPath,
   loadEvaluationTasks,
+  normalizePacing,
   selectTasks,
   suiteOf,
   writeDataset,
   type EvaluationMode,
+  type EvaluationPacing,
   type EvaluationRunRecord,
   type EvaluationSystem,
   type EvaluationTask,
@@ -63,6 +66,19 @@ export interface RunBaselineOptions {
   model?: string;
   maxTurns?: number;
   tasksFile?: string;
+  /** Sleep between task runs (live TPM pacing); default 0. Same flag as run-evaluation. */
+  delayMs?: number;
+  /**
+   * Backoff after transient provider failures (429/5xx). When set, a failed
+   * provider call is retried after baseMs doubling to maxMs (Retry-After
+   * honoured up to retryAfterCapMs), up to maxErrors attempts. Unset keeps
+   * the historical baseline behaviour: first provider failure ends the run.
+   */
+  providerBackoff?: EvaluationPacing['providerBackoff'];
+  /** Provider-failure retry budget when providerBackoff is set (default 3). */
+  maxErrors?: number;
+  /** Sleep injection for deterministic pacing tests. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 class ScriptedBaselineProvider implements LLMProvider {
@@ -198,14 +214,45 @@ interface BaselineRunOutcome {
   log: string[];
 }
 
-async function runSingleShot(task: EvaluationTask, workspace: string, provider: LLMProvider): Promise<BaselineRunOutcome> {
+
+type Pacing = ReturnType<typeof normalizePacing>;
+
+/** One provider call with optional pacing backoff (see RunBaselineOptions.providerBackoff). */
+async function chatWithPacing(
+  provider: LLMProvider,
+  messages: Message[],
+  tools: Parameters<LLMProvider['chat']>[1],
+  pacing: Pacing,
+  sleep: (ms: number) => Promise<void>,
+): Promise<Awaited<ReturnType<LLMProvider['chat']>>> {
+  const backoff = pacing.providerBackoff;
+  let attempt = 0;
+  for (;;) {
+    try {
+      return await provider.chat(messages, tools, { temperature: 0 });
+    } catch (error) {
+      attempt++;
+      if (!backoff || attempt >= pacing.maxErrors || !isTransientLLMError(error)) throw error;
+      const base = backoff.baseMs ?? 500;
+      const cap = backoff.maxMs ?? 8000;
+      let delay = Math.min(cap, base * 2 ** (attempt - 1));
+      const retryAfter = (error as { retryAfterMs?: unknown }).retryAfterMs;
+      if (typeof retryAfter === 'number' && Number.isFinite(retryAfter)) {
+        delay = Math.max(delay, Math.min(retryAfter, backoff.retryAfterCapMs ?? 60_000));
+      }
+      if (delay > 0) await sleep(delay);
+    }
+  }
+}
+
+async function runSingleShot(task: EvaluationTask, workspace: string, provider: LLMProvider, pacing: Pacing, sleep: (ms: number) => Promise<void>): Promise<BaselineRunOutcome> {
   const outcome: BaselineRunOutcome = { turns: 1, toolCalls: 0, toolCallsByName: {}, filesChanged: 0, providerFailed: false, budgetExhausted: false, toolFailed: false, log: [] };
   let response;
   try {
-    response = await provider.chat([
+    response = await chatWithPacing(provider, [
       { role: 'system', content: 'You are a careful software engineer. Reply with JSON only.' },
       { role: 'user', content: singleShotPrompt(task) },
-    ], undefined, { temperature: 0 });
+    ], undefined, pacing, sleep);
   } catch (error) {
     outcome.providerFailed = true;
     outcome.lastError = `provider_error: ${error instanceof Error ? error.message : String(error)}`;
@@ -230,7 +277,7 @@ async function runSingleShot(task: EvaluationTask, workspace: string, provider: 
   return outcome;
 }
 
-async function runMinimalLoop(task: EvaluationTask, workspace: string, provider: LLMProvider, maxTurns: number): Promise<BaselineRunOutcome> {
+async function runMinimalLoop(task: EvaluationTask, workspace: string, provider: LLMProvider, maxTurns: number, pacing: Pacing, sleep: (ms: number) => Promise<void>): Promise<BaselineRunOutcome> {
   const outcome: BaselineRunOutcome = { turns: 0, toolCalls: 0, toolCallsByName: {}, filesChanged: 0, providerFailed: false, budgetExhausted: false, toolFailed: false, log: [] };
   const registry = createDefaultRegistry();
   const messages: Message[] = [
@@ -242,7 +289,7 @@ async function runMinimalLoop(task: EvaluationTask, workspace: string, provider:
     outcome.turns = turn;
     let response;
     try {
-      response = await provider.chat(messages, registry.schemas(), { temperature: 0 });
+      response = await chatWithPacing(provider, messages, registry.schemas(), pacing, sleep);
     } catch (error) {
       outcome.providerFailed = true;
       outcome.lastError = `provider_error: ${error instanceof Error ? error.message : String(error)}`;
@@ -288,6 +335,8 @@ async function runMinimalLoop(task: EvaluationTask, workspace: string, provider:
 export async function runBaseline(options: RunBaselineOptions): Promise<{ manifest: unknown; records: EvaluationRunRecord[]; outputRoot: string }> {
   const repetitions = options.repetitions ?? 1;
   if (!Number.isInteger(repetitions) || repetitions < 1) throw new Error(`repetitions must be a positive integer, got ${options.repetitions}`);
+  const pacing = normalizePacing(options);
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolveSleep) => setTimeout(resolveSleep, ms)));
   const tasks = selectTasks(await loadEvaluationTasks(options.tasksFile), options);
   const outputRoot = resolve(options.outputRoot);
   const runsDir = join(outputRoot, 'runs');
@@ -305,7 +354,8 @@ export async function runBaseline(options: RunBaselineOptions): Promise<{ manife
     seed: 42,
     temperature: 0,
     maxIterations: options.maxTurns ?? 20,
-    maxErrors: 0,
+    maxErrors: pacing.maxErrors,
+    pacing: { delayMs: pacing.delayMs, providerBackoff: pacing.providerBackoff },
   };
   const manifest = {
     schema_version: 2,
@@ -327,8 +377,11 @@ export async function runBaseline(options: RunBaselineOptions): Promise<{ manife
   await writeFile(join(outputRoot, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const records: EvaluationRunRecord[] = [];
+  let firstRun = true;
   for (const task of tasks) {
     for (let repetition = 1; repetition <= repetitions; repetition++) {
+      if (!firstRun && pacing.delayMs > 0) await sleep(pacing.delayMs);
+      firstRun = false;
       const suffix = repetitions > 1 ? `-r${repetition}` : '';
       const workspace = join(workspacesDir, `${task.id}${suffix}`);
       await createFixtureWithSetup(task, workspace);
@@ -344,8 +397,8 @@ export async function runBaseline(options: RunBaselineOptions): Promise<{ manife
         ({ provider, providerInfo } = await liveProvider(options));
       }
       const outcome = options.system === 'single-shot'
-        ? await runSingleShot(task, workspace, provider)
-        : await runMinimalLoop(task, workspace, provider, maxTurns);
+        ? await runSingleShot(task, workspace, provider, pacing, sleep)
+        : await runMinimalLoop(task, workspace, provider, maxTurns, pacing, sleep);
       const validation = outcome.providerFailed ? [] : validateWorkspace(task, workspace);
       const checksPassed = validation.filter((check) => check.status === 'pass').length;
       const checksFailed = validation.length - checksPassed;
@@ -408,9 +461,16 @@ export async function runBaseline(options: RunBaselineOptions): Promise<{ manife
   return { manifest, records, outputRoot };
 }
 
+function parseNonNegativeMs(flag: string, value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`--${flag} expects a non-negative number of milliseconds, got ${value}`);
+  return parsed;
+}
+
 function usage(): string {
   return `Usage:
-  node --experimental-strip-types evaluation/runners/run-baseline.ts --system single-shot|minimal-loop --mode deterministic|live [--suite core|hard|terminal|all] [--task <id> ...] [--repetitions <n>] [--provider-id <id>] [--model <model>] [--max-turns <n>] [--output <dir>]
+  node --experimental-strip-types evaluation/runners/run-baseline.ts --system single-shot|minimal-loop --mode deterministic|live [--suite core|hard|terminal|all] [--task <id> ...] [--repetitions <n>] [--provider-id <id>] [--model <model>] [--max-turns <n>] [--output <dir>] [--delay-ms <ms>] [--backoff-base-ms <ms>] [--backoff-max-ms <ms>] [--retry-after-cap-ms <ms>] [--max-errors <n>]
 `;
 }
 
@@ -447,6 +507,13 @@ async function main(): Promise<void> {
     providerId: typeof args['provider-id'] === 'string' ? args['provider-id'] : undefined,
     model: typeof args.model === 'string' ? args.model : undefined,
     maxTurns: typeof args['max-turns'] === 'string' ? Number(args['max-turns']) : undefined,
+    delayMs: parseNonNegativeMs('delay-ms', typeof args['delay-ms'] === 'string' ? args['delay-ms'] : undefined),
+    providerBackoff: {
+      baseMs: parseNonNegativeMs('backoff-base-ms', typeof args['backoff-base-ms'] === 'string' ? args['backoff-base-ms'] : undefined),
+      maxMs: parseNonNegativeMs('backoff-max-ms', typeof args['backoff-max-ms'] === 'string' ? args['backoff-max-ms'] : undefined),
+      retryAfterCapMs: parseNonNegativeMs('retry-after-cap-ms', typeof args['retry-after-cap-ms'] === 'string' ? args['retry-after-cap-ms'] : undefined),
+    },
+    maxErrors: typeof args['max-errors'] === 'string' ? Number(args['max-errors']) : undefined,
     tasksFile: typeof args.tasks === 'string' ? args.tasks : undefined,
   });
   console.log(JSON.stringify({ system, mode, output: outputRoot, total: records.length, success: records.filter((record) => record.outcome === 'success').length }, null, 2));
