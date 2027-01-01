@@ -1,6 +1,7 @@
 import type { ModelTier } from "../../contracts.ts";
 import { LLMContentPolicyError, LLMFormatError, LLMRateLimitError, LLMTimeoutError, isToolSchemaInvalidError } from "./errors.ts";
-import type { ChatOptions, ChatResponse, LLMProvider, Message, ModelPhase, StreamChunk, ToolDefinition } from "./types.ts";
+import type { ChatOptions, ChatResponse, LLMProvider, Message, ModelPhase, RoutingRule, StreamChunk, ToolDefinition } from "./types.ts";
+import { preferredTierForRoute } from "./routing.ts";
 
 /** Only `failover` exists now; `round-robin` values coerce to it (see parseModelStrategy) instead of throwing. */
 export type ModelStrategy = "failover";
@@ -37,6 +38,8 @@ export type ModelPoolOptions = {
   tiers?: Record<string, ModelTier>;
   /** Tier routing on/off; default on when tiers are configured (DAEDALUS_MODEL_ROUTING=off turns it off). */
   routing?: boolean;
+  /** User routing rules (Fase 3.1, DAEDALUS_ROUTING_RULES); first full match wins over phase/complexity defaults. */
+  routingRules?: RoutingRule[];
 };
 
 /**
@@ -122,6 +125,15 @@ export function tierRankForPhase(phase: ModelPhase, tier: ModelTier | undefined)
   }
 }
 
+/** Attempt-order rank when a tier is explicitly preferred (lower = earlier). */
+export function tierRankForPreferred(preferred: ModelTier, tier: ModelTier | undefined): number {
+  const effective = tier ?? "balanced";
+  if (effective === preferred) return 0;
+  // Adjacent tier next (balanced bridges strong/fast), far tier last.
+  if (effective === "balanced" || preferred === "balanced") return 1;
+  return 2;
+}
+
 export function parseModelStrategy(value: string | undefined, source = "LLM_MODEL_STRATEGY"): ModelStrategy {
   if (value === undefined || value.trim() === "") return "failover";
   const normalized = value.trim().toLowerCase();
@@ -157,6 +169,7 @@ export class ModelPoolProvider implements LLMProvider, ModelController {
   readonly #now: () => number;
   readonly #tiers: Record<string, ModelTier>;
   readonly #routing: boolean;
+  readonly #routingRules: RoutingRule[];
   #pinnedModel: string | undefined;
   #activeIndex = 0;
   #lastAttemptedModels: string[] = [];
@@ -171,6 +184,7 @@ export class ModelPoolProvider implements LLMProvider, ModelController {
     this.#now = options.now ?? Date.now;
     this.#tiers = options.tiers ?? {};
     this.#routing = options.routing !== false;
+    this.#routingRules = options.routingRules ?? [];
     this.name = options.name ?? "model-pool";
   }
 
@@ -234,7 +248,7 @@ export class ModelPoolProvider implements LLMProvider, ModelController {
   }
 
   async chat(messages: Message[], tools?: ToolDefinition[], options: ChatOptions = {}): Promise<ChatResponse> {
-    const order = this.#attemptOrder(options.phase);
+    const order = this.#attemptOrder(options);
     this.#lastAttemptedModels = [];
     let lastError: unknown;
     for (let attempt = 0; attempt < order.length; attempt++) {
@@ -263,7 +277,7 @@ export class ModelPoolProvider implements LLMProvider, ModelController {
   }
 
   async *stream(messages: Message[], tools?: ToolDefinition[], options: ChatOptions = {}): AsyncIterable<StreamChunk> {
-    const order = this.#attemptOrder(options.phase);
+    const order = this.#attemptOrder(options);
     this.#lastAttemptedModels = [];
     let lastError: unknown;
     for (let attempt = 0; attempt < order.length; attempt++) {
@@ -302,7 +316,8 @@ export class ModelPoolProvider implements LLMProvider, ModelController {
     return provider;
   }
 
-  #attemptOrder(phase?: ModelPhase): string[] {
+  #attemptOrder(options: ChatOptions = {}): string[] {
+    const phase = options.phase;
     // Failover only: attempts start at the last model that answered
     // (the pool primary) and walk the config order from there.
     const base = rotate(this.#models, this.#models.length === 1 ? 0 : this.#activeIndex);
@@ -329,9 +344,21 @@ export class ModelPoolProvider implements LLMProvider, ModelController {
       return [this.#pinnedModel, ...order.filter((model) => model !== this.#pinnedModel)];
     }
     if (this.#pinnedModel) return [this.#pinnedModel, ...order];
-    if (phase && this.routingActive) {
+    if (this.routingActive && (phase || options.complexity || options.taskType)) {
+      // Fase 3.1: a user rule or the complexity estimate can name the
+      // preferred tier directly; phase ordering stays the fallback.
+      const preferred = preferredTierForRoute(
+        { taskType: options.taskType, complexity: options.complexity, phase },
+        this.#routingRules,
+      );
       return order
-        .map((model, index) => ({ model, index, rank: tierRankForPhase(phase, this.#tiers[model]) }))
+        .map((model, index) => ({
+          model,
+          index,
+          rank: preferred !== undefined
+            ? tierRankForPreferred(preferred, this.#tiers[model])
+            : tierRankForPhase(phase ?? "explore", this.#tiers[model]),
+        }))
         .sort((a, b) => a.rank - b.rank || a.index - b.index)
         .map((entry) => entry.model);
     }

@@ -16,7 +16,7 @@ export function clearProviders(): void {
   providers.clear();
 }
 
-export { type ChatOptions, type ChatResponse, type ContentBlock, type ImageContent, type LLMProvider, type Message, type ModelPhase, type Role, type StreamChunk, type TextContent, type ToolCall, type ToolDefinition, type Usage } from "./types.ts";
+export { type ChatOptions, type ChatResponse, type ContentBlock, type ImageContent, type LLMProvider, type Message, type ModelPhase, type RoutingRule, type TaskComplexity, type Role, type StreamChunk, type TextContent, type ToolCall, type ToolDefinition, type Usage } from "./types.ts";
 export { LLMAuthError, LLMContentPolicyError, LLMError, LLMFormatError, LLMRateLimitError, LLMTimeoutError, classifyLLMError, classifyProviderError, hasUpstreamFailureMarker, isFatalLLMError, isToolSchemaInvalidError, isTransientLLMError, retryAfterMsFromBody, type LLMErrorKind } from "./errors.ts";
 export { OpenAICompatProvider, DEFAULT_LLM_TIMEOUT_MS, type OpenAICompatOptions } from "./openai-compat.ts";
 export {
@@ -39,6 +39,7 @@ export {
   parseModelTiers,
   strongestModelFor,
   tierRankForPhase,
+  tierRankForPreferred,
   type ModelController,
   type ModelPoolOptions,
   type ModelPoolSwitch,
@@ -56,3 +57,15 @@ export {
   type TextProtocolOptions,
   type ToolProtocol,
 } from "./text-protocol.ts";
+
+export {
+  FallbackChainProvider,
+  DEFAULT_FALLBACK_COOLDOWN_MS,
+  classifyTaskComplexity,
+  parseFallbackChain,
+  parseRoutingRules,
+  preferredTierForRoute,
+  type FallbackChainEntry,
+  type FallbackChainOptions,
+  type FallbackSwitch,
+} from "./routing.ts";
