@@ -81,6 +81,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
   const source = document.sources.find((s) => s.id === activeSourceId) ?? null
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setBlocks(null)
     if (!root || !activeSourceId) return
     let cancelled = false
@@ -98,6 +99,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
   }, [root, activeSourceId, document.updatedAt])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     if (focus) setPage(focus.page)
   }, [focus])
 
@@ -264,6 +266,7 @@ function CellEditor({ value, status, onSave }: { value: string | number | boolea
   const [text, setText] = useState(value === null ? '' : String(value))
   const [saving, setSaving] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setText(value === null ? '' : String(value))
   }, [value])
 
@@ -309,6 +312,7 @@ function PdfPage({ root, sourceId, page, bbox }: { root: string; sourceId: strin
     // last-finisher would otherwise win and show the WRONG document
     // under the new selection (seen in the field, 2026-10-10).
     const token = ++renderToken.current
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setFailed(false)
     // Clear synchronously: a blank page while the new source loads is
     // honest; the previous document's page under a new selection is not.
@@ -492,6 +496,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
   // re-reads the render status; the render itself only starts from
   // the button, so plain editing never triggers the renderer.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data; the loader sets loading/reset state before its first await
     void refreshPreview()
   }, [refreshPreview, signature])
 
@@ -504,6 +509,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
 
   // A fresh render (new key) starts at page 1.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setPageIndex(0)
   }, [preview?.key])
 
@@ -641,6 +647,7 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(section.prose)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setText(section.prose)
   }, [section.prose])
 

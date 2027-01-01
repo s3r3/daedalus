@@ -72,6 +72,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
   const hasSchema = Boolean(document?.schema)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setFields(document?.schema?.fields ?? [])
     setTarget(document?.schema?.extractionTarget ?? 'per_doc')
   }, [document?.schema])
@@ -81,6 +82,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
     // the picker lives inside the schema editor, so no schema means
     // no fetch.
     if (!root || !hasSchema) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setTemplates([])
       return
     }
@@ -221,6 +223,7 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
   const [continueNote, setContinueNote] = useState<string | null>(null)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setDrafts((document?.sections ?? []).map((s) => ({ id: s.id, title: s.title, points: s.thesisPoints.join('\n') })))
   }, [document?.sections])
 

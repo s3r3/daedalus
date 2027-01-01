@@ -35,6 +35,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
   const [newLayout, setNewLayout] = useState('bullets')
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setLayout(slide.layout)
     setJson(JSON.stringify(slide.content, null, 2))
     setNotes(slide.notes ?? '')

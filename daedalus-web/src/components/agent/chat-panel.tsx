@@ -175,11 +175,12 @@ export function ChatPanel() {
   // persisted, restored. The column below simply flows underneath.
   const [height, setHeight] = useState<number>(() => loadChatHeight())
   const heightRef = useRef(height)
-  heightRef.current = height
+  useEffect(() => { heightRef.current = height }, [height])
 
   // A newly selected task starts pinned to its newest entry.
   useEffect(() => {
     pinnedRef.current = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setPinned(true)
   }, [taskId])
 

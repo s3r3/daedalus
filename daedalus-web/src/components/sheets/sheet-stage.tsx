@@ -82,7 +82,9 @@ export function SheetStage() {
   // re-asks the server: a cache hit answers ready, a changed workbook
   // answers stale.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data; the loader sets loading/reset state before its first await
     if (view === 'preview' && workbook) void refreshPreview()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- workbookSignature is the content hash of workbook; depending on workbook identity would refetch on every new object with identical content
   }, [view, workbookSignature, refreshPreview])
 
   // While the engine renders, poll until it settles.
@@ -94,6 +96,7 @@ export function SheetStage() {
 
   // A fresh render identity selects its first page again.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setPreviewPage(0)
   }, [preview?.key])
 
@@ -104,7 +107,9 @@ export function SheetStage() {
   const selectedCell = sheet?.cells[selectedRef]
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setDraft(selectedCell?.f ?? (selectedCell?.v === undefined ? '' : String(selectedCell.v)))
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- draft sync is keyed by selection identity (selectedRef/sheet/workbook); depending on cell value would clobber in-progress typing when the cell updates
   }, [selectedRef, sheet?.name, workbook])
 
   if (!workbook) {

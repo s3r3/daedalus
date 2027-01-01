@@ -11,6 +11,8 @@ import {
   answerQuestion,
   applyTaskWorktree,
   createGitCheckpoint,
+  deriveTaskStatusLabel,
+  TASK_STATUS_TEXT,
   listGitCheckpoints,
   restoreGitCheckpoint,
   conversationalFallbackReply,
@@ -1081,6 +1083,27 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       const result = await stopDaemon();
       process.stdout.write(`${result.reason}${result.pid ? ` (pid ${result.pid})` : ""}\n`);
       if (!result.stopped && result.status.healthy) process.exitCode = 1;
+    });
+
+  program
+    .command("tasks")
+    .description("list tasks with their canonical status label (running/waiting-approval/paused/stopped/failed/…)")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .action((options: { cwd: string }) => {
+      const settings = loadSettings();
+      const store = new TaskStore(resolveDaedalusHome(settings.daedalusHome, options.cwd));
+      const ids = store.listTasks();
+      if (ids.length === 0) { process.stdout.write("No tasks.\n"); return; }
+      for (const taskId of ids) {
+        const state = store.loadState<{ status?: string; last_error?: string; goal?: string; spec?: { goal?: string } }>(taskId);
+        const report = store.loadReport<{ outcome?: string }>(taskId);
+        const label = deriveTaskStatusLabel({
+          status: state?.status, outcome: report?.outcome, lastError: state?.last_error,
+          paused: store.isPauseRequested(taskId),
+        });
+        const goal = state?.spec?.goal ?? state?.goal ?? "";
+        process.stdout.write(`${taskId.slice(0, 8)}  ${label.padEnd(17)} ${TASK_STATUS_TEXT[label]}${goal ? ` — ${goal}` : ""}\n`);
+      }
     });
 
   program

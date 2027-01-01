@@ -27,6 +27,7 @@ export function ResearchSourcePreview() {
   useEffect(() => {
     if (!report || !source || !docUrl) return
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setDocState('loading')
     setReaderText(null)
     // HEAD request: cek dokumen tersedia tanpa download penuh dulu

@@ -8,8 +8,10 @@ export type Tone = 'neutral' | 'success' | 'warning' | 'error' | 'info' | 'prima
 export const STATUS_TONE: Record<TaskStatus, Tone> = {
   idle: 'neutral',
   running: 'info',
-  'awaiting-approval': 'warning',
-  'awaiting-answer': 'warning',
+  'waiting-approval': 'warning',
+  'waiting-answer': 'warning',
+  paused: 'warning',
+  stalled: 'error',
   done: 'success',
   partial: 'warning',
   failed: 'error',

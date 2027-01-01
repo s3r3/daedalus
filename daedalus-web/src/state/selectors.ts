@@ -7,7 +7,7 @@ import { payloadOf, type ApprovalRequested, type CommandFinished, type CommandSt
  * these, so the UI is a function of recorded events only (§3.4 rule 6).
  */
 
-export type TaskStatus = 'idle' | 'running' | 'awaiting-approval' | 'awaiting-answer' | 'done' | 'failed' | 'partial' | 'stopped' | 'interrupted'
+export type TaskStatus = 'idle' | 'running' | 'waiting-approval' | 'waiting-answer' | 'paused' | 'stalled' | 'done' | 'failed' | 'partial' | 'stopped' | 'interrupted'
 
 export type ToolCallView = {
   call: ToolCall
@@ -700,8 +700,8 @@ export function taskStatus(events: Event[], pendingApprovalsCount: number, pendi
     if (payload?.reason === 'aborted' || payload?.reason === 'cancelled') return 'stopped'
     return 'failed'
   }
-  if (pendingApprovalsCount > 0) return 'awaiting-approval'
-  if (pendingQuestionsCount > 0) return 'awaiting-answer'
+  if (pendingApprovalsCount > 0) return 'waiting-approval'
+  if (pendingQuestionsCount > 0) return 'waiting-answer'
   if (hasStarted) return 'running'
   return 'idle'
 }

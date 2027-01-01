@@ -127,7 +127,7 @@ export function App() {
   // pins an explicit height (persisted); double-click releases it.
   const [workspacePanelHeight, setWorkspacePanelHeight] = useState<number>(() => loadWorkspacePanelHeight())
   const workspacePanelHeightRef = useRef(workspacePanelHeight)
-  workspacePanelHeightRef.current = workspacePanelHeight
+  useEffect(() => { workspacePanelHeightRef.current = workspacePanelHeight }, [workspacePanelHeight])
   const clampWorkspacePanelHeight = (value: number): number =>
     Math.min(WORKSPACE_PANEL_HEIGHT.max, Math.max(WORKSPACE_PANEL_HEIGHT.min, Math.round(value)))
 

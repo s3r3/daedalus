@@ -41,7 +41,7 @@ export function TerminalPane() {
   // the column; the output area absorbs the squeeze.
   const [height, setHeight] = useState<number>(() => loadTerminalHeight())
   const heightRef = useRef(height)
-  heightRef.current = height
+  useEffect(() => { heightRef.current = height }, [height])
   const historiesRef = useRef(new Map<string, { lines: string[]; cursor: number }>())
 
   // Session list for this workspace (the server ensures the agent sink).
@@ -230,6 +230,7 @@ export function TerminalPane() {
             key={active.id}
             session={active}
             buffer={buffers[active.id] ?? ''}
+            // eslint-disable-next-line react-hooks/refs -- histories is a mutable per-session store kept outside state on purpose; the child reads/writes it imperatively
             histories={historiesRef.current}
             onRestart={(session) => void restartSession(session)}
           />

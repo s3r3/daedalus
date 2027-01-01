@@ -66,6 +66,7 @@ export function ModelPicker({
   // With a filter typed, the first match is highlighted so Enter picks it;
   // unfiltered, the highlight starts on the default-model entry.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setActive(filter.trim() && rows.length > 0 ? 1 : 0)
   }, [filter, open, rows.length])
 

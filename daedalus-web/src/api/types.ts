@@ -32,6 +32,8 @@ export type TaskSummary = {
   title?: string
   repo_path?: string
   status: string
+  /** Canonical display label (core deriveTaskStatusLabel). */
+  status_label?: string
   outcome?: string
   mode?: string
   thinking?: boolean
