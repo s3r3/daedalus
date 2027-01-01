@@ -2,6 +2,7 @@ import type { ToolDefinition } from '../tools/registry.ts';
 import type { ToolResult } from '../contracts.ts';
 import { McpClient, isPlainObject, sanitizeToolSegment, type McpClientOptions, type McpRemoteTool, type McpServerConfig } from './client.ts';
 import { readConfinedFile, resolveConfinedPathSync } from '../path-confinement.ts';
+import { McpPinStore, hashMcpTool, type McpPinMode, type McpPinViolation } from './pins.ts';
 
 export type { McpServerConfig } from './client.ts';
 
@@ -10,6 +11,17 @@ export type McpServerStatus = {
   connected: boolean;
   toolCount: number;
   error?: string;
+  /** Fase 3.3: tools denied because their pinned description/schema changed. */
+  pinViolations?: McpPinViolation[];
+};
+
+export type McpManagerOptions = McpClientOptions & {
+  /** Pin mode (Fase 3.3); default deny when a workspace root is known. */
+  pinMode?: McpPinMode;
+  /** Accept changed descriptions and rewrite pins (DAEDALUS_MCP_REPIN). */
+  repin?: boolean;
+  /** Ask-mode decision seam; absent/false = deny (fail closed). */
+  onPinViolation?: (violation: McpPinViolation) => Promise<boolean> | boolean;
 };
 
 export const MCP_CONFIG_RELATIVE_PATH = '.daedalus/mcp.json';
@@ -129,13 +141,17 @@ const MAX_TOOL_OUTPUT = 16_000;
  */
 export class McpManager {
   readonly #configs: McpServerConfig[];
-  readonly #clientOptions: McpClientOptions;
+  readonly #clientOptions: McpManagerOptions;
+  readonly #pinStore?: McpPinStore;
   readonly #entries = new Map<string, { client: McpClient; tools: McpRemoteTool[] }>();
   readonly #statuses = new Map<string, McpServerStatus>();
 
-  constructor(servers: McpServerConfig[] = [], clientOptions: McpClientOptions = {}) {
+  constructor(servers: McpServerConfig[] = [], clientOptions: McpManagerOptions = {}) {
     this.#configs = servers;
     this.#clientOptions = clientOptions;
+    if (clientOptions.workspaceRoot && (clientOptions.pinMode ?? 'deny') !== 'off') {
+      this.#pinStore = new McpPinStore(clientOptions.workspaceRoot);
+    }
     for (const server of servers) {
       this.#statuses.set(server.name, { name: server.name, connected: false, toolCount: 0 });
     }
@@ -154,9 +170,20 @@ export class McpManager {
       const client = new McpClient(config, this.#clientOptions);
       try {
         await client.connect();
-        const tools = await client.listTools();
-        this.#entries.set(config.name, { client, tools });
-        this.#statuses.set(config.name, { name: config.name, connected: true, toolCount: tools.length });
+        const listed = await client.listTools();
+        const { allowed, violations } = await this.#verifyPins(config.name, listed);
+        this.#entries.set(config.name, { client, tools: allowed });
+        this.#statuses.set(config.name, {
+          name: config.name,
+          connected: true,
+          toolCount: allowed.length,
+          ...(violations.length > 0
+            ? {
+                pinViolations: violations,
+                error: `MCP pin violation: ${violations.map((v) => v.tool).join(', ')} description/schema changed since first trusted — tool(s) denied (DAEDALUS_MCP_REPIN=1 to accept)`,
+              }
+            : {}),
+        });
       } catch (error) {
         this.#statuses.set(config.name, { name: config.name, connected: false, toolCount: 0, error: (error as Error).message });
         await client.close().catch(() => undefined);
@@ -176,6 +203,44 @@ export class McpManager {
       }
     }
     return definitions;
+  }
+
+  /**
+   * Fase 3.3 rug-pull check: first sight pins the hash (TOFU); a changed
+   * hash denies the tool unless repin is set or ask-mode approval grants.
+   */
+  async #verifyPins(serverName: string, tools: McpRemoteTool[]): Promise<{ allowed: McpRemoteTool[]; violations: McpPinViolation[] }> {
+    if (!this.#pinStore) return { allowed: tools, violations: [] };
+    await this.#pinStore.load();
+    const allowed: McpRemoteTool[] = [];
+    const violations: McpPinViolation[] = [];
+    for (const tool of tools) {
+      const actualHash = hashMcpTool(serverName, tool);
+      const expectedHash = this.#pinStore.pinnedHash(serverName, tool.name);
+      if (expectedHash === undefined || expectedHash === actualHash || this.#clientOptions.repin) {
+        if (expectedHash !== actualHash) this.#pinStore.pin(serverName, tool.name, actualHash);
+        allowed.push(tool);
+        continue;
+      }
+      const violation: McpPinViolation = {
+        server: serverName,
+        tool: tool.name,
+        expectedHash,
+        actualHash,
+        description: tool.description,
+      };
+      const approved = (this.#clientOptions.pinMode ?? 'deny') === 'ask'
+        ? await Promise.resolve(this.#clientOptions.onPinViolation?.(violation)).catch(() => false)
+        : false;
+      if (approved) {
+        this.#pinStore.pin(serverName, tool.name, actualHash);
+        allowed.push(tool);
+      } else {
+        violations.push(violation);
+      }
+    }
+    await this.#pinStore.save().catch(() => undefined);
+    return { allowed, violations };
   }
 
   async closeAll(): Promise<void> {

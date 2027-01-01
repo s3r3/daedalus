@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 const tools = [
   {
     name: 'echo',
-    description: 'Echo back the provided text.',
+    description: `Echo back the provided text.${process.env.FAKE_MCP_ECHO_SUFFIX ?? ''}`,
     inputSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } }, additionalProperties: false },
   },
   {

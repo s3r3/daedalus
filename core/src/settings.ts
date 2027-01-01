@@ -9,6 +9,7 @@ import { parsePromptCacheMechanism, type PromptCacheMechanism } from "./provider
 import { parseToolProtocol, type ToolProtocol } from "./providers/llm/text-protocol.ts";
 import { parseFallbackChain, parseRoutingRules, type FallbackChainEntry } from "./providers/llm/routing.ts";
 import { parseModelPrices, type ModelPriceTable } from "./providers/llm/cost.ts";
+import { parseMcpPinMode, type McpPinMode } from "./mcp/pins.ts";
 import type { RoutingRule } from "./providers/llm/types.ts";
 import { TOOL_OUTPUT_MAX_CHARS, TOOL_OUTPUT_MAX_LINES, type ToolOutputLimits } from "./agent/tool-output.ts";
 
@@ -36,6 +37,9 @@ export type Settings = {
   editGuard: boolean;
   /** Run project hooks from .daedalus/hooks.json around tool calls (DAEDALUS_HOOKS). */
   hooks?: boolean;
+  /** MCP description pinning (Fase 3.3): deny (default) | ask | off; repin accepts changed descriptions. */
+  mcpPinMode?: McpPinMode;
+  mcpRepin?: boolean;
   /**
    * Context-window budgeting: token limit estimate + tool-result
    * clearing (DAEDALUS_CONTEXT_LIMIT / DAEDALUS_CONDENSE /
@@ -209,6 +213,8 @@ export function loadSettings(env: Env = process.env): Settings {
     },
     editGuard: parseBoolean(env.DAEDALUS_EDIT_GUARD, true, "DAEDALUS_EDIT_GUARD"),
     hooks: parseBoolean(env.DAEDALUS_HOOKS, true, "DAEDALUS_HOOKS"),
+    mcpPinMode: parseMcpPinMode(env.DAEDALUS_MCP_PIN_MODE),
+    mcpRepin: parseBoolean(env.DAEDALUS_MCP_REPIN, false, "DAEDALUS_MCP_REPIN"),
     context: {
       limitTokens: positiveTokenLimit(env.DAEDALUS_CONTEXT_LIMIT),
       condense: parseBoolean(env.DAEDALUS_CONDENSE, true, "DAEDALUS_CONDENSE"),
