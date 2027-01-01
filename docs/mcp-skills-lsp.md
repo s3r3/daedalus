@@ -197,3 +197,19 @@ berubah sesudahnya = pin violation: tool ditolak secara default
 adalah tindakan eksplisit pengguna: `DAEDALUS_MCP_REPIN=1`. Violation tampil
 di status MCP (`pinViolations` + pesan error), tool yang ditolak tidak
 pernah masuk daftar tool model.
+
+## Fase 3.4 — kompatibilitas format Claude Code + nested AGENTS.md
+
+- Skills: `<workspace>/.claude/skills/<name>/SKILL.md` dimuat (origin
+  `claude`) setelah `.daedalus/skills` (yang men-shadow nama sama) dan
+  sebelum direktori global.
+- Hooks: `.claude/settings.json` + `.claude/settings.local.json`
+  (`PreToolUse`/`PostToolUse`, matcher nama tool Claude diterjemahkan,
+  payload JSON via stdin, blok via exit 2/stderr atau JSON
+  `decision:"block"` / `permissionDecision:"deny"`, `additionalContext`
+  post-tool). Hook non-`command` dilewati dengan warning. Trust model sama:
+  sandboxed, `DAEDALUS_HOOKS=off` mematikan keduanya.
+- Rules: `CLAUDE.md` root dihormati; `AGENTS.md`/`CLAUDE.md` nested
+  per-direktori dimuat dangkal→dalam (yang lebih dalam/more specific
+  menang saat konflik), maks kedalaman 4 / 24 file, `node_modules` dkk.
+  dilewati, symlink tidak diikuti.

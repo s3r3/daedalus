@@ -14,6 +14,7 @@ export {
   resolveSkillSearchDirs,
   scanSkillDirs,
   workspaceSkillsDir,
+  WORKSPACE_CLAUDE_SKILLS_RELATIVE_PATH,
   WORKSPACE_SKILLS_RELATIVE_PATH,
   type Skill,
   type SkillDirOptions,
