@@ -52,6 +52,16 @@ assert(classifyFailure({ ...base, outcome: 'failed', events: [{ type: 'TOOL_CALL
 assert(classifyFailure({ ...base, outcome: 'failed', last_error: 'watchdog timeout' }) === 'timeout', 'watchdog -> timeout');
 assert(classifyFailure({ ...base, outcome: 'failed', events: [{ type: 'APPROVAL_REQUESTED' }] as never }) === 'approval_blocked', 'undecided approval -> approval_blocked');
 assert(classifyFailure({ ...base, outcome: 'failed', last_error: 'parse_error: not json' }) === 'other', 'parse error -> other');
+// Precedence: provider failure that burns the error budget is provider_error,
+// not budget_exceeded (no model request ever succeeded).
+assert(classifyFailure({
+  ...base, outcome: 'stopped', last_error: 'max_errors',
+  events: [{ type: 'MODEL_REQUEST_FAILED' }, { type: 'MODEL_REQUEST_FAILED' }] as never,
+}) === 'provider_error', 'max_errors from provider 429 -> provider_error');
+assert(classifyFailure({
+  ...base, outcome: 'stopped', last_error: 'max_errors',
+  events: [{ type: 'MODEL_REQUEST_FINISHED' }, { type: 'MODEL_REQUEST_FAILED' }] as never,
+}) === 'budget_exceeded', 'max_errors after a successful model request -> budget_exceeded');
 // Precedence: provider failure outranks downstream validation failure.
 assert(classifyFailure({
   ...base, outcome: 'failed', last_error: 'provider_error: HTTP 503',
