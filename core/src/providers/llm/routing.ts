@@ -147,10 +147,21 @@ export type FallbackSwitch = {
   attempt: number;
 };
 
+export type FallbackChainEntryProvider = {
+  label: string;
+  provider: LLMProvider;
+  /**
+   * Model this entry serves, when known up front. Used for usage/cost
+   * attribution (Fase 3.2): without it the chain falls back to the
+   * provider's own `lastAttemptedModel`/`model` after each attempt.
+   */
+  model?: string;
+};
+
 export type FallbackChainOptions = {
   name?: string;
   /** Ordered providers; the first is the primary. Labels name them in events. */
-  entries: Array<{ label: string; provider: LLMProvider }>;
+  entries: FallbackChainEntryProvider[];
   onSwitch?: (event: FallbackSwitch) => void | Promise<void>;
   /** How long a provider is skipped after a retryable failure. 0 disables. */
   cooldownMs?: number;
@@ -167,12 +178,13 @@ export const DEFAULT_FALLBACK_COOLDOWN_MS = 60_000;
  */
 export class FallbackChainProvider implements LLMProvider {
   readonly name: string;
-  readonly #entries: Array<{ label: string; provider: LLMProvider }>;
+  readonly #entries: FallbackChainEntryProvider[];
   readonly #onSwitch?: FallbackChainOptions["onSwitch"];
   readonly #cooldownMs: number;
   readonly #now: () => number;
   readonly #cooldownUntil = new Map<string, number>();
   #lastAttemptedLabels: string[] = [];
+  #lastAttemptedModels: string[] = [];
 
   constructor(options: FallbackChainOptions) {
     if (options.entries.length === 0) throw new Error("FallbackChainProvider requires at least one provider");
@@ -196,18 +208,49 @@ export class FallbackChainProvider implements LLMProvider {
     return this.#lastAttemptedLabels[this.#lastAttemptedLabels.length - 1];
   }
 
+  /**
+   * Models actually attempted by the most recent call, in order — the same
+   * surface ModelPoolProvider exposes, so the agent loop can stamp
+   * MODEL_REQUEST_FINISHED with the serving model and Fase 3.2 cost can
+   * attribute usage. Entries whose model cannot be resolved are omitted
+   * (attribution stays honestly unknown, never guessed from the label).
+   */
+  get lastAttemptedModels(): string[] {
+    return [...this.#lastAttemptedModels];
+  }
+
+  get lastAttemptedModel(): string | undefined {
+    return this.#lastAttemptedModels[this.#lastAttemptedModels.length - 1];
+  }
+
+  /** Model that served the most recent call, when resolvable. */
+  get model(): string | undefined {
+    return this.lastAttemptedModel;
+  }
+
+  #recordAttemptedModel(entry: FallbackChainEntryProvider): void {
+    const candidate = entry.provider as { lastAttemptedModel?: unknown; model?: unknown };
+    const model = entry.model
+      ?? (typeof candidate.lastAttemptedModel === "string" && candidate.lastAttemptedModel ? candidate.lastAttemptedModel : undefined)
+      ?? (typeof candidate.model === "string" && candidate.model ? candidate.model : undefined);
+    if (model) this.#lastAttemptedModels.push(model);
+  }
+
   async chat(messages: Message[], tools?: ToolDefinition[], options: ChatOptions = {}): Promise<ChatResponse> {
     const order = this.#attemptOrder();
     this.#lastAttemptedLabels = [];
+    this.#lastAttemptedModels = [];
     let lastError: unknown;
     for (let attempt = 0; attempt < order.length; attempt++) {
       const entry = order[attempt]!;
       this.#lastAttemptedLabels.push(entry.label);
       try {
         const response = await entry.provider.chat(messages, tools, options);
+        this.#recordAttemptedModel(entry);
         this.#cooldownUntil.delete(entry.label);
         return response;
       } catch (error) {
+        this.#recordAttemptedModel(entry);
         lastError = error;
         if (options.signal?.aborted) throw error;
         if (!isModelPoolRetryableError(error)) throw error;
@@ -222,6 +265,7 @@ export class FallbackChainProvider implements LLMProvider {
   async *stream(messages: Message[], tools?: ToolDefinition[], options: ChatOptions = {}): AsyncIterable<StreamChunk> {
     const order = this.#attemptOrder();
     this.#lastAttemptedLabels = [];
+    this.#lastAttemptedModels = [];
     let lastError: unknown;
     for (let attempt = 0; attempt < order.length; attempt++) {
       const entry = order[attempt]!;
@@ -232,9 +276,11 @@ export class FallbackChainProvider implements LLMProvider {
           yielded = true;
           yield chunk;
         }
+        this.#recordAttemptedModel(entry);
         this.#cooldownUntil.delete(entry.label);
         return;
       } catch (error) {
+        this.#recordAttemptedModel(entry);
         lastError = error;
         if (yielded || options.signal?.aborted || !isModelPoolRetryableError(error)) throw error;
         this.#startCooldown(entry.label);
@@ -245,7 +291,7 @@ export class FallbackChainProvider implements LLMProvider {
     throw lastError ?? new Error("fallback chain returned no response");
   }
 
-  #attemptOrder(): Array<{ label: string; provider: LLMProvider }> {
+  #attemptOrder(): FallbackChainEntryProvider[] {
     if (this.#cooldownMs <= 0) return this.#entries;
     const now = this.#now();
     const available = this.#entries.filter((entry) => (this.#cooldownUntil.get(entry.label) ?? 0) <= now);

@@ -2644,13 +2644,16 @@ export class TaskRunner {
     const chain = this.#settings.llm.fallbackChain ?? [];
     const registry = this.providerRegistry;
     if (chain.length === 0 || !registry) return primary;
-    const entries: Array<{ label: string; provider: LLMProvider }> = [{ label: 'primary', provider: primary }];
+    const entries: Array<{ label: string; provider: LLMProvider; model?: string }> = [{ label: 'primary', provider: primary }];
     for (const entry of chain) {
       const config = registry.get(entry.providerId);
       if (!config || !config.enabled) continue;
       const model = entry.model ?? config.defaultModel ?? config.models[0] ?? this.#settings.llm.model;
       entries.push({
         label: `${entry.providerId}:${model}`,
+        // Explicit model so usage/cost attribution (Fase 3.2) names the
+        // fallback model that actually served, not just the chain label.
+        model,
         provider: this.#textProtocol(taskId, options, config, model, new OpenAICompatProvider({
           baseUrl: config.baseUrl || this.#settings.llm.baseUrl,
           apiKey: config.apiKey ?? '',

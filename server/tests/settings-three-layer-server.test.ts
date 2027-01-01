@@ -389,9 +389,24 @@ describe('POST /tasks — token budget and tool rules', () => {
     expect(((await camel.json()) as Record<string, unknown>).tool_rules).toEqual({ allow: [], ask: ['write_file'], deny: [] })
   })
 
+  test('all-empty tool_rules means no rules, not a 400 (live-found 2027-01-01)', async () => {
+    // The Web composer sent {allow:[],ask:[],deny:[]} on every default
+    // task; that used to 400 invalid_tool_rules and no task ever ran.
+    const { base } = await listen(true)
+    for (const tool_rules of [{ allow: [], ask: [], deny: [] }, {}] as unknown[]) {
+      const res = await fetch(new URL('/tasks', base), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(daemonToken ? { authorization: `Bearer ${daemonToken}` } : {}) },
+        body: JSON.stringify({ goal: 'default web work', domain: 'slide', provider_id: 'fake', tool_rules }),
+      })
+      expect(res.status).toBe(201)
+      expect(((await res.json()) as Record<string, unknown>).tool_rules).toBeUndefined()
+    }
+  })
+
   test('unusable tool rules are named 400s', async () => {
     const { base } = await listen()
-    for (const tool_rules of [{ deny: 'nope' }, { allow: [42] }, {}, 'nope', []] as unknown[]) {
+    for (const tool_rules of [{ deny: 'nope' }, { allow: [42] }, 'nope', []] as unknown[]) {
       const res = await fetch(new URL('/tasks', base), {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(daemonToken ? { authorization: `Bearer ${daemonToken}` } : {}) },

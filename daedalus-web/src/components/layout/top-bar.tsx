@@ -107,6 +107,13 @@ export function TopBar() {
     if (!taskId) return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    // The report (with Fase 3.2 cost) is persisted after the runner leaves
+    // the active set, so `running: false` can arrive one poll before the
+    // report does. Stopping there left the final-report panel derived from
+    // events forever — cost never rendered (live-found 2027-01-01). Keep
+    // polling until the report lands, bounded so a report-less failure
+    // does not poll forever.
+    let reportlessPolls = 0
     const poll = async (): Promise<void> => {
       try {
         const snapshot = await api.task(taskId)
@@ -114,7 +121,13 @@ export function TopBar() {
         seedEvents(snapshot.events ?? [])
         setReport(snapshot.report ?? null)
         const running = snapshot.running || snapshot.task?.running === true
-        if (running) timer = setTimeout(() => void poll(), 2_000)
+        if (running) {
+          reportlessPolls = 0
+          timer = setTimeout(() => void poll(), 2_000)
+        } else if (!snapshot.report && reportlessPolls < 30) {
+          reportlessPolls += 1
+          timer = setTimeout(() => void poll(), 2_000)
+        }
       } catch {
         if (!cancelled) timer = setTimeout(() => void poll(), 2_000)
       }
