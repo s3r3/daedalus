@@ -1,5 +1,6 @@
 import type { TaskState, PlanStep } from '../contracts.ts';
 import type { Observation } from './types.ts';
+import { wrapUntrustedToolResult } from './untrusted.ts';
 
 const INSPECTION_INTENT = /\b(inspect|read|checks?|explore|review|list|find|locate|examine|audit|investigate|reproduce|validate|validation)\b/i;
 
@@ -23,7 +24,7 @@ export function handleObservation(observation: Observation, state: TaskState): T
     // it gets here, so a blind head slice is no longer needed — it would cut
     // off the tail and the marker, which are the parts that stop re-runs.
     // Step evidence above stays a short excerpt for the persisted plan.
-    const observationText = `${result.status}: ${result.output}`;
+    const observationText = `${result.status}: ${wrapUntrustedToolResult(result.output)}`;
     const active = state.steps.find((step) => step.status === 'active');
     const mutating = result.meta?.mutating;
     const readOnlyCannotComplete = result.status === 'ok'

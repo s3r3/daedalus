@@ -10,6 +10,7 @@ import { resolveMentionSection } from './mentions.ts';
 import { DEFAULT_REPO_MAP_TOKEN_BUDGET, RepoMapCache, generateRepoMap, planLocalizationSection } from './repo-map.ts';
 import { DEFAULT_SCHEMA_MEMORY_TOKEN_BUDGET, memorySectionForWorkspace } from './schema-memory.ts';
 import { trimChars } from '../text-safety.ts';
+import { INSTRUCTION_HIERARCHY_SECTION, wrapUntrustedToolResult } from './untrusted.ts';
 import type { ContextManager, Observation } from './types.ts';
 import {
   CLEAR_KEEP_RECENT_TOOL_MESSAGES,
@@ -315,6 +316,7 @@ export class DefaultContextManager implements ContextManager {
       version: '1.0.0',
       sections: [
         { id: 'role', content: 'You are Daedalus, an autonomous coding agent operating on a local repository.' },
+        { id: 'instruction-hierarchy', content: INSTRUCTION_HIERARCHY_SECTION },
         { id: 'task', content: state.goal },
         { id: 'repo', content: `Repository: ${state.repo_path}` },
         ...(workspaceOverview
@@ -406,7 +408,7 @@ export class DefaultContextManager implements ContextManager {
     if (attachmentMessage) messages.push(attachmentMessage);
     for (const observation of observations) {
       if (observation.kind === 'tool_result') {
-        messages.push({ role: 'tool', content: truncate(observation.result.output, 4_000), tool_call_id: observation.result.call_id });
+        messages.push({ role: 'tool', content: wrapUntrustedToolResult(truncate(observation.result.output, 4_000)), tool_call_id: observation.result.call_id });
       } else if (observation.kind === 'assistant') {
         messages.push(observation.message);
       }

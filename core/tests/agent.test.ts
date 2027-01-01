@@ -96,12 +96,12 @@ describe('ContextManager', () => {
     // the prompt now ships (production default is 16000). Raised from 700
     // when the skills test files lengthened the tree listing, and again
     // when the question-lifecycle / plan-followup test files did.
-    const ctx = new DefaultContextManager(820);
+    const ctx = new DefaultContextManager(920); // +instruction-hierarchy section (Fase 4.5)
     const messages = await ctx.buildMessages(state, []);
     const joined = messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
     expect(joined.indexOf('## role')).toBeLessThan(joined.indexOf('## task'));
     expect(joined.indexOf('## task')).toBeLessThan(joined.indexOf('## plan'));
-    expect(ctx.estimate(messages)).toBeLessThanOrEqual(820);
+    expect(ctx.estimate(messages)).toBeLessThanOrEqual(920);
   });
 
   test('truncate marks oversized observations explicitly', () => {
