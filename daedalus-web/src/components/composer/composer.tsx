@@ -703,7 +703,13 @@ export function Composer() {
         provider_id: (taskProviderId || composer.providerId) || undefined,
         model: (taskModelName || composer.model) || undefined,
         ...(composer.tokenBudget !== undefined ? { token_budget: composer.tokenBudget } : {}),
-        tool_rules: { ...composer.toolRules },
+        // Only send tool_rules when the user actually set some: an all-empty
+        // object is not a rule set, and the server rejects it as
+        // invalid_tool_rules (live-found 2027-01-01: every default Web task
+        // failed with 400 before this).
+        ...(composer.toolRules.allow.length > 0 || composer.toolRules.ask.length > 0 || composer.toolRules.deny.length > 0
+          ? { tool_rules: { ...composer.toolRules } }
+          : {}),
         attachments: composer.attachments,
         ...(skillNames.length ? { skills: skillNames } : {}),
         ...(domain === 'dokumen'

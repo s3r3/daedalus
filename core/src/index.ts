@@ -874,6 +874,7 @@ export {
   type Message,
   type ModelController,
   type FallbackChainEntry,
+  type FallbackChainEntryProvider,
   type FallbackChainOptions,
   type CostEstimate,
   type FallbackSwitch,

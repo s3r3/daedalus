@@ -66,6 +66,7 @@ export {
   parseRoutingRules,
   preferredTierForRoute,
   type FallbackChainEntry,
+  type FallbackChainEntryProvider,
   type FallbackChainOptions,
   type FallbackSwitch,
 } from "./routing.ts";

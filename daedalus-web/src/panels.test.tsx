@@ -117,7 +117,9 @@ describe('Composer', () => {
     })
   })
 
-  test('without per-task overrides the payload follows the session model and carries empty tool rules', async () => {
+  test('without per-task overrides the payload follows the session model and omits empty tool rules', async () => {
+    // Live-found 2027-01-01: sending all-empty tool_rules made the server
+    // 400 invalid_tool_rules on every default Web task.
     useDaedalusStore.getState().setComposer({ goal: 'plain task', providerId: 'kr', model: 'claude-sonnet' })
     render(<Composer />)
     await userEvent.click(screen.getByTestId('composer-submit'))
@@ -125,9 +127,9 @@ describe('Composer', () => {
       expect.objectContaining({
         provider_id: 'kr',
         model: 'claude-sonnet',
-        tool_rules: { allow: [], ask: [], deny: [] },
       }),
     )
+    expect(createTask).not.toHaveBeenCalledWith(expect.objectContaining({ tool_rules: expect.anything() }))
     expect(createTask).not.toHaveBeenCalledWith(expect.objectContaining({ token_budget: expect.anything() }))
   })
 

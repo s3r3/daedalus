@@ -131,6 +131,37 @@ describe('Fase 3.1 cross-provider fallback chain', () => {
     expect(chunks).toEqual(['streamed from backup']);
   });
 
+  test('serving model is attributable after failover (Fase 3.2 cost)', async () => {
+    // Live-found 2027-01-01: the chain exposed only labels, so
+    // MODEL_REQUEST_FINISHED carried no model and cost reported
+    // "BELUM ADA: provider tidak melaporkan usage" despite real usage.
+    const chain = new FallbackChainProvider({
+      entries: [
+        { label: 'primary', model: 'model-a', provider: fakeProvider('a', async () => { throw new LLMRateLimitError('provider rate limited'); }) },
+        { label: 'backup:model-b', model: 'model-b', provider: fakeProvider('b', async () => response('ok')) },
+      ],
+    });
+    await chain.chat([{ role: 'user', content: 'hi' }]);
+    expect(chain.lastAttemptedModels).toEqual(['model-a', 'model-b']);
+    expect(chain.lastAttemptedModel).toBe('model-b');
+    expect(chain.model).toBe('model-b');
+    // Cooldown call: only the fallback is attempted and attributed.
+    await chain.chat([{ role: 'user', content: 'again' }]);
+    expect(chain.lastAttemptedModels).toEqual(['model-b']);
+  });
+
+  test('model resolves from the provider when the entry does not name one', async () => {
+    const inner = { ...fakeProvider('b', async () => response('ok')), model: 'model-from-provider' };
+    const chain = new FallbackChainProvider({
+      entries: [
+        { label: 'primary', provider: fakeProvider('a', async () => { throw new LLMRateLimitError('provider rate limited'); }) },
+        { label: 'backup', provider: inner },
+      ],
+    });
+    await chain.chat([{ role: 'user', content: 'hi' }]);
+    expect(chain.lastAttemptedModel).toBe('model-from-provider');
+  });
+
   test('cooldown skips a just-failed provider on the next call', async () => {
     let primaryCalls = 0;
     const chain = new FallbackChainProvider({

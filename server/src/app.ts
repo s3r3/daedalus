@@ -850,6 +850,21 @@ async function readRawBody(req: IncomingMessage, maxBytes = UPLOAD_LIMITS.maxTot
 
 const AGENT_MODES: AgentMode[] = ["ask", "manual", "auto", "plan"];
 
+/**
+ * An all-empty tool_rules object (`{allow:[],ask:[],deny:[]}`) means "no
+ * rules", not an invalid rule set. The Web composer used to send it on
+ * every default task and parseToolRules rejects it, so every such task
+ * failed with 400 invalid_tool_rules (live-found 2027-01-01). Treat it as
+ * absent; genuinely malformed shapes still 400 via parseToolRules.
+ */
+function isEmptyToolRules(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return (["allow", "ask", "deny"] as const).every(
+    (key) => record[key] === undefined || (Array.isArray(record[key]) && record[key].length === 0),
+  );
+}
+
 function parseMode(value: unknown): AgentMode | undefined {
   // The retired `orchestrator` mode maps to auto so legacy clients keep
   // working; anything else unknown is left undefined for the caller.
@@ -2335,7 +2350,7 @@ async function createTaskCore(
     }
     const toolRulesRaw = parsed.tool_rules ?? parsed.toolRules;
     let toolRules: ToolRules | undefined;
-    if (toolRulesRaw !== undefined) {
+    if (toolRulesRaw !== undefined && !isEmptyToolRules(toolRulesRaw)) {
       const parsedRules = parseToolRules(toolRulesRaw);
       if (!parsedRules) {
         return { status: 400, body: { error: "invalid_tool_rules", request_id: requestId } };
