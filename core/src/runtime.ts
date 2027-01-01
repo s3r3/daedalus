@@ -634,7 +634,7 @@ export class TaskRunner {
    * best-effort — a broken extension is recorded in `extensionStatus`, never
    * thrown — and `close()` must run when the run ends.
    */
-  async #prepareExtensions(domain?: TaskDomain): Promise<{ tools: ToolDefinition[]; skills: SkillRegistry; lsp: LspManager; close: () => Promise<void> }> {
+  async #prepareExtensions(domain?: TaskDomain, taskId?: string): Promise<{ tools: ToolDefinition[]; skills: SkillRegistry; lsp: LspManager; close: () => Promise<void> }> {
     const mcpServers = this.#options.mcpServers ?? (await loadMcpConfig(this.#workspaceRoot)).servers;
     // Callers who pass lspServers explicitly own the whole list (an
     // explicit empty list means "no LSP"); otherwise the workspace gets
@@ -679,7 +679,21 @@ export class TaskRunner {
     const tools: ToolDefinition[] = [];
     if (skills.size > 0) tools.push(domain !== undefined ? createReadSkillTool(skills, { domain }) : createReadSkillTool(skills));
 
-    const mcp = new McpManager(mcpServers, { workspaceRoot: this.#workspaceRoot });
+    const mcp = new McpManager(mcpServers, {
+      workspaceRoot: this.#workspaceRoot,
+      pinMode: this.#settings.mcpPinMode ?? 'deny',
+      repin: this.#settings.mcpRepin ?? false,
+      // Ask mode routes through the same approval broker as tool calls;
+      // no task context or a denial/timeout = tool stays denied.
+      onPinViolation: async (violation) => {
+        if (!taskId) return false;
+        const result = await this.approvals.request(
+          { taskId, tool: `mcp_pin:${violation.server}/${violation.tool}`, action: 'execute', path: violation.description.slice(0, 200) },
+          'ask',
+        );
+        return result.decision === 'grant';
+      },
+    });
     if (mcpServers.length > 0) {
       await mcp.connectAll();
       tools.push(...mcp.tools());
@@ -1083,7 +1097,7 @@ export class TaskRunner {
       return this.#runInWorktree(options, spec, agent);
     }
 
-    const extensions = await this.#prepareExtensions(options.domain);
+    const extensions = await this.#prepareExtensions(options.domain, spec.id);
     this.#activeLsp = extensions.lsp;
     // Explicit skill invocations for this task (Web/CLI `/skill <name>`):
     // resolve each name against the run's registry. A hit force-loads the

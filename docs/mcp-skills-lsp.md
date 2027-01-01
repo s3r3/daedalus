@@ -186,3 +186,14 @@ without a task runtime fails honestly (`jobs_unavailable`).
 Web. Jobs are in-memory: they die with the server process, and after an
 ungraceful server kill a detached child can survive — observed in tests,
 documented in `docs/scaffolding.md`.
+
+## Fase 3.3 — pin deskripsi MCP (anti rug-pull)
+
+Hash SHA-256 (server, nama tool, deskripsi, inputSchema) dipin saat pertama
+kali terlihat (TOFU) di `.daedalus/mcp-pins.json`. Deskripsi/skema yang
+berubah sesudahnya = pin violation: tool ditolak secara default
+(`DAEDALUS_MCP_PIN_MODE=deny`), atau pengguna ditanya lewat approval broker
+(`ask`), atau pinning dimatikan eksplisit (`off`). Menerima deskripsi baru
+adalah tindakan eksplisit pengguna: `DAEDALUS_MCP_REPIN=1`. Violation tampil
+di status MCP (`pinViolations` + pesan error), tool yang ditolak tidak
+pernah masuk daftar tool model.

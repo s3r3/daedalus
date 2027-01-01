@@ -207,12 +207,19 @@ export {
 export {
   McpClient,
   McpManager,
+  McpPinStore,
+  hashMcpTool,
+  parseMcpPinMode,
+  MCP_PINS_RELATIVE_PATH,
   loadMcpConfig,
   validateMcpPathArguments,
   MCP_CONFIG_RELATIVE_PATH,
   type McpCallResult,
   type McpRemoteTool,
   type McpServerConfig,
+  type McpManagerOptions,
+  type McpPinMode,
+  type McpPinViolation,
   type McpServerStatus,
 } from "./mcp/index.ts";
 
