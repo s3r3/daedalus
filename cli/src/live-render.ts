@@ -54,16 +54,24 @@ export function formatCount(value: number): string {
  * Web transcript's footer format. Undefined when nothing was
  * reported (never invent numbers).
  */
-export function tokenSummary(metrics: {
-  tokens_input?: number;
-  tokens_output?: number;
-  tokens_total?: number;
-  model_requests?: number;
-}): string | undefined {
+export function tokenSummary(
+  metrics: {
+    tokens_input?: number;
+    tokens_output?: number;
+    tokens_total?: number;
+    model_requests?: number;
+  },
+  cost?: { status: "estimated"; amount: number; currency: string } | { status: "unknown"; reason: string },
+): string | undefined {
   const total = metrics.tokens_total ?? 0;
   if (!total) return undefined;
   const requests = metrics.model_requests ?? 0;
-  return `tokens ${formatCount(metrics.tokens_input ?? 0)} in · ${formatCount(metrics.tokens_output ?? 0)} out · ${formatCount(total)} total${requests ? ` · ${requests} request${requests === 1 ? "" : "s"}` : ""}`;
+  const base = `tokens ${formatCount(metrics.tokens_input ?? 0)} in · ${formatCount(metrics.tokens_output ?? 0)} out · ${formatCount(total)} total${requests ? ` · ${requests} request${requests === 1 ? "" : "s"}` : ""}`;
+  // Fase 3.2: cost only from user-configured prices; unknown stays BELUM ADA.
+  if (!cost) return base;
+  return cost.status === "estimated"
+    ? `${base} · cost ~${cost.amount.toFixed(4)} ${cost.currency}`
+    : `${base} · cost ${cost.reason}`;
 }
 
 /**

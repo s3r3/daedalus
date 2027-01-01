@@ -893,7 +893,7 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
 
         if (!json) {
           // The Web's per-task token line, at last also in `run`.
-          const tokens = tokenSummary(result.report.metrics);
+          const tokens = tokenSummary(result.report.metrics, result.report.cost);
           if (tokens) process.stdout.write(`${tokens}\n`);
         }
 

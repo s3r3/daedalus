@@ -69,3 +69,14 @@ export {
   type FallbackChainOptions,
   type FallbackSwitch,
 } from "./routing.ts";
+
+export {
+  estimateCost,
+  formatCostEstimate,
+  normalizeModelPrices,
+  parseModelPrices,
+  type CostEstimate,
+  type ModelPrice,
+  type ModelPriceTable,
+  type ModelUsage,
+} from "./cost.ts";
