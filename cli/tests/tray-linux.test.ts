@@ -195,7 +195,7 @@ describe('createTrayHandlers', () => {
     const [command, args, cwd] = (deps.spawnTerminal as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string[], string];
     expect(command).toBe('x-terminal-emulator');
     expect(cwd).toBe('/tmp/ws');
-    expect(args.join(' ')).toContain('daedalus');
+    expect(args.join(' ')).toMatch(/daedalus|cli\/src\/index\.ts/); // checkout path may not contain 'daedalus'
   });
 
   test('Status opens a terminal running `daedalus status`', async () => {
