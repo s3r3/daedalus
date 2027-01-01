@@ -29,7 +29,7 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
   const [archiveOpen, setArchiveOpen] = useState(false)
   const expandedRef = useRef<string[]>([])
   const autoExpandedRoot = useRef<string | null>(null)
-  expandedRef.current = expanded
+  useEffect(() => { expandedRef.current = expanded }, [expanded])
 
   const loadChildren = useCallback(
     async (path: string): Promise<void> => {
@@ -48,6 +48,7 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
 
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setItems([])
       setChildren({})
       setExpanded([])

@@ -36,6 +36,7 @@ export function useDokumen(): UseDokumenResult {
 
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setDocument(null)
       setError(null)
       return

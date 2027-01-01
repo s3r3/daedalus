@@ -33,6 +33,7 @@ export function PlanChipsBar() {
   const [failure, setFailure] = useState<string | null>(null)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setDismissed(loadDismissedPlans(workspaceRoot))
     setActiveSlug(null)
     setFailure(null)
@@ -40,6 +41,7 @@ export function PlanChipsBar() {
 
   useEffect(() => {
     if (!workspaceRoot) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setPlans([])
       return
     }

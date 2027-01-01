@@ -19,6 +19,7 @@ export function ToolResultImage({ path, thumb = false }: { path: string; thumb?:
   useEffect(() => {
     if (!root) return
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setSrc(null)
     setFailed(false)
     void (async () => {

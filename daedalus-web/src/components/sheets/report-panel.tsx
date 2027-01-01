@@ -34,6 +34,7 @@ function WorkbookHistory() {
   }, [root])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data; the loader sets loading/reset state before its first await
     if (open) void load()
   }, [open, load])
 

@@ -28,11 +28,12 @@ export function MonacoEditor({
   const hostRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<EditorHandle | null>(null)
   const latestValueRef = useRef(value)
-  latestValueRef.current = value
   const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
   const onSaveRef = useRef(onSave)
-  onSaveRef.current = onSave
+  // Latest-prop mirrors for Monaco callbacks registered once at mount.
+  useEffect(() => { latestValueRef.current = value }, [value])
+  useEffect(() => { onChangeRef.current = onChange }, [onChange])
+  useEffect(() => { onSaveRef.current = onSave }, [onSave])
   const disposedRef = useRef(false)
   const appliedThemeRef = useRef<string | null>(null)
   const theme = useDaedalusStore((state) => state.theme)

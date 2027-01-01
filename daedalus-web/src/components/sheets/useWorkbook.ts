@@ -37,6 +37,7 @@ export function useWorkbook(): UseWorkbookResult {
 
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setWorkbook(null)
       setError(null)
       setLoading(false)

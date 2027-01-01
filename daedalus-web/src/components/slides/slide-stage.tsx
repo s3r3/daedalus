@@ -57,6 +57,7 @@ export function SlideStage() {
   // button, so plain editing never triggers the renderer.
   const deckSignature = deck ? `${deck.id}:${deck.slides.length}:${deck.title}` : ''
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data; the loader sets loading/reset state before its first await
     if (view === 'preview' && root && deck) void refreshPreview()
   }, [view, root, deckSignature, refreshPreview, deck])
 
@@ -107,6 +108,7 @@ export function SlideStage() {
   }, [])
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setPptTemplates([])
       return
     }

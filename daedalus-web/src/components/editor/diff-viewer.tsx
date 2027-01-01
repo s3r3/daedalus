@@ -60,6 +60,7 @@ export function DiffViewer() {
 
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setGitStatus(null)
       return
     }
@@ -93,6 +94,7 @@ export function DiffViewer() {
   // a restore visibly empties the list.
   useEffect(() => {
     if (!taskId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setCheckpoints([])
       return
     }

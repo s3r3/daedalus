@@ -18,6 +18,9 @@ if grep -rEl "AgentLoop|OpenAICompatProvider|ToolRegistry" cli/src server/src da
 fi
 echo "scope: OK (zero agent/tool/LLM logic in cli/server/web)"
 
+echo "=== Lint (web eslint, zero warnings) ==="
+(cd daedalus-web && npx eslint . --max-warnings 0)
+
 echo "=== Unit Tests ==="
 for p in core cli server daedalus-web; do
   echo "--- $p ---"

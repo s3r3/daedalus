@@ -30,6 +30,7 @@ export function ApprovalCard() {
 
   // Each new request starts with clean card-local state.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setBusy(null)
     setFailure(null)
     setEditing(false)

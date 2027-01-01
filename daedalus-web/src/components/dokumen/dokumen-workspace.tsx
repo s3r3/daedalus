@@ -31,7 +31,7 @@ export function DokumenWorkspacePanel({ className, style }: { className?: string
   const [loadingPath, setLoadingPath] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const expandedRef = useRef<string[]>([])
-  expandedRef.current = expanded
+  useEffect(() => { expandedRef.current = expanded }, [expanded])
 
   const loadChildren = useCallback(
     async (path: string): Promise<void> => {
@@ -51,6 +51,7 @@ export function DokumenWorkspacePanel({ className, style }: { className?: string
 
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setItems([])
       setChildren({})
       setExpanded([])

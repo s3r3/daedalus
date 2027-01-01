@@ -259,7 +259,7 @@ export function TopBar() {
                             task.id === taskId ? 'border border-primary' : 'border border-transparent'
                           }`}
                         >
-                          <Badge tone={task.running ? 'info' : summaryTone(task.status)}>{task.running ? 'running' : task.status}</Badge>
+                          <Badge tone={summaryTone(task.status_label ?? task.status)}>{task.status_label ?? task.status}</Badge>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-foreground">{task.title ?? task.goal ?? task.id.slice(0, 8)}</span>
                             <span className="block truncate text-xs text-muted">
@@ -339,7 +339,8 @@ async function selectTask(taskId: string): Promise<void> {
 function summaryTone(status: string): 'success' | 'warning' | 'error' | 'info' | 'neutral' {
   if (status === 'done' || status === 'success') return 'success'
   if (status === 'failed' || status === 'error') return 'error'
-  if (status === 'partial' || status === 'stopped' || status === 'interrupted') return 'warning'
+  if (status === 'partial' || status === 'stopped' || status === 'interrupted' || status === 'paused' || status.startsWith('waiting-')) return 'warning'
+  if (status === 'stalled') return 'error'
   if (status === 'running') return 'info'
   return 'neutral'
 }

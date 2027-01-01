@@ -936,6 +936,13 @@ export {
 } from "./git-checkpoint.ts";
 
 export {
+  deriveTaskStatusLabel,
+  TASK_STATUS_TEXT,
+  type TaskStatusInput,
+  type TaskStatusLabel,
+} from "./task-status.ts";
+
+export {
   DECK_DIRNAME,
   DECK_FILENAME,
   DECK_ASSETS_DIRNAME,

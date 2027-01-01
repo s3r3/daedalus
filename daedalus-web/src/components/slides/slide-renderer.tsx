@@ -156,6 +156,7 @@ function ImageSlot({ blockKey, image, alt, caption, ctx, style }: {
   const resolved = !isRemote && blocks.imageSrc ? blocks.imageSrc(image) : undefined
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setFailed(false)
   }, [image, resolved])
   const showImg = isRemote || (resolved !== undefined && !failed)
@@ -2222,6 +2223,7 @@ function TemplateImageSlot({ slotKey, rectStyle, chosen, chosenSrc, originalSrc,
   const src = chosenSrc ?? originalSrc
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     setFailed(false)
   }, [src])
   const clickable = editable && onImagePick !== undefined

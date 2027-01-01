@@ -121,7 +121,7 @@ describe('ChatPanel', () => {
     render(<ChatPanel />)
     expect(screen.getByTestId('chat-approval-pending')).toBeTruthy()
     expect(textOf(screen.getByTestId('chat-approval-pending'))).toContain('write_file')
-    expect(textOf(screen.getByTestId('chat-status'))).toContain('awaiting-approval')
+    expect(textOf(screen.getByTestId('chat-status'))).toContain('waiting-approval')
     const approval = screen.getAllByTestId('chat-entry').find((entry) => entry.getAttribute('data-role') === 'approval')
     expect(textOf(approval ?? null)).toContain('approval requested')
 

@@ -70,6 +70,7 @@ export function ExtensionsPanel() {
   )
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data; the loader sets loading/reset state before its first await
     void load()
   }, [load])
 

@@ -127,9 +127,10 @@ export function Composer() {
   // While the selected task is running, the Run button morphs into Stop —
   // the user should never have to hunt for how to halt a run they started.
   const activeStatus = taskStatus(events, pendingApprovals(events).length, pendingQuestions(events).length)
-  const activeRunning = Boolean(activeTaskId) && (activeStatus === 'running' || activeStatus === 'awaiting-approval' || activeStatus === 'awaiting-answer')
+  const activeRunning = Boolean(activeTaskId) && (activeStatus === 'running' || activeStatus === 'waiting-approval' || activeStatus === 'waiting-answer')
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
     if (!activeRunning) setStopping(false)
   }, [activeRunning, activeTaskId])
 

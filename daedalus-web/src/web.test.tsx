@@ -127,7 +127,7 @@ describe('status tone mapping', () => {
     for (const status of Object.keys(STATUS_TONE) as Array<keyof typeof STATUS_TONE>) {
       expect(STATUS_TONE[status]).toBeTruthy()
     }
-    expect(STATUS_TONE['awaiting-approval']).toBe('warning')
+    expect(STATUS_TONE['waiting-approval']).toBe('warning')
     expect(STATUS_TONE.done).toBe('success')
     expect(STATUS_TONE.failed).toBe('error')
   })

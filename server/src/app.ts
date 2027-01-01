@@ -176,6 +176,7 @@ import {
   routeByRules,
   translateArtifacts,
   registerSecret,
+  deriveTaskStatusLabel,
   registerSecretsFromEnv,
   updateTurn,
 } from "@daedalus/core";
@@ -1724,6 +1725,32 @@ function taskFileFingerprint(store: TaskStore, taskId: string): string {
   return `${part("state.json")}|${part("report.json")}|${part("events.jsonl")}`;
 }
 
+/** Live canonical status label overlay (Fase 4.2): never cached, reads pending approvals/questions + pause. */
+function statusLabelOverlay(ctx: AppContext, lookup: TaskLookup, taskId: string, summary: Record<string, unknown>): Record<string, unknown> {
+  const runner = ctx.activeRunners.get(taskId);
+  let pendingApprovals = 0;
+  let pendingQuestions = 0;
+  if (runner) {
+    for (const id of [taskId, ...childTaskIds(lookup.store, taskId)]) {
+      pendingApprovals += runner.approvals.pending(id).length;
+      pendingQuestions += runner.questions.pending(id).length;
+    }
+  }
+  const state = lookup.state as Record<string, unknown>;
+  return {
+    status_label: deriveTaskStatusLabel({
+      status: typeof summary.status === "string" ? summary.status : undefined,
+      outcome: typeof summary.outcome === "string" ? summary.outcome : undefined,
+      lastError: typeof state.last_error === "string" ? state.last_error : undefined,
+      running: ctx.activeRunners.has(taskId) || summary.running === true,
+      paused: lookup.store.isPauseRequested(taskId),
+      pendingApprovals,
+      pendingQuestions,
+      stalled: Boolean(ctx.watchdog?.getFlag(taskId)),
+    }),
+  };
+}
+
 function summarizeFrom(ctx: AppContext, lookup: TaskLookup, taskId: string): Record<string, unknown> {
   const { store, state } = lookup;
   // GET /tasks builds one summary per historical task on EVERY poll.
@@ -1737,7 +1764,7 @@ function summarizeFrom(ctx: AppContext, lookup: TaskLookup, taskId: string): Rec
   const fingerprint = taskFileFingerprint(store, taskId);
   const cached = ctx.taskSummaryCache.get(cacheKey);
   if (cached && cached.fingerprint === fingerprint) {
-    return { ...cached.summary, running: ctx.activeRunners.has(taskId) || cached.summary.running === true, ...stalledOverlay(ctx, taskId) };
+    return { ...cached.summary, running: ctx.activeRunners.has(taskId) || cached.summary.running === true, ...stalledOverlay(ctx, taskId), ...statusLabelOverlay(ctx, lookup, taskId, cached.summary) };
   }
   const spec = (state.spec && typeof state.spec === "object" ? state.spec : state) as Record<string, unknown>;
   // Cheap first/last-line stats, NOT a full replay: replay()
@@ -1773,7 +1800,7 @@ function summarizeFrom(ctx: AppContext, lookup: TaskLookup, taskId: string): Rec
     const oldest = ctx.taskSummaryCache.keys().next().value;
     if (oldest !== undefined) ctx.taskSummaryCache.delete(oldest);
   }
-  return { ...summary, running: ctx.activeRunners.has(taskId) || summary.running === true, ...stalledOverlay(ctx, taskId) };
+  return { ...summary, running: ctx.activeRunners.has(taskId) || summary.running === true, ...stalledOverlay(ctx, taskId), ...statusLabelOverlay(ctx, lookup, taskId, summary) };
 }
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {

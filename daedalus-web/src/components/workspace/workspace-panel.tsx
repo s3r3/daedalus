@@ -96,6 +96,7 @@ export function WorkspacePanel({ className, style }: { className?: string; style
   // and injected into every task's workspace overview. Loaded per root.
   useEffect(() => {
     if (!root) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
       setPins([])
       return
     }
@@ -172,6 +173,7 @@ export function WorkspacePanel({ className, style }: { className?: string; style
   // tree makes the same on-disk workspace (shared with the CLI) visible
   // without any export/import step.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data; the loader sets loading/reset state before its first await
     if (workspaceRevision > 0) refreshTree()
   }, [refreshTree, workspaceRevision])
 

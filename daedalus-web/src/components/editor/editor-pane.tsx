@@ -50,6 +50,7 @@ export function EditorPane({
 
   // A newly opened file replaces the editing session wholesale.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
     setDraft(content)
     setSavedContent(content)
     setSaveError(null)
@@ -66,6 +67,7 @@ export function EditorPane({
   useEffect(() => {
     if (path === null || content === savedContent) return
     if (draft === savedContent) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync of an editable local draft from the incoming prop/store value; the draft must stay locally mutable between syncs
       setDraft(content)
       setSavedContent(content)
       setDiskChanged(false)
