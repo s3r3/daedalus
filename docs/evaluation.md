@@ -94,6 +94,26 @@ node --experimental-strip-types evaluation/runners/run-evaluation.ts \
   --output evaluation/reports/live-<date>
 ```
 
+Live against a rate-limited provider (free-tier tokens-per-minute): pace it.
+`--delay-ms` sleeps between task runs; `--backoff-base-ms`/`--backoff-max-ms`
+set the agent loop's sleep after a transient provider failure (429/5xx,
+doubling per consecutive failure, a Retry-After/reset hint honoured up to
+`--retry-after-cap-ms`); `--max-errors` raises the consecutive-error budget
+so a 429 window can pass instead of exhausting the default budget of 3 in
+~2s. The pacing used is recorded in the manifest/run config.
+
+```bash
+node --experimental-strip-types evaluation/runners/run-evaluation.ts \
+  --mode live \
+  --provider-id nine-router \
+  --model <model-id> \
+  --delay-ms 10000 \
+  --backoff-base-ms 5000 \
+  --backoff-max-ms 60000 \
+  --max-errors 8 \
+  --output evaluation/reports/live-<date>
+```
+
 ## Threats to validity
 
 - **Construct validity:** fixture validators cover the behaviours named in each task, not every possible regression in a larger codebase.

@@ -1,4 +1,4 @@
-import { LLMAuthError, LLMContentPolicyError, LLMError, LLMFormatError, LLMRateLimitError, LLMTimeoutError } from "./errors.ts";
+import { LLMAuthError, LLMContentPolicyError, LLMError, LLMFormatError, LLMRateLimitError, LLMTimeoutError, retryAfterMsFromBody } from "./errors.ts";
 import { detectPromptCacheMechanism, stablePrefixCacheKey, type PromptCacheMechanism } from "./prompt-cache.ts";
 import { normalizeToolSchemas } from "./schema-normalize.ts";
 import type { ChatOptions, ChatResponse, LLMProvider, Message, StreamChunk, ToolDefinition, ToolCall, Usage } from "./types.ts";
@@ -348,7 +348,10 @@ function providerHttpError(status: number, body: OpenAIResponse, retryAfter: str
     return new LLMContentPolicyError(message);
   }
   if (status === 401 || status === 403) return new LLMAuthError(message);
-  if (status === 429) return new LLMRateLimitError(message, { retryAfterMs: parseRetryAfterMs(retryAfter) });
+  // Header wins; many routers/providers only put the reset hint in the
+  // body (retry_after field or message text), which the loop's backoff
+  // otherwise never sees and retries into the same 429 window.
+  if (status === 429) return new LLMRateLimitError(message, { retryAfterMs: parseRetryAfterMs(retryAfter) ?? retryAfterMsFromBody(body) });
   // Router-wrapped upstream failures arrive as 4xx (often 400) yet mean the
   // request never reached a healthy model — transient, so a pool fails over
   // and the loop retries instead of hard-failing the turn. A genuinely

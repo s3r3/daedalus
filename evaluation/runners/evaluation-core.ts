@@ -78,6 +78,18 @@ export function suiteOf(task: EvaluationTask): TaskSuite {
   return task.suite ?? 'core';
 }
 
+/** Provider pacing for live runs against rate-limited (e.g. free-tier TPM) providers. */
+export interface EvaluationPacing {
+  /** Sleep between task runs (not before the first); 0 = no delay. */
+  delayMs: number;
+  /**
+   * Agent-loop backoff after a transient provider failure (429/5xx):
+   * Retry-After/reset hint honoured up to retryAfterCapMs, else
+   * baseMs doubling to maxMs. Absent = core defaults (500ms..8s, cap 60s).
+   */
+  providerBackoff?: { baseMs?: number; maxMs?: number; retryAfterCapMs?: number };
+}
+
 export interface EvaluationConfig {
   mode: EvaluationMode;
   system?: EvaluationSystem;
@@ -91,6 +103,8 @@ export interface EvaluationConfig {
   temperature: number;
   maxIterations: number;
   maxErrors: number;
+  /** Pacing actually used, recorded so a paced run is never compared as unpaced. */
+  pacing?: EvaluationPacing;
 }
 
 export interface ValidationEvidence {
@@ -159,6 +173,42 @@ export interface RunEvaluationOptions {
   repetitions?: number;
   /** Per-task watchdog: cancel a run that exceeds this budget instead of hanging the dataset (e.g. on an approval card nobody will answer in headless mode). */
   taskTimeoutMs?: number;
+  /** Sleep this long between task runs (live TPM pacing); default 0. */
+  delayMs?: number;
+  /** Backoff schedule after transient provider failures; forwarded to TaskRunner/AgentLoop. */
+  providerBackoff?: EvaluationPacing['providerBackoff'];
+  /**
+   * Consecutive-error budget per task (default 3). Raising it together
+   * with a real backoff is what lets a 429 window pass: at the default,
+   * three failures with core-default 0.5s/1s sleeps exhaust the budget
+   * in ~2s, before a 1-2s reset hint plus a ~20k-token turn can clear.
+   */
+  maxErrors?: number;
+  /** Sleep injection for deterministic pacing tests. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Validate/normalize pacing options; throws on anything unusable instead of silently unpacing a live run. */
+export function normalizePacing(options: Pick<RunEvaluationOptions, 'delayMs' | 'providerBackoff' | 'maxErrors'>): EvaluationPacing & { maxErrors: number } {
+  const delayMs = options.delayMs ?? 0;
+  if (!Number.isFinite(delayMs) || delayMs < 0) throw new Error(`delayMs must be a non-negative number, got ${options.delayMs}`);
+  const maxErrors = options.maxErrors ?? 3;
+  if (!Number.isInteger(maxErrors) || maxErrors < 1) throw new Error(`maxErrors must be a positive integer, got ${options.maxErrors}`);
+  let providerBackoff: EvaluationPacing['providerBackoff'];
+  if (options.providerBackoff) {
+    providerBackoff = {};
+    for (const key of ['baseMs', 'maxMs', 'retryAfterCapMs'] as const) {
+      const value = options.providerBackoff[key];
+      if (value === undefined) continue;
+      if (!Number.isFinite(value) || value < 0) throw new Error(`providerBackoff.${key} must be a non-negative number, got ${value}`);
+      providerBackoff[key] = value;
+    }
+    if (providerBackoff.baseMs !== undefined && providerBackoff.maxMs !== undefined && providerBackoff.maxMs < providerBackoff.baseMs) {
+      throw new Error(`providerBackoff.maxMs (${providerBackoff.maxMs}) must be >= baseMs (${providerBackoff.baseMs})`);
+    }
+    if (Object.keys(providerBackoff).length === 0) providerBackoff = undefined;
+  }
+  return { delayMs, providerBackoff, maxErrors };
 }
 
 const EVALUATION_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -524,6 +574,7 @@ async function makeRunner(options: {
         validator,
         approvalPolicy: 'auto',
         maxIterations: options.config.maxIterations,
+        ...(options.config.pacing?.providerBackoff ? { providerBackoff: options.config.pacing.providerBackoff } : {}),
       }),
       providerInfo: { name: provider.name, model: 'scripted' },
     };
@@ -549,6 +600,7 @@ async function makeRunner(options: {
       validator,
       approvalPolicy: 'auto',
       maxIterations: options.config.maxIterations,
+      ...(options.config.pacing?.providerBackoff ? { providerBackoff: options.config.pacing.providerBackoff } : {}),
     }),
     providerInfo: { name: selected ? `provider-registry:${selected.id}` : 'settings-openai-compatible', id: providerId ?? selected?.id, model, models, modelStrategy: models && models.length > 1 ? modelStrategy : undefined },
   };
@@ -566,6 +618,8 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
 
   const repetitions = options.repetitions ?? 1;
   if (!Number.isInteger(repetitions) || repetitions < 1) throw new Error(`repetitions must be a positive integer, got ${options.repetitions}`);
+  const pacing = normalizePacing(options);
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolveSleep) => setTimeout(resolveSleep, ms)));
   const config: EvaluationConfig = {
     mode: options.mode,
     system: 'daedalus',
@@ -578,7 +632,8 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
     seed: options.seed ?? 42,
     temperature: 0,
     maxIterations: 20,
-    maxErrors: 3,
+    maxErrors: pacing.maxErrors,
+    pacing: { delayMs: pacing.delayMs, providerBackoff: pacing.providerBackoff },
   };
 
   const manifest = {
@@ -598,8 +653,13 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
   await writeFile(join(outputRoot, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const records: EvaluationRunRecord[] = [];
+  let firstRun = true;
   for (const task of tasks) {
    for (let repetition = 1; repetition <= repetitions; repetition++) {
+    // Inter-task pacing: let a per-minute token window drain between
+    // runs. Never before the first run; repetitions pace like tasks.
+    if (!firstRun && pacing.delayMs > 0) await sleep(pacing.delayMs);
+    firstRun = false;
     // Repetition 1 of 1 keeps the pre-2.2 paths; repeated cells get -r<N>.
     const suffix = repetitions > 1 ? `-r${repetition}` : '';
     const workspace = join(workspacesDir, `${task.id}${suffix}`);

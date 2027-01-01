@@ -268,6 +268,44 @@ describe('AgentLoop (fake provider + fake tool)', () => {
     expect(state.status).toBe('done');
   });
 
+  test('provider backoff honours the reset hint (capped), then doubles the base', async () => {
+    const { store, cleanup } = tmpStore();
+    const bus = new EventBus();
+    let calls = 0;
+    const provider: LLMProvider = {
+      name: 'rate-limited',
+      async chat() {
+        calls++;
+        if (calls === 1) throw new LLMRateLimitError('provider rate limited', { retryAfterMs: 9999 });
+        if (calls === 2) throw new LLMRateLimitError('provider rate limited');
+        return {
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [{ id: `call-${calls}`, type: 'function' as const, function: { name: 'read_file', arguments: '{"path":"README.md"}' } }],
+          },
+        };
+      },
+      async *stream() {},
+    };
+    const loop = new AgentLoop({
+      provider,
+      bus,
+      store,
+      stopPolicy: { max_iterations: 10, max_errors: 3 },
+      providerBackoff: { baseMs: 10, maxMs: 1000, retryAfterCapMs: 25 },
+    });
+    const state = await loop.run('Fix readme\ndone: docs updated\ndone: lint passes');
+    const delays = store.replay(state.id)
+      .filter((event) => event.type === 'LOOP_WARNING' && (event.payload as { kind?: string }).kind === 'provider_retry_backoff')
+      .map((event) => (event.payload as { delay_ms?: number }).delay_ms);
+    cleanup();
+    expect(state.status).toBe('done');
+    expect(calls).toBe(4);
+    // Hint 9999ms capped to 25; no hint on the 2nd failure -> base 10 * 2.
+    expect(delays).toEqual([25, 20]);
+  });
+
   test('summarizes exhausted transient model errors instead of only saying max_errors', async () => {
     const { store, cleanup } = tmpStore();
     const bus = new EventBus();
