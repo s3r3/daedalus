@@ -1,0 +1,43 @@
+# Daedalus
+
+> Agentic Machine Learning Framework berbasis Large Language Model untuk
+> Otomatisasi Workflow Cerdas. TypeScript/Node.js (22+), one shared core
+> (`@s3r3/core`) behind a CLI, a local Web UI, a headless CI mode, and an
+> ACP server for editors.
+
+Five domain engines, each a separate pipeline over the same core:
+Coding (Ask/Manual/Auto/Plan), Slide (outline → template → .pptx),
+Dokumen (.docx), Spreadsheet (Susun/Analis, .xlsx), Research (cited
+reports with a deterministic verification gate).
+
+## Install
+
+- `npm install -g @s3r3/daedalus` (Node 22+), or `bash scripts/install.sh`
+- From source: `git clone https://github.com/s3r3/daedalus.git && npm install && bash scripts/check.sh`
+- Configure any OpenAI-compatible provider: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`
+
+## Key surfaces
+
+- `daedalus` — launcher (background daemon + domain menu)
+- `daedalus run "<goal>"` — one-shot task; `--print --output-format json` for headless/CI
+- `daedalus acp` — Agent Client Protocol server (e.g. Zed)
+- Web UI served by the daemon at `http://127.0.0.1:3080`
+- `daedalus tasks` — canonical status labels (running / waiting-approval / paused / stopped / failed)
+- `daedalus checkpoint create|list|restore` — git checkpoints under hidden refs, file/task/workspace restore
+- `daedalus kill-switch on|off|status` — emergency stop for all agent execution
+- `daedalus audit verify` — hash-chained audit log verification
+
+## Safety model
+
+- Daemon API requires an auto-generated auth token (0600 config; Web UI/CLI read it themselves)
+- Agent commands run sandboxed (workspace-confined, network off by default)
+- Approval gates for mutating/executing tools; tool results are marked untrusted content
+- Opt-in local telemetry only (`DAEDALUS_TELEMETRY=console|file:<path>`), no phone-home
+
+## Docs
+
+- [README](README.md)
+- [Architecture](docs/architecture.md)
+- [Evaluation](docs/evaluation.md)
+- [UAT scenarios](docs/uat-scenarios.md)
+- [Limitations and future work](docs/limitations-and-future-work.md)

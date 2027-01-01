@@ -5,7 +5,9 @@ echo "=== Typecheck / Build ==="
 npm run build --workspaces
 
 echo "=== Dependency check (CLI + Web depend on the same @daedalus/core) ==="
-for p in cli server daedalus-web; do
+# cli imports the published name @s3r3/core; server/web use the @daedalus/core alias.
+grep -q '"@s3r3/core"' cli/package.json || { echo "FAIL: cli missing @s3r3/core"; exit 1; }
+for p in server daedalus-web; do
   grep -q '"@daedalus/core"' "$p/package.json" || { echo "FAIL: $p missing @daedalus/core"; exit 1; }
 done
 test -L node_modules/@daedalus/core || test -d node_modules/@daedalus/core
