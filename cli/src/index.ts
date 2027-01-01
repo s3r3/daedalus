@@ -10,6 +10,9 @@ import {
   answerConversational,
   answerQuestion,
   applyTaskWorktree,
+  createGitCheckpoint,
+  listGitCheckpoints,
+  restoreGitCheckpoint,
   conversationalFallbackReply,
   questionFallbackReply,
   createProviderForConfig,
@@ -1108,6 +1111,68 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
         for (const path of restored) process.stdout.write(`restored ${path}\n`);
         for (const path of deleted) process.stdout.write(`deleted ${path}\n`);
         process.stdout.write(`Task ${taskId} rewound: ${restored.length} restored, ${deleted.length} deleted.\n`);
+      } catch (error) {
+        process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
+        process.exitCode = 1;
+      }
+    });
+
+  const checkpointCommand = program
+    .command("checkpoint")
+    .description("git checkpoints under hidden refs (refs/daedalus/*): create, list, restore file/task/workspace scope");
+  checkpointCommand
+    .command("create")
+    .description("snapshot the working tree into refs/daedalus/checkpoints/<task-id>/<id>")
+    .argument("<task-id>", "id of the task the checkpoint belongs to")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .option("--label <label>", "human label stored in the checkpoint commit")
+    .action(async (taskId: string, options: { cwd: string; label?: string }) => {
+      try {
+        const cp = await createGitCheckpoint({ workspaceRoot: options.cwd, taskId, label: options.label });
+        process.stdout.write(`Checkpoint ${cp.id} created at ${cp.ref} (${cp.commit.slice(0, 12)})\n`);
+      } catch (error) {
+        process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
+        process.exitCode = 1;
+      }
+    });
+  checkpointCommand
+    .command("list")
+    .description("list checkpoints (all tasks, or one task)")
+    .argument("[task-id]", "only this task's checkpoints")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .action(async (taskId: string | undefined, options: { cwd: string }) => {
+      try {
+        const checkpoints = await listGitCheckpoints(options.cwd, taskId);
+        if (checkpoints.length === 0) { process.stdout.write("No checkpoints.\n"); return; }
+        for (const cp of checkpoints) process.stdout.write(`${cp.taskId} ${cp.id} ${cp.commit.slice(0, 12)} ${cp.created_at}\n`);
+      } catch (error) {
+        process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
+        process.exitCode = 1;
+      }
+    });
+  checkpointCommand
+    .command("restore")
+    .description("restore a checkpoint: --scope file (--path), task (recorded task paths), or workspace (full tree)")
+    .argument("<task-id>", "id of the task the checkpoint belongs to")
+    .argument("<checkpoint-id>", "checkpoint id from `checkpoint list`")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .option("--scope <scope>", "file | task | workspace", "workspace")
+    .option("--path <path>", "workspace-relative file for --scope file")
+    .action(async (taskId: string, checkpointId: string, options: { cwd: string; scope: string; path?: string }) => {
+      try {
+        if (options.scope !== "file" && options.scope !== "task" && options.scope !== "workspace") {
+          throw new Error(`--scope expects file|task|workspace, received "${options.scope}"`);
+        }
+        const settings = loadSettings();
+        const store = new TaskStore(resolveDaedalusHome(settings.daedalusHome, options.cwd));
+        const { restored, deleted } = await restoreGitCheckpoint({
+          workspaceRoot: options.cwd, taskId, checkpointId,
+          scope: options.scope, path: options.path,
+          taskPaths: options.scope === "task" ? store.listBackups(taskId).map((entry) => entry.path) : undefined,
+        });
+        for (const path of restored) process.stdout.write(`restored ${path}\n`);
+        for (const path of deleted) process.stdout.write(`deleted ${path}\n`);
+        process.stdout.write(`Checkpoint ${checkpointId} restored (${options.scope}): ${restored.length} restored, ${deleted.length} deleted.\n`);
       } catch (error) {
         process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
         process.exitCode = 1;

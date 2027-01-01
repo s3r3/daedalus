@@ -924,6 +924,18 @@ export {
 } from "./worktree.ts";
 
 export {
+  assertCheckpointPath,
+  checkpointRef,
+  createGitCheckpoint,
+  deleteGitCheckpoint,
+  listGitCheckpoints,
+  restoreGitCheckpoint,
+  type GitCheckpoint,
+  type RestoreResult,
+  type RestoreScope,
+} from "./git-checkpoint.ts";
+
+export {
   DECK_DIRNAME,
   DECK_FILENAME,
   DECK_ASSETS_DIRNAME,
