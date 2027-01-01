@@ -26,7 +26,9 @@ export type EvaluationSystem = 'daedalus' | 'single-shot' | 'minimal-loop';
  * Failure taxonomy (Fase 2.2). Every non-success run maps to exactly one
  * class; `none` is reserved for success. Precedence in classifyFailure:
  * timeout > approval_blocked > budget_exceeded > loop_guard >
- * provider_error > tool_error > validation_failed > other. Terminal
+ * provider_error > tool_error > validation_failed > other, except that
+ * provider failures with no successful model request outrank the
+ * max_errors budget they burned. Terminal
  * stop reasons outrank downstream symptoms (a provider 503 that leaves
  * validation failing is provider_error, not validation_failed).
  */
@@ -431,6 +433,13 @@ export function classifyFailure(record: Pick<EvaluationRunRecord, 'outcome' | 's
   const approvalsRequested = events.filter((event) => event.type === 'APPROVAL_REQUESTED').length;
   const approvalsDecided = events.filter((event) => event.type === 'APPROVAL_DECIDED').length;
   if (/approval/.test(lastError) || approvalsRequested > approvalsDecided) return 'approval_blocked';
+  // Provider quota/5xx that burns the whole error budget ends as
+  // last_error=max_errors; when no model request ever succeeded the root
+  // cause is the provider, not the budget (live Fase 2.2, 2027-01-01:
+  // deepseek 429 x36 recorded as budget_exceeded).
+  const modelFailed = events.some((event) => event.type === 'MODEL_REQUEST_FAILED');
+  const modelFinished = events.some((event) => event.type === 'MODEL_REQUEST_FINISHED');
+  if (modelFailed && !modelFinished) return 'provider_error';
   if (/max_iterations|max_errors|budget/.test(lastError) || record.outcome === 'budget_exceeded') return 'budget_exceeded';
   if (/no_progress|loop|invalid_action|repeated/.test(lastError)
     || events.some((event) => event.type === 'LOOP_WARNING' && (event.payload as { kind?: string })?.kind === 'hard_pause')) return 'loop_guard';
