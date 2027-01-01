@@ -73,6 +73,7 @@ import { createTrayHandlers } from "./tray-actions.ts";
 import { DeltaSuffixTracker, formatCount, scrambleText, spinnerGlyph, tokenSummary } from "./live-render.ts";
 import { formatSkillsListing, installBundledSkills, listSkills, setSkillDisabledForWorkspace } from "./skills-bundled.ts";
 import { headlessResultObject, parseOutputFormat, rewritePrintArgs, type OutputFormat } from "./headless.ts";
+import { runAcpServer } from "./acp.ts";
 
 export { finalResultText, headlessResultObject, parseOutputFormat, rewritePrintArgs, HEADLESS_SCHEMA_VERSION, type HeadlessResult, type OutputFormat } from "./headless.ts";
 
@@ -1210,6 +1211,17 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
         process.stderr.write(`${paint(palette.error, `Error: ${String(error)}`)}\n`);
         process.exitCode = 1;
       }
+    });
+
+  program
+    .command("acp")
+    .description("serve the Agent Client Protocol (ACP) over stdio for ACP editors (NDJSON JSON-RPC on stdout; approvals via session/request_permission)")
+    .action(async () => {
+      process.stdin.setEncoding("utf8");
+      await runAcpServer({
+        input: process.stdin as AsyncIterable<string>,
+        write: (line) => { process.stdout.write(line); },
+      });
     });
 
   program
