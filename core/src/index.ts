@@ -960,6 +960,15 @@ export {
 } from "./kill-switch.ts";
 
 export {
+  consoleSpanExporter,
+  fileSpanExporter,
+  telemetryExporterFromEnv,
+  withGenAiTelemetry,
+  type GenAiSpan,
+  type SpanExporter,
+} from "./telemetry.ts";
+
+export {
   DECK_DIRNAME,
   DECK_FILENAME,
   DECK_ASSETS_DIRNAME,
