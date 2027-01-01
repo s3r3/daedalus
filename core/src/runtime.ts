@@ -33,6 +33,7 @@ import type { DeckSpec, Slide } from './slides/deck.ts';
 import { createProviderFromSettings } from './providers/index.ts';
 import { OpenAICompatProvider } from './providers/llm/openai-compat.ts';
 import { ModelPoolProvider, asModelController, normalizeModelList } from './providers/llm/model-pool.ts';
+import { FallbackChainProvider, classifyTaskComplexity } from './providers/llm/routing.ts';
 import { resolvePromptFamily } from './agent/prompt-dialects.ts';
 import {
   BOOTSTRAP_PROBE_TOOLS,
@@ -696,6 +697,8 @@ export class TaskRunner {
       temperature: this.#domainTemperature(options.domain),
       ...(thinkingLevel === 'off' ? {} : { reasoningEffort: thinkingLevel }),
       promptCaching: this.#settings.llm.promptCaching,
+      taskType: options.domain ?? 'coding',
+      complexity: classifyTaskComplexity(options.goal, { attachments: options.attachments?.length ?? 0 }),
     };
   }
 
@@ -706,6 +709,7 @@ export class TaskRunner {
    */
   #engineChatOptions(domain: TaskDomain, thinkingLevel: ThinkingLevel): ChatOptions {
     return {
+      taskType: domain,
       temperature: this.#domainTemperature(domain),
       ...(thinkingLevel === 'off' ? {} : { reasoningEffort: thinkingLevel }),
       promptCaching: this.#settings.llm.promptCaching,
@@ -2547,6 +2551,55 @@ export class TaskRunner {
   }
 
   #providerFor(options: RunOptions, taskId: string): LLMProvider {
+    const primary = this.#primaryProviderFor(options, taskId);
+    return this.#withFallbackChain(primary, options, taskId);
+  }
+
+  /**
+   * Fase 3.1 cross-provider fallback: DAEDALUS_FALLBACK_CHAIN entries
+   * (`providerId[:model]`) resolve against the saved provider registry and
+   * are tried in order when the primary fails retryably (429/quota/...).
+   * Unknown/disabled ids are skipped (never invented); with no resolvable
+   * entry the primary is returned untouched, exactly as before.
+   */
+  #withFallbackChain(primary: LLMProvider, options: RunOptions, taskId: string): LLMProvider {
+    const chain = this.#settings.llm.fallbackChain ?? [];
+    const registry = this.providerRegistry;
+    if (chain.length === 0 || !registry) return primary;
+    const entries: Array<{ label: string; provider: LLMProvider }> = [{ label: 'primary', provider: primary }];
+    for (const entry of chain) {
+      const config = registry.get(entry.providerId);
+      if (!config || !config.enabled) continue;
+      const model = entry.model ?? config.defaultModel ?? config.models[0] ?? this.#settings.llm.model;
+      entries.push({
+        label: `${entry.providerId}:${model}`,
+        provider: this.#textProtocol(taskId, options, config, model, new OpenAICompatProvider({
+          baseUrl: config.baseUrl || this.#settings.llm.baseUrl,
+          apiKey: config.apiKey ?? '',
+          model,
+          defaultTimeoutMs: this.#settings.llm.timeoutMs ?? undefined,
+        })),
+      });
+    }
+    if (entries.length === 1) return primary;
+    return new FallbackChainProvider({
+      entries,
+      onSwitch: (switched) => {
+        emitEvent({ bus: this.bus, store: this.store }, taskId, undefined, 'PROVIDER_CHANGED', {
+          fallback_chain: true,
+          from_provider: switched.from,
+          to_provider: switched.to,
+          from: switched.from,
+          to: switched.to,
+          reason: switched.reason,
+          error: switched.error,
+          attempt: switched.attempt,
+        });
+      },
+    });
+  }
+
+  #primaryProviderFor(options: RunOptions, taskId: string): LLMProvider {
     const selection = this.#providerSelection(options);
     const modelConfig = this.#modelConfig(options);
     if (modelConfig.models.length > 1) {
@@ -2558,6 +2611,7 @@ export class TaskRunner {
         strategy: modelConfig.strategy,
         tiers: this.#tiersFor(options),
         routing: this.#routingEnabled(),
+        routingRules: this.#settings.llm.routingRules ?? [],
         createProvider: (model) => this.#textProtocol(taskId, options, config, model, new OpenAICompatProvider({
           baseUrl,
           apiKey,

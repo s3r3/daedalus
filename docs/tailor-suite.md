@@ -133,3 +133,21 @@ nothing changed. Any review failure skips the gate silently.
   an anchor byte-exact get errors, not silent fuzzy fixes.
 - The review gate reviews the aggregated diff text (capped like
   `/review`); it does not run tests or read surrounding code.
+
+## Fase 3.1 — routing per task/complexity + fallback antar-provider
+
+- Setiap request coding membawa `taskType` (domain) dan `complexity`
+  (`simple|standard|complex`, klasifikasi deterministik dari teks goal —
+  tanpa panggilan model). Di pool bertier: `complex` mencoba model `strong`
+  dulu, `simple` model `fast` dulu; urutan fase (explore/edit/repair/question)
+  tetap jadi fallback.
+- `DAEDALUS_ROUTING_RULES` (JSON array) menimpa preferensi bawaan, aturan
+  pertama yang cocok penuh menang, mis.
+  `[{"taskType":"research","tier":"strong"},{"complexity":"simple","phase":"question","tier":"fast"}]`.
+- `DAEDALUS_FALLBACK_CHAIN=providerId[:model],...` — rantai fallback
+  ANTAR-provider (endpoint/key berbeda dari registry tersimpan). Kegagalan
+  retryable (429/quota/timeout/5xx/network) di provider primer melanjutkan
+  request yang sama ke provider berikutnya; penolakan content-policy dan
+  abort pengguna tidak pernah di-failover. Switch tercatat sebagai event
+  `PROVIDER_CHANGED` dengan `fallback_chain: true`. Id tak dikenal/nonaktif
+  dilewati, tidak pernah dikarang.

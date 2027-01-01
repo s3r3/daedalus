@@ -7,12 +7,14 @@ import { normalizeModelList, normalizeModelTiers, parseModelStrategy, parseModel
 import { parsePromptFamilySetting } from "./agent/prompt-dialects.ts";
 import { parsePromptCacheMechanism, type PromptCacheMechanism } from "./providers/llm/prompt-cache.ts";
 import { parseToolProtocol, type ToolProtocol } from "./providers/llm/text-protocol.ts";
+import { parseFallbackChain, parseRoutingRules, type FallbackChainEntry } from "./providers/llm/routing.ts";
+import type { RoutingRule } from "./providers/llm/types.ts";
 import { TOOL_OUTPUT_MAX_CHARS, TOOL_OUTPUT_MAX_LINES, type ToolOutputLimits } from "./agent/tool-output.ts";
 
 export type { ToolProtocol };
 
 export type Settings = {
-  llm: { baseUrl: string; apiKey: string; model: string; models: string[]; modelStrategy: ModelStrategy; timeoutMs: number | null; helperModel: string; toolProtocol: ToolProtocol; modelTiers: Record<string, ModelTier>; promptFamily: PromptFamilySetting; editFormat: EditFormat; promptCache: PromptCacheMechanism; /** Default sampling temperature for every model call (LLM_TEMPERATURE, 0..2). */ temperature: number; /** UI toggle for the prompt-caching engine (DAEDALUS_PROMPT_CACHING); the wire marker is emitted only when the engine's promptCache mechanism is positively detected. */ promptCaching: boolean };
+  llm: { baseUrl: string; apiKey: string; model: string; models: string[]; modelStrategy: ModelStrategy; timeoutMs: number | null; helperModel: string; toolProtocol: ToolProtocol; modelTiers: Record<string, ModelTier>; promptFamily: PromptFamilySetting; editFormat: EditFormat; promptCache: PromptCacheMechanism; /** Default sampling temperature for every model call (LLM_TEMPERATURE, 0..2). */ temperature: number; /** UI toggle for the prompt-caching engine (DAEDALUS_PROMPT_CACHING); the wire marker is emitted only when the engine's promptCache mechanism is positively detected. */ promptCaching: boolean; /** Cross-provider fallback chain (DAEDALUS_FALLBACK_CHAIN); empty = primary only. */ fallbackChain?: FallbackChainEntry[]; /** User routing rules (DAEDALUS_ROUTING_RULES). */ routingRules?: RoutingRule[] };
   server: { host: string; port: number };
   /**
    * Session thinking controls. `thinkingLevel` is the current setting
@@ -184,6 +186,8 @@ export function loadSettings(env: Env = process.env): Settings {
       promptCache: parsePromptCacheMechanism(env.LLM_PROMPT_CACHE),
       temperature: parseTemperature(env.LLM_TEMPERATURE, "LLM_TEMPERATURE", 0.7),
       promptCaching: parseBoolean(env.DAEDALUS_PROMPT_CACHING, false, "DAEDALUS_PROMPT_CACHING"),
+      fallbackChain: parseFallbackChain(env.DAEDALUS_FALLBACK_CHAIN),
+      routingRules: parseRoutingRules(env.DAEDALUS_ROUTING_RULES),
     },
     domains: loadDomainSettings(env),
     tailor: {

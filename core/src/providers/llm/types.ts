@@ -61,6 +61,17 @@ export type ChatResponse = {
  */
 export type ModelPhase = "explore" | "edit" | "repair" | "question";
 
+/** Deterministic goal-complexity estimate (Fase 3.1 routing); see routing.ts. */
+export type TaskComplexity = "simple" | "standard" | "complex";
+
+/** User routing rule (DAEDALUS_ROUTING_RULES): first full match wins. */
+export type RoutingRule = {
+  taskType?: string;
+  complexity?: TaskComplexity;
+  phase?: ModelPhase;
+  tier: "strong" | "balanced" | "fast";
+};
+
 export type ChatOptions = {
   temperature?: number;
   max_tokens?: number;
@@ -70,6 +81,10 @@ export type ChatOptions = {
   timeout_ms?: number;
   /** Tailor-suite phase hint for tier routing; ignored by non-pool providers. */
   phase?: ModelPhase;
+  /** Task type for routing rules (domain name, e.g. coding|slide|research). */
+  taskType?: string;
+  /** Goal-complexity estimate for tier routing (Fase 3.1). */
+  complexity?: TaskComplexity;
   /**
    * Caller asserts the request's stable prefix (system prompt + tool
    * schemas) is identical across calls and asks the provider to cache it.
