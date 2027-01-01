@@ -34,6 +34,7 @@ import { createProviderFromSettings } from './providers/index.ts';
 import { OpenAICompatProvider } from './providers/llm/openai-compat.ts';
 import { ModelPoolProvider, asModelController, normalizeModelList } from './providers/llm/model-pool.ts';
 import { FallbackChainProvider, classifyTaskComplexity } from './providers/llm/routing.ts';
+import { estimateCost, type CostEstimate, type ModelUsage } from './providers/llm/cost.ts';
 import { resolvePromptFamily } from './agent/prompt-dialects.ts';
 import {
   BOOTSTRAP_PROBE_TOOLS,
@@ -439,6 +440,27 @@ function accumulateUsage(events: Event[]): { requests: number; reported: number;
  * normalized against the run's workspace root; a path that cannot be
  * normalized (escapes the root) counts as outside.
  */
+/** Per-model provider-reported usage from MODEL_REQUEST_FINISHED events (Fase 3.2). */
+function modelUsageFromEvents(events: Event[]): ModelUsage[] {
+  const entries: ModelUsage[] = [];
+  for (const event of events) {
+    if (event.type !== 'MODEL_REQUEST_FINISHED') continue;
+    const payload = event.payload as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown }; model?: unknown };
+    const usage = payload.usage;
+    if (typeof usage?.prompt_tokens === 'number' && typeof usage?.completion_tokens === 'number') {
+      entries.push({
+        ...(typeof payload.model === 'string' && payload.model ? { model: payload.model } : {}),
+        usage: {
+          prompt_tokens: usage.prompt_tokens,
+          completion_tokens: usage.completion_tokens,
+          total_tokens: typeof usage.total_tokens === 'number' ? usage.total_tokens : usage.prompt_tokens + usage.completion_tokens,
+        },
+      });
+    }
+  }
+  return entries;
+}
+
 function splitTargetChanges(workspaceRoot: string, changedPaths: Set<string>, targetDir: string): { inside: number; outside: string[] } {
   let inside = 0;
   const outside: string[] = [];
@@ -1584,6 +1606,7 @@ export class TaskRunner {
       );
     const report: FinalReport = {
       task_id: spec.id,
+      cost: this.#costFor(collected, options),
       // A provider-reported token-budget stop keeps its own outcome
       // ('budget_exhausted') instead of collapsing into failed/partial —
       // the run outcome above still reads 'partial' for it.
@@ -1720,6 +1743,7 @@ export class TaskRunner {
       const usageTotals = accumulateUsage(collected);
       const report: FinalReport = {
         task_id: spec.id,
+        cost: this.#costFor(collected, options),
         outcome: result.outcome,
         diff: '',
         evidence: [result.summary],
@@ -1845,6 +1869,7 @@ export class TaskRunner {
       emit('TASK_COMPLETED', { state: done, outcome: 'success' });
       const report: FinalReport = {
         task_id: spec.id,
+        cost: this.#costFor(collected, options),
         outcome: 'success',
         diff: '',
         evidence: [summary],
@@ -1950,6 +1975,7 @@ export class TaskRunner {
       const usageTotals = accumulateUsage(collected);
       const report: FinalReport = {
         task_id: spec.id,
+        cost: this.#costFor(collected, options),
         outcome: result.outcome,
         diff: '',
         evidence: [result.summary],
@@ -2489,6 +2515,12 @@ export class TaskRunner {
         const p = e.payload as { path?: string; operation?: string; added?: number; removed?: number };
         return `${p.operation ?? 'changed'} ${p.path ?? 'unknown'} (+${p.added ?? 0}/-${p.removed ?? 0})`;
       });
+  }
+
+  /** Fase 3.2: cost from user-configured prices only; unknown = BELUM ADA. */
+  #costFor(events: Event[], options: RunOptions): CostEstimate {
+    const configPrices = this.#providerSelection(options)?.config.modelPrices ?? {};
+    return estimateCost(modelUsageFromEvents(events), { ...(this.#settings.llm.modelPrices ?? {}), ...configPrices });
   }
 
   #provider(): LLMProvider {

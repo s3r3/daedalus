@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { ProviderConfig, ProviderConfigPublic } from '../contracts.ts';
 import { normalizeModelTiers } from '../providers/llm/model-pool.ts';
+import { normalizeModelPrices } from '../providers/llm/cost.ts';
 import { normalizeToolProtocol } from '../providers/llm/text-protocol.ts';
 import { normalizePromptFamilySetting } from '../agent/prompt-dialects.ts';
 import { normalizeEditFormat, type Settings } from '../settings.ts';
@@ -67,6 +68,7 @@ export function sanitizeProviderInput(input: Partial<ProviderConfig> & { id?: st
     promptFamily: normalizePromptFamilySetting(input.promptFamily),
     editFormat: normalizeEditFormat(input.editFormat),
     contextWindows: normalizeContextWindows(input.contextWindows),
+    modelPrices: normalizeModelPrices(input.modelPrices),
   };
 }
 

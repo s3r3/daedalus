@@ -151,3 +151,13 @@ nothing changed. Any review failure skips the gate silently.
   abort pengguna tidak pernah di-failover. Switch tercatat sebagai event
   `PROVIDER_CHANGED` dengan `fallback_chain: true`. Id tak dikenal/nonaktif
   dilewati, tidak pernah dikarang.
+
+## Fase 3.2 — transparansi biaya
+
+Daedalus tidak membawa tabel harga bawaan. Pengguna mengonfigurasi harga per
+model lewat `DAEDALUS_MODEL_PRICES` (JSON, per 1M token:
+`{"model-a":{"inputPer1M":2,"outputPer1M":10,"currency":"USD"}}`) atau
+`modelPrices` di konfigurasi provider tersimpan. Laporan akhir (Web, CLI,
+evaluasi) menampilkan estimasi hanya dari harga itu; model tanpa harga /
+usage tak teratribusi / mata uang campuran = `BELUM ADA`, tidak pernah
+dikarang.

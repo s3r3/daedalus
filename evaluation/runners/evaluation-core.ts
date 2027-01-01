@@ -10,6 +10,7 @@ import {
   TaskRunner,
   TaskStore,
   loadSettings,
+  type CostEstimate,
   seedProviderFromSettings,
   type Event,
   type LLMProvider,
@@ -128,6 +129,8 @@ export interface EvaluationRunRecord {
   repetition?: number;
   /** Provider-reported token usage summed over the run, when present. */
   tokens?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  /** Fase 3.2: cost from user-configured prices only; unknown = BELUM ADA. */
+  cost?: CostEstimate;
   outcome: string;
   state_status: string;
   last_error?: string;
@@ -712,6 +715,7 @@ export async function runEvaluation(options: RunEvaluationOptions): Promise<{ ma
         system: 'daedalus',
         repetition,
         tokens: tokensFromEvents(result.events),
+        cost: result.report.cost,
         outcome: result.outcome,
         state_status: result.state.status,
         last_error: result.state.last_error,
@@ -931,6 +935,9 @@ export interface GroupSummary {
   wall_clock_ms: MetricStats;
   /** Only over runs that reported usage; n says how many did. */
   total_tokens: MetricStats;
+  /** Estimated cost stats over runs with a priced model; n=0 = BELUM ADA. */
+  cost_amount: MetricStats;
+  cost_currency?: string;
   failure_taxonomy: Record<string, number>;
 }
 
@@ -965,6 +972,10 @@ export function summarizeGroups(records: EvaluationRunRecord[]): GroupSummary[] 
       turns: metricStats(selected.map((record) => record.turns)),
       wall_clock_ms: metricStats(selected.map((record) => record.wall_clock_ms)),
       total_tokens: metricStats(selected.filter((record) => record.tokens).map((record) => record.tokens!.total_tokens)),
+      cost_amount: metricStats(selected.filter((record) => record.cost?.status === 'estimated').map((record) => (record.cost as { amount: number }).amount)),
+      cost_currency: selected.find((record) => record.cost?.status === 'estimated')?.cost?.status === 'estimated'
+        ? (selected.find((record) => record.cost?.status === 'estimated')!.cost as { currency: string }).currency
+        : undefined,
       failure_taxonomy: taxonomy,
     };
   }).sort((a, b) => `${a.system}|${a.model}|${a.suite}`.localeCompare(`${b.system}|${b.model}|${b.suite}`));
@@ -1059,7 +1070,7 @@ export function renderReport(aggregate: EvaluationAggregate, records: Evaluation
   const failureRows = Object.entries(aggregate.failure_taxonomy).sort(([a], [b]) => a.localeCompare(b));
   const runRows = records.map((record) => `| ${record.task_id} | ${record.category} | ${record.mode} | ${record.outcome} | ${record.turns} | ${record.tool_calls} | ${record.wall_clock_ms} | ${record.checks_passed}/${record.checks_passed + record.checks_failed} | ${normalizeTaxonomy(record.failure_taxonomy, record.outcome)} |`);
   const stat = (stats: MetricStats) => stats.n === 0 ? '-' : `${stats.mean}±${stats.sd} [${stats.min}..${stats.max}]`;
-  const groupRows = aggregate.by_group.map((group) => `| ${group.system} | ${group.mode} | ${group.model} | ${group.suite} | ${group.tasks}×${group.repetitions} | ${group.success}/${group.runs} | ${stat(group.success_rate)} | ${stat(group.turns)} | ${stat(group.wall_clock_ms)} | ${group.total_tokens.n === 0 ? 'not reported' : `${stat(group.total_tokens)} (n=${group.total_tokens.n})`} | ${Object.entries(group.failure_taxonomy).map(([name, count]) => `${name}:${count}`).join(', ') || '-'} |`);
+  const groupRows = aggregate.by_group.map((group) => `| ${group.system} | ${group.mode} | ${group.model} | ${group.suite} | ${group.tasks}×${group.repetitions} | ${group.success}/${group.runs} | ${stat(group.success_rate)} | ${stat(group.turns)} | ${stat(group.wall_clock_ms)} | ${group.total_tokens.n === 0 ? 'not reported' : `${stat(group.total_tokens)} (n=${group.total_tokens.n})`} | ${group.cost_amount.n === 0 ? 'BELUM ADA' : `${stat(group.cost_amount)} ${group.cost_currency ?? ''} (n=${group.cost_amount.n})`} | ${Object.entries(group.failure_taxonomy).map(([name, count]) => `${name}:${count}`).join(', ') || '-'} |`);
   return `# Daedalus Phase 10 Evaluation Report
 
 Generated: ${aggregate.generated_at}
@@ -1096,8 +1107,8 @@ Success rate is mean±sd across repetitions (per-repetition rate, %); turns,
 wall-clock and tokens are mean±sd [min..max] across runs. Tokens cover only
 runs whose provider reported usage.
 
-| System | Mode | Model | Suite | Tasks×reps | Success | Success rate % | Turns | Wall-clock ms | Total tokens | Failures |
-|---|---|---|---|---:|---:|---|---|---|---|---|
+| System | Mode | Model | Suite | Tasks×reps | Success | Success rate % | Turns | Wall-clock ms | Total tokens | Cost (estimasi harga pengguna) | Failures |
+|---|---|---|---|---:|---:|---|---|---|---|---|---|
 ${groupRows.join('\n')}
 
 ## Failure taxonomy

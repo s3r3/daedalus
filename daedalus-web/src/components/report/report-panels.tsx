@@ -157,6 +157,14 @@ export function FinalReportView({ report }: { report: FinalReport | null }) {
           ))}
         </ul>
 
+        {derived.cost ? (
+          <p className="text-xs text-muted" data-testid="report-cost">
+            {derived.cost.status === 'estimated'
+              ? `cost ~${derived.cost.amount.toFixed(4)} ${derived.cost.currency} (estimasi dari harga konfigurasi pengguna)`
+              : `cost ${derived.cost.reason}`}
+          </p>
+        ) : null}
+
         {derived.evidence.length > 0 ? (
           <div>
             <p className="text-xs uppercase tracking-wider text-muted">evidence</p>
