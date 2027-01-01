@@ -31,6 +31,8 @@ type SessionState = {
   activeTaskId?: string;
   /** Cumulative MODEL_TEXT_DELTA text already forwarded this turn. */
   streamedText: string;
+  /** Every agent_message_chunk text forwarded this turn (final-chunk dedupe). */
+  streamedAll: string;
   messageSeq: number;
 };
 
@@ -66,7 +68,7 @@ function toolTitle(tool: string, args: unknown): string {
 }
 
 /** Map one Daedalus event to zero or more ACP session updates. */
-export function acpUpdatesForEvent(event: Event, state: { streamedText: string; messageSeq: number }): AcpUpdate[] {
+export function acpUpdatesForEvent(event: Event, state: { streamedText: string; messageSeq: number; streamedAll?: string }): AcpUpdate[] {
   const payload = asRecord(event.payload);
   switch (event.type) {
     case "MODEL_TEXT_DELTA": {
@@ -78,6 +80,7 @@ export function acpUpdatesForEvent(event: Event, state: { streamedText: string; 
         state.streamedText = "";
         state.messageSeq++;
       }
+      if (suffix && state.streamedAll !== undefined) state.streamedAll += suffix;
       return suffix
         ? [{ sessionUpdate: "agent_message_chunk", messageId: `msg_${state.messageSeq}`, content: { type: "text", text: suffix } }]
         : [];
@@ -136,6 +139,25 @@ export function acpUpdatesForEvent(event: Event, state: { streamedText: string; 
   }
 }
 
+/**
+ * Map a Daedalus run outcome to an ACP stop reason (spec v1): `cancelled`
+ * is only the acknowledgement of a client `session/cancel`, never a
+ * failure label; a turn that failed (provider error budget exhausted,
+ * validation failure, watchdog abort) is a JSON-RPC error response
+ * (`'error'` here), and exhausting the iteration budget is
+ * `max_turn_requests`.
+ */
+export function acpStopReason(
+  outcome: string,
+  cancelled: boolean,
+  lastError?: string,
+): AcpStopReason | "error" {
+  if (cancelled) return "cancelled";
+  if (outcome === "success" || outcome === "partial") return "end_turn";
+  if (outcome === "stopped" && lastError === "max_iterations") return "max_turn_requests";
+  return "error";
+}
+
 export type RunAcpOptions = {
   input: AsyncIterable<string>;
   write: (line: string) => void;
@@ -170,6 +192,7 @@ export async function runAcpServer(options: RunAcpOptions): Promise<void> {
             : {}),
         }),
         streamedText: "",
+        streamedAll: "",
         messageSeq: 0,
       };
       sessions.set(session.sessionId, state);
@@ -187,6 +210,7 @@ export async function runAcpServer(options: RunAcpOptions): Promise<void> {
     onPrompt: async (context: AcpPromptContext, promptText: string) => {
       const state = stateFor(context.session);
       state.streamedText = "";
+      state.streamedAll = "";
       const taskId = randomUUID();
       state.activeTaskId = taskId;
       const priorContext = context.session.history.length
@@ -204,7 +228,7 @@ export async function runAcpServer(options: RunAcpOptions): Promise<void> {
           },
           onApproval: async (key) => {
             const outcome = await context.requestPermission({
-              toolCallId: `approval_${key.taskId}_${key.tool}`,
+              toolCallId: key.callId ?? `approval_${randomUUID()}`,
               title: `${key.tool}${key.path ? ` ${key.path}` : ""} (${key.action})`,
               name: key.tool,
               kind: acpToolKind(key.tool),
@@ -216,7 +240,10 @@ export async function runAcpServer(options: RunAcpOptions): Promise<void> {
           },
         });
         const text = finalResultText(result.events, result.report);
-        if (text) {
+        // The final summary usually repeats text already streamed as
+        // agent_message_chunk deltas; sending it again duplicates the
+        // answer in the editor.
+        if (text && !state.streamedAll.includes(text.trim())) {
           context.update({
             sessionUpdate: "agent_message_chunk",
             messageId: `msg_${++state.messageSeq}`,
@@ -231,11 +258,16 @@ export async function runAcpServer(options: RunAcpOptions): Promise<void> {
               outputTokens: metrics.tokens_output ?? 0,
             }
           : undefined;
-        const stopReason: AcpStopReason = context.cancelled || result.outcome === "stopped"
-          ? "cancelled"
-          : result.outcome === "success" || result.outcome === "partial"
-            ? "end_turn"
-            : "refusal";
+        const stopReason = acpStopReason(result.outcome, context.cancelled, result.state.last_error);
+        if (stopReason === "error") {
+          // Spec v1: a turn that failed ends as a JSON-RPC error response
+          // to session/prompt, not a stop reason. The session itself
+          // survives for the next prompt.
+          throw Object.assign(
+            new Error(text || `task ${result.outcome}${result.state.last_error ? `: ${result.state.last_error}` : ""}`),
+            { code: -32603 },
+          );
+        }
         return { stopReason, ...(usage ? { usage } : {}), summary: text.slice(0, 500) };
       } finally {
         if (state.activeTaskId === taskId) state.activeTaskId = undefined;

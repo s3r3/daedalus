@@ -13,7 +13,7 @@ import { permissionDetailsFor, type PermissionDetails, type PermissionEvaluation
 
 export type ApprovalPolicy = 'auto' | 'ask' | 'deny';
 export type ApprovalDecision = 'grant' | 'deny';
-export type PermissionKey = { taskId: string; tool: string; action: 'read' | 'write' | 'execute'; path?: string };
+export type PermissionKey = { taskId: string; tool: string; action: 'read' | 'write' | 'execute'; path?: string; /** Tool call this approval belongs to (ACP request_permission toolCallId). */ callId?: string };
 
 /**
  * The exact artifact a human is asked to approve, shown untruncated on the
@@ -427,7 +427,7 @@ export class ExecutionHarness {
 
   async execute(call: ToolCall, tool: ToolDefinition, context: HarnessContext): Promise<ToolResult> {
     const action: PermissionKey['action'] = tool.mutating ? 'write' : tool.name === 'run_command' ? 'execute' : 'read';
-    const key: PermissionKey = { taskId: context.taskId, tool: tool.name, action, path: pathFromArgs(call.args) };
+    const key: PermissionKey = { taskId: context.taskId, tool: tool.name, action, path: pathFromArgs(call.args), callId: call.id };
     this.#record('tool_dispatch_started', context.taskId, tool.name, key.path);
     const evaluated = this.#config.policyFor ? this.#config.policyFor(key, tool, call) : tool.mutating || action === 'execute' ? this.#config.defaultApprovalPolicy : 'auto';
     const evaluation: PermissionEvaluation = typeof evaluated === 'string'

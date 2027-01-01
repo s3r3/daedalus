@@ -317,7 +317,7 @@ export type RunOptions = {
   /** Run this task in its own git worktree (overrides TaskRunnerOptions.isolation). */
   isolation?: 'worktree';
   onEvent?: (event: Event) => void;
-  onApproval?: (key: { taskId: string; tool: string; action: 'read' | 'write' | 'execute'; path?: string }) => Promise<{ decision: 'grant' | 'deny'; remember?: boolean }>;
+  onApproval?: (key: { taskId: string; tool: string; action: 'read' | 'write' | 'execute'; path?: string; callId?: string }) => Promise<{ decision: 'grant' | 'deny'; remember?: boolean }>;
 };
 
 export const EXIT_CODES: Record<RunOutcome, number> = { success: 0, partial: 2, stopped: 3, failed: 1 };
@@ -631,6 +631,7 @@ export class TaskRunner {
           tool: info.tool,
           action: info.key.action,
           ...(info.key.path ? { path: info.key.path } : {}),
+          ...(info.key.callId ? { callId: info.key.callId } : {}),
         });
         return { decision: result.decision, ...(result.remember ? { remember: true } : {}) };
       } catch {
