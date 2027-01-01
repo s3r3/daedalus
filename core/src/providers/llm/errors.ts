@@ -171,9 +171,11 @@ export function retryAfterMsFromBody(body: unknown): number | undefined {
     const header = source["Retry-After"];
     if (typeof header === "number" && Number.isFinite(header)) return Math.max(0, header * 1000);
   }
-  const message = typeof error?.message === "string" ? error.message
-    : typeof obj.message === "string" ? obj.message : "";
-  const match = /(?:retry(?:\s|-)?after|try again in|resets? in|wait)\s*:?\s*(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?)?\b/i.exec(message);
+  const message = (typeof error?.message === "string" ? error.message
+    : typeof obj.message === "string" ? obj.message : "").slice(0, 1000);
+  // Single [\s:]* separator: \s*:?\s* backtracks polynomially on a
+  // provider-controlled message (CodeQL js/polynomial-redos).
+  const match = /(?:retry[ -]?after|try again in|resets? in|wait)[\s:]*(\d+(?:\.\d+)?)\s*(ms|milliseconds?|seconds?|secs?|minutes?|mins?|s|m)?\b/i.exec(message);
   if (!match) return undefined;
   const value = Number(match[1]);
   if (!Number.isFinite(value)) return undefined;
