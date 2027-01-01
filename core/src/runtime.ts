@@ -15,6 +15,7 @@ import { loadAgents, workspaceAgentsDir, type AgentDefinition } from './agents/i
 import { createTaskWorktree, worktreeChangedFiles } from './worktree.ts';
 import { AuditLog } from './audit-log.ts';
 import { KillSwitchEngagedError, readKillSwitch } from './kill-switch.ts';
+import { telemetryExporterFromEnv, withGenAiTelemetry } from './telemetry.ts';
 import { createDefaultRegistry, editSearchReplaceTool, MEMORY_TOOLS, SLIDE_TOOLS } from './tools/index.ts';
 import { confinedRelativePathSync, readConfinedFile, resolveConfinedPathSync } from './path-confinement.ts';
 import type { ToolDefinition } from './tools/registry.ts';
@@ -2645,7 +2646,13 @@ export class TaskRunner {
 
   #providerFor(options: RunOptions, taskId: string): LLMProvider {
     const primary = this.#primaryProviderFor(options, taskId);
-    return this.#withFallbackChain(primary, options, taskId);
+    const provider = this.#withFallbackChain(primary, options, taskId);
+    // GenAI telemetry (Fase 4.4): opt-in via DAEDALUS_TELEMETRY, local
+    // exporter only. Unset = provider returned untouched.
+    return withGenAiTelemetry(provider, {
+      exporter: telemetryExporterFromEnv(),
+      model: options.model ?? this.#options.model ?? this.#settings.llm.model,
+    });
   }
 
   /**
