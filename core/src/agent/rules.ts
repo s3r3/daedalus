@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readConfinedFile } from '../path-confinement.ts';
 
@@ -15,7 +15,7 @@ import { readConfinedFile } from '../path-confinement.ts';
  * the workspace level, and `<daedalusHome>/AGENTS.md` acts as the user's
  * global rules across all workspaces.
  */
-export const PROJECT_RULES_FILES = ['.daedalus/RULES.md', 'AGENTS.md', '.daedalus/rules.md'] as const;
+export const PROJECT_RULES_FILES = ['.daedalus/RULES.md', 'AGENTS.md', 'CLAUDE.md', '.daedalus/rules.md'] as const;
 
 /** Label used in `files` / prompt headers for the user-level rules file. */
 export const GLOBAL_RULES_LABEL = 'AGENTS.md (global)';
@@ -38,6 +38,49 @@ export type ProjectRulesOptions = {
   globalHome?: string;
 };
 
+const NESTED_RULES_SKIP_DIRS = new Set([
+  'node_modules', '.git', '.daedalus', '.claude', 'dist', 'build', 'target',
+  '.next', 'vendor', '__pycache__', '.venv', 'coverage', '.turbo',
+]);
+export const MAX_NESTED_RULES_DEPTH = 4;
+export const MAX_NESTED_RULES_FILES = 24;
+
+/**
+ * Discover nested per-directory rules files (Fase 3.4): `AGENTS.md` /
+ * `CLAUDE.md` in subdirectories. Returned shallow-first so deeper (more
+ * specific) rules appear later in the prompt and win on conflict — the
+ * same precedence Claude Code / AGENTS.md tooling applies. Symlinked
+ * directories are never followed; reads stay workspace-confined.
+ */
+export async function discoverNestedRulesFiles(workspaceRoot: string): Promise<string[]> {
+  const found: Array<{ relative: string; depth: number }> = [];
+  const walk = async (relativeDir: string, depth: number): Promise<void> => {
+    if (depth > MAX_NESTED_RULES_DEPTH || found.length >= MAX_NESTED_RULES_FILES) return;
+    let entries;
+    try {
+      entries = await readdir(relativeDir ? join(workspaceRoot, relativeDir) : workspaceRoot, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const relative = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (!NESTED_RULES_SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.')) {
+          await walk(relative, depth + 1);
+        }
+      } else if (entry.isFile() && depth > 0 && (entry.name === 'AGENTS.md' || entry.name === 'CLAUDE.md')) {
+        found.push({ relative, depth });
+      }
+      if (found.length >= MAX_NESTED_RULES_FILES) return;
+    }
+  };
+  await walk('', 0);
+  return found
+    .sort((a, b) => a.depth - b.depth || a.relative.localeCompare(b.relative))
+    .map((entry) => entry.relative);
+}
+
 export async function loadProjectRules(workspaceRoot: string, options: ProjectRulesOptions = {}): Promise<ProjectRules> {
   const files: string[] = [];
   const chunks: string[] = [];
@@ -52,6 +95,20 @@ export async function loadProjectRules(workspaceRoot: string, options: ProjectRu
     if (!trimmed) continue;
     files.push(relative);
     chunks.push(`## Rules from ${relative}\n${trimmed}`);
+  }
+  // Nested per-directory rules (Fase 3.4), shallow → deep: deeper files are
+  // more specific and override shallower ones on conflict.
+  for (const relative of await discoverNestedRulesFiles(workspaceRoot)) {
+    let content: string;
+    try {
+      content = (await readConfinedFile(workspaceRoot, relative)).toString('utf8');
+    } catch {
+      continue;
+    }
+    const trimmed = content.trim();
+    if (!trimmed) continue;
+    files.push(relative);
+    chunks.push(`## Rules from ${relative} (nested; overrides shallower rules on conflict)\n${trimmed}`);
   }
   if (options.globalHome) {
     try {

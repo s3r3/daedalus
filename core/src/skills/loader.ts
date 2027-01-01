@@ -326,13 +326,20 @@ export function globalSkillSearchDirs(options?: SkillDirOptions): SkillSearchDir
   });
 }
 
+export const WORKSPACE_CLAUDE_SKILLS_RELATIVE_PATH = '.claude/skills';
+
 /**
- * The full skill search path for a workspace: its own `.daedalus/skills`
- * first (workspace skills shadow same-name globals), then every global
- * directory. Feed the result to `loadSkills`.
+ * The full skill search path for a workspace (Fase 3.4): Daedalus workspace
+ * skills first, then the workspace's Claude Code skills
+ * (`<workspace>/.claude/skills`, same SKILL.md layout, origin `claude`),
+ * then every global directory. First copy of a name wins.
  */
 export function resolveSkillSearchDirs(workspaceRoot: string, options?: SkillDirOptions): SkillSearchDir[] {
-  return [{ dir: workspaceSkillsDir(workspaceRoot), origin: 'workspace' }, ...globalSkillSearchDirs(options)];
+  return [
+    { dir: workspaceSkillsDir(workspaceRoot), origin: 'workspace' },
+    { dir: join(workspaceRoot, '.claude', 'skills'), origin: 'claude' },
+    ...globalSkillSearchDirs(options),
+  ];
 }
 
 /**

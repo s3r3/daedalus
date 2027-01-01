@@ -28,6 +28,13 @@ export type HookRule = {
   /** Shell command, run with `sh -c` in the workspace root. */
   command: string;
   timeoutMs?: number;
+  /**
+   * Wire format (Fase 3.4): `daedalus` (env vars, default) or `claude`
+   * (Claude Code hooks: JSON on stdin, exit 2 / decision JSON blocks).
+   */
+  format?: 'daedalus' | 'claude';
+  /** Source file the rule came from, for warnings/diagnostics. */
+  source?: string;
 };
 
 export type HooksConfig = {
@@ -56,30 +63,130 @@ const MAX_HOOK_OUTPUT_CHARS = 32_000;
 const MAX_HOOK_NOTE_CHARS = 500;
 const MAX_INLINE_ARGS_CHARS = 16_000;
 
+export const CLAUDE_HOOKS_FILES = ['.claude/settings.json', '.claude/settings.local.json'] as const;
+
+/** Claude Code tool names → Daedalus tool names (matcher translation). */
+export const CLAUDE_TOOL_NAME_MAP: Record<string, string> = {
+  Bash: 'run_command',
+  Read: 'read_file',
+  Write: 'write_file',
+  Edit: 'edit_file',
+  MultiEdit: 'edit_file',
+  NotebookEdit: 'edit_file',
+  Glob: 'list_files',
+  Grep: 'search_files',
+  LS: 'list_files',
+  WebFetch: 'fetch_url',
+  WebSearch: 'search_web',
+  Task: 'spawn_subagent',
+};
+
+/** Daedalus tool name → Claude Code name (stdin payload `tool_name`). */
+export function claudeToolName(daedalusTool: string): string {
+  for (const [claude, daedalus] of Object.entries(CLAUDE_TOOL_NAME_MAP)) {
+    if (daedalus === daedalusTool) return claude;
+  }
+  return daedalusTool;
+}
+
+/** Translate a Claude matcher (`Bash`, `Edit|Write`, `.*`, empty) to a Daedalus pattern. */
+export function translateClaudeMatcher(matcher: unknown): string {
+  if (typeof matcher !== 'string' || matcher.trim() === '' || matcher.trim() === '.*' || matcher.trim() === '*') return '*';
+  return matcher.split('|').map((part) => {
+    const name = part.trim();
+    return CLAUDE_TOOL_NAME_MAP[name] ?? name;
+  }).join('|');
+}
+
+/**
+ * Parse Claude Code hooks from a settings object:
+ * `{ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command, timeout }] }], PostToolUse: [...] } }`.
+ * Non-command hook types are skipped with a problem note (never executed).
+ */
+export function parseClaudeHooks(parsed: unknown, source: string, problems: string[]): HooksConfig {
+  const hooks: HooksConfig = { pre_tool: [], post_tool: [] };
+  if (typeof parsed !== 'object' || parsed === null) return hooks;
+  const raw = (parsed as Record<string, unknown>).hooks;
+  if (typeof raw !== 'object' || raw === null) return hooks;
+  const phases: Array<[string, 'pre_tool' | 'post_tool']> = [['PreToolUse', 'pre_tool'], ['PostToolUse', 'post_tool']];
+  for (const [claudePhase, phase] of phases) {
+    const groups = (raw as Record<string, unknown>)[claudePhase];
+    if (groups === undefined) continue;
+    if (!Array.isArray(groups)) {
+      problems.push(`${source}: hooks.${claudePhase} must be an array; ignored`);
+      continue;
+    }
+    for (const [groupIndex, group] of groups.entries()) {
+      if (typeof group !== 'object' || group === null) continue;
+      const record = group as Record<string, unknown>;
+      const match = translateClaudeMatcher(record.matcher);
+      const entries = Array.isArray(record.hooks) ? record.hooks : [];
+      for (const [index, entry] of entries.entries()) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const hook = entry as Record<string, unknown>;
+        if (hook.type !== undefined && hook.type !== 'command') {
+          problems.push(`${source}: hooks.${claudePhase}[${groupIndex}].hooks[${index}] type ${String(hook.type)} is not supported (command only); skipped`);
+          continue;
+        }
+        if (typeof hook.command !== 'string' || hook.command.trim() === '') continue;
+        hooks[phase].push({
+          match,
+          command: hook.command,
+          format: 'claude',
+          source,
+          ...(typeof hook.timeout === 'number' && hook.timeout > 0 ? { timeoutMs: hook.timeout * 1000 } : {}),
+        });
+      }
+    }
+  }
+  return hooks;
+}
+
 export async function loadHooksConfig(workspaceRoot: string): Promise<LoadHooksResult> {
-  let raw: string;
+  const problems: string[] = [];
+  const hooks: HooksConfig = { pre_tool: [], post_tool: [] };
+  // Daedalus format: .daedalus/hooks.json (trusted project config).
   try {
-    raw = (await readConfinedFile(workspaceRoot, HOOKS_CONFIG_RELATIVE_PATH)).toString('utf8');
+    const raw = (await readConfinedFile(workspaceRoot, HOOKS_CONFIG_RELATIVE_PATH)).toString('utf8');
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== 'object' || parsed === null) {
+        problems.push(`${HOOKS_CONFIG_RELATIVE_PATH} must contain a JSON object; hooks ignored`);
+      } else {
+        hooks.pre_tool.push(...parseRules((parsed as Record<string, unknown>).pre_tool, 'pre_tool', problems));
+        hooks.post_tool.push(...parseRules((parsed as Record<string, unknown>).post_tool, 'post_tool', problems));
+      }
+    } catch (error) {
+      problems.push(`${HOOKS_CONFIG_RELATIVE_PATH} is not valid JSON (${(error as Error).message}); hooks ignored`);
+    }
   } catch (error) {
     if (String(error).includes('escapes workspace root')) {
-      return { hooks: EMPTY_HOOKS, warning: `${HOOKS_CONFIG_RELATIVE_PATH} refused — config path escapes the workspace root (symlink?); hooks ignored` };
+      problems.push(`${HOOKS_CONFIG_RELATIVE_PATH} refused — config path escapes the workspace root (symlink?); hooks ignored`);
     }
-    return { hooks: EMPTY_HOOKS };
+    // Missing file: no Daedalus hooks, Claude hooks below may still exist.
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    return { hooks: EMPTY_HOOKS, warning: `${HOOKS_CONFIG_RELATIVE_PATH} is not valid JSON (${(error as Error).message}); hooks ignored` };
+  // Claude Code format (Fase 3.4): .claude/settings.json + settings.local.json.
+  // Same trust model as .daedalus/hooks.json — workspace-supplied shell
+  // commands, sandboxed, DAEDALUS_HOOKS=off disables both.
+  for (const relative of CLAUDE_HOOKS_FILES) {
+    let raw: string;
+    try {
+      raw = (await readConfinedFile(workspaceRoot, relative)).toString('utf8');
+    } catch (error) {
+      if (String(error).includes('escapes workspace root')) {
+        problems.push(`${relative} refused — config path escapes the workspace root (symlink?); hooks ignored`);
+      }
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      const claude = parseClaudeHooks(parsed, relative, problems);
+      hooks.pre_tool.push(...claude.pre_tool);
+      hooks.post_tool.push(...claude.post_tool);
+    } catch (error) {
+      problems.push(`${relative} is not valid JSON (${(error as Error).message}); hooks ignored`);
+    }
   }
-  if (typeof parsed !== 'object' || parsed === null) {
-    return { hooks: EMPTY_HOOKS, warning: `${HOOKS_CONFIG_RELATIVE_PATH} must contain a JSON object; hooks ignored` };
-  }
-  const problems: string[] = [];
-  const hooks: HooksConfig = {
-    pre_tool: parseRules((parsed as Record<string, unknown>).pre_tool, 'pre_tool', problems),
-    post_tool: parseRules((parsed as Record<string, unknown>).post_tool, 'post_tool', problems),
-  };
   return problems.length ? { hooks, warning: problems.join('; ') } : { hooks };
 }
 
@@ -125,7 +232,7 @@ function escapeRegExp(text: string): string {
 
 type ShellOutcome = { exitCode: number | null; stdout: string; stderr: string; timedOut: boolean };
 
-async function runShell(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ShellOutcome> {
+async function runShell(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number, input?: string): Promise<ShellOutcome> {
   // Fase 1.5: project hooks are workspace-supplied shell commands, so
   // they run inside the OS sandbox (write workspace + tmp only,
   // credentials masked, network off). Sandbox unavailable = hook does
@@ -135,6 +242,7 @@ async function runShell(command: string, cwd: string, env: NodeJS.ProcessEnv, ti
     const result = await runSandboxedCapture('sh', ['-c', command], {
       workspaceRoot: cwd, cwd, env, timeoutMs, detached: true,
       maxBuffer: MAX_HOOK_OUTPUT_CHARS * 2,
+      ...(input !== undefined ? { input } : {}),
     });
     return {
       exitCode: result.code,
@@ -179,19 +287,47 @@ function blockReasonFrom(outcome: ShellOutcome): string | undefined {
   const stdout = outcome.stdout.trim();
   if (stdout) {
     try {
-      const parsed = JSON.parse(stdout) as { block?: unknown; reason?: unknown };
+      const parsed = JSON.parse(stdout) as {
+        block?: unknown;
+        reason?: unknown;
+        decision?: unknown;
+        hookSpecificOutput?: { permissionDecision?: unknown; permissionDecisionReason?: unknown };
+      };
       if (parsed && parsed.block === true) {
         return typeof parsed.reason === 'string' && parsed.reason.trim() ? parsed.reason.trim() : 'blocked by hook';
+      }
+      // Claude Code: {"decision":"block","reason":...} or
+      // {"hookSpecificOutput":{"permissionDecision":"deny",...}}
+      if (parsed && parsed.decision === 'block') {
+        return typeof parsed.reason === 'string' && parsed.reason.trim() ? parsed.reason.trim() : 'blocked by hook';
+      }
+      const specific = parsed?.hookSpecificOutput;
+      if (specific && specific.permissionDecision === 'deny') {
+        return typeof specific.permissionDecisionReason === 'string' && specific.permissionDecisionReason.trim()
+          ? specific.permissionDecisionReason.trim()
+          : 'blocked by hook';
       }
     } catch {
       // Not JSON: exit code decides, stdout becomes the reason (below).
     }
   }
   if (outcome.exitCode === 2) {
-    const firstLine = (stdout || outcome.stderr.trim()).split('\n').map((line) => line.trim()).find(Boolean);
+    // Claude Code blocks with exit 2 and the reason on stderr.
+    const firstLine = (outcome.stderr.trim() || stdout).split('\n').map((line) => line.trim()).find(Boolean);
     return firstLine ?? 'blocked by hook (exit 2)';
   }
   return undefined;
+}
+
+/** Claude-format stdin payload for one hook invocation. */
+function claudeHookInput(phase: HookPhase, tool: string, args: unknown, cwd: string, result?: ToolResult): string {
+  return JSON.stringify({
+    hook_event_name: phase === 'pre_tool' ? 'PreToolUse' : 'PostToolUse',
+    tool_name: claudeToolName(tool),
+    tool_input: args ?? {},
+    cwd,
+    ...(result ? { tool_response: { status: result.status, output: result.output.slice(0, 8_000) } } : {}),
+  });
 }
 
 export type PreToolHookOutcome = {
@@ -226,7 +362,8 @@ export async function runPreToolHooks(options: {
       continue;
     }
     try {
-      outcome = await runShell(rule.command, options.workspaceRoot, env, rule.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS);
+      outcome = await runShell(rule.command, options.workspaceRoot, env, rule.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS,
+        rule.format === 'claude' ? claudeHookInput('pre_tool', options.tool, options.args, options.workspaceRoot) : undefined);
     } finally {
       await cleanup();
     }
@@ -280,7 +417,8 @@ export async function runPostToolHooks(options: {
     }
     let outcome: ShellOutcome;
     try {
-      outcome = await runShell(rule.command, options.workspaceRoot, prepared.env, rule.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS);
+      outcome = await runShell(rule.command, options.workspaceRoot, prepared.env, rule.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS,
+        rule.format === 'claude' ? claudeHookInput('post_tool', options.tool, options.args, options.workspaceRoot, options.result) : undefined);
     } finally {
       await prepared.cleanup();
     }
@@ -289,7 +427,16 @@ export async function runPostToolHooks(options: {
       executions.push({ phase: 'post_tool', tool: options.tool, command: rule.command, outcome: 'timeout', duration_ms: duration });
       continue;
     }
-    const note = outcome.stdout.trim();
+    let note = outcome.stdout.trim();
+    if (rule.format === 'claude' && note.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(note) as { hookSpecificOutput?: { additionalContext?: unknown }; reason?: unknown };
+        const context = parsed.hookSpecificOutput?.additionalContext;
+        note = typeof context === 'string' ? context.trim() : '';
+      } catch {
+        // Plain-text stdout stays a note, as in Claude Code.
+      }
+    }
     if (note) notes.push(note.length > MAX_HOOK_NOTE_CHARS ? `${note.slice(0, MAX_HOOK_NOTE_CHARS)}…` : note);
     executions.push({
       phase: 'post_tool',

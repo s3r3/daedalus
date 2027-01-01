@@ -73,7 +73,9 @@ describe('global skill directory resolution', () => {
     const { home, workspace } = fakeHome();
     const search = resolveSkillSearchDirs(workspace, { env: {}, homeDir: home });
     expect(search[0]).toEqual({ dir: join(workspace, '.daedalus', 'skills'), origin: 'workspace' });
-    expect(search.slice(1)).toEqual(globalSkillSearchDirs({ env: {}, homeDir: home }));
+    // Fase 3.4: workspace Claude Code skills second, ahead of globals.
+    expect(search[1]).toEqual({ dir: join(workspace, '.claude', 'skills'), origin: 'claude' });
+    expect(search.slice(2)).toEqual(globalSkillSearchDirs({ env: {}, homeDir: home }));
   });
 
   test('origin labels read as workspace / global / global · <tool>', () => {

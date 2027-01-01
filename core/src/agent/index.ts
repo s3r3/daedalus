@@ -162,10 +162,15 @@ export {
   type LoopGuardObservation,
   type LoopRepeatKind,
 } from './loop-guard.ts';
-export { GLOBAL_RULES_LABEL, loadProjectRules, MAX_RULES_CHARS, PROJECT_RULES_FILES, type ProjectRules, type ProjectRulesOptions } from './rules.ts';
+export { GLOBAL_RULES_LABEL, discoverNestedRulesFiles, loadProjectRules, MAX_NESTED_RULES_DEPTH, MAX_NESTED_RULES_FILES, MAX_RULES_CHARS, PROJECT_RULES_FILES, type ProjectRules, type ProjectRulesOptions } from './rules.ts';
 export {
+  CLAUDE_HOOKS_FILES,
+  CLAUDE_TOOL_NAME_MAP,
   HOOKS_CONFIG_RELATIVE_PATH,
+  claudeToolName,
   hookMatches,
+  parseClaudeHooks,
+  translateClaudeMatcher,
   hookNoteLine,
   loadHooksConfig,
   runPostToolHooks,
