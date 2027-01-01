@@ -82,6 +82,7 @@ describe('global skills (CLI surface)', () => {
     expect(listing.globalDir).toBe(join(home, '.daedalus', 'skills'));
     expect(listing.searchedDirs.map((entry) => entry.dir)).toEqual([
       join(workspace, '.daedalus', 'skills'),
+      join(workspace, '.claude', 'skills'),
       join(home, '.daedalus', 'skills'),
       join(home, '.claude', 'skills'),
       join(home, '.codex', 'skills'),
