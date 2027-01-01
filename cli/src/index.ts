@@ -701,27 +701,52 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       // --json / --ci keep their historical stream-json behaviour exactly.
       const json = ci || options.json === true || outputFormat === "stream-json";
       const singleJson = !ci && outputFormat === "json";
-      const isolation = parseIsolation(options.isolation);
-      const mode = parseMode(options.mode) ?? (options.yolo ? "auto" : "auto");
+      // Usage errors (invalid flag values, invalid settings env) are exit 2
+      // (docs/headless.md), and in single-JSON mode stdout still carries
+      // exactly one schema-v1 object — never a bare stderr line with exit 1.
+      // Found by the Fase 3.5 external-CI smoke: `--mode bogus` used to
+      // escape as an uncaught throw before the run's try/catch.
+      const failUsage = (error: unknown): void => {
+        if (singleJson) {
+          process.stdout.write(JSON.stringify({ schema_version: 1, type: "result", outcome: "failed", exit_code: 2, result: "", error: String(error) }) + "\n");
+        } else {
+          process.stderr.write(`${String(error)}\n`);
+        }
+        process.exitCode = 2;
+      };
+      let isolation: ReturnType<typeof parseIsolation>;
+      let mode: NonNullable<ReturnType<typeof parseMode>>;
+      let maxIterations: number | undefined;
+      let modelTimeoutMs: number | undefined;
+      let settings: ReturnType<typeof loadSettings>;
+      let models: ReturnType<typeof parseModelList>;
+      let modelStrategy: ReturnType<typeof parseModelStrategy>;
+      let thinkingLevel: ReturnType<typeof parseThinkingLevel> | "off" | undefined;
+      let tokenBudget: number | undefined;
+      try {
+        isolation = parseIsolation(options.isolation);
+        mode = parseMode(options.mode) ?? "auto";
+        maxIterations = parsePositiveInt(options.maxIterations, "--max-iterations");
+        modelTimeoutMs = parsePositiveInt(options.timeout, "--timeout");
+        settings = loadSettings();
+        models = parseModelList(options.models);
+        modelStrategy = parseModelStrategy(options.modelStrategy);
+        // Settings layer 2: an explicit --thinking-level wins; --no-thinking
+        // is the 'off' shorthand. Invalid levels fail fast here, before the
+        // run starts. --token-budget must be a positive integer.
+        thinkingLevel = options.thinkingLevel !== undefined
+          ? parseThinkingLevel(options.thinkingLevel, "--thinking-level")
+          : options.thinking === false ? "off" as const : undefined;
+        tokenBudget = parseTokenBudget(options.tokenBudget);
+      } catch (error) {
+        failUsage(error);
+        return;
+      }
       // CI never prompts: the ask policy becomes deny-on-missing, so a
       // mutating call that would need approval is denied outright (unless
       // --yolo was passed deliberately). Piped stdin closes are irrelevant.
       const approvalPolicy = options.yolo ? "auto" : ci || print ? "deny" : "ask";
-      const maxIterations = parsePositiveInt(options.maxIterations, "--max-iterations");
       const tty = process.stdout.isTTY && !json && !print;
-
-      const modelTimeoutMs = parsePositiveInt(options.timeout, "--timeout");
-
-      const settings = loadSettings();
-      const models = parseModelList(options.models);
-      const modelStrategy = parseModelStrategy(options.modelStrategy);
-      // Settings layer 2: an explicit --thinking-level wins; --no-thinking
-      // is the 'off' shorthand. Invalid levels fail fast here, before the
-      // run starts. --token-budget must be a positive integer.
-      const thinkingLevel = options.thinkingLevel !== undefined
-        ? parseThinkingLevel(options.thinkingLevel, "--thinking-level")
-        : options.thinking === false ? "off" as const : undefined;
-      const tokenBudget = parseTokenBudget(options.tokenBudget);
       if (options.model !== undefined || options.provider !== undefined || models !== undefined || modelStrategy !== undefined) {
         settings.llm.model = options.model ?? settings.llm.model;
         settings.llm.baseUrl = options.provider ?? settings.llm.baseUrl;
@@ -734,9 +759,14 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
 
       let providerRegistry;
       if (options.providerId !== undefined) {
-        const providerStore = new ProviderRegistryStore(resolveDaedalusHome(settings.daedalusHome, workspaceRoot));
-        await providerStore.load(seedProviderFromSettings(settings));
-        providerRegistry = providerStore.registry;
+        try {
+          const providerStore = new ProviderRegistryStore(resolveDaedalusHome(settings.daedalusHome, workspaceRoot));
+          await providerStore.load(seedProviderFromSettings(settings));
+          providerRegistry = providerStore.registry;
+        } catch (error) {
+          failUsage(error);
+          return;
+        }
       }
 
       const runner = new TaskRunner({

@@ -101,3 +101,27 @@ jobs:
 
       - name: Run live macOS Keychain round-trip tests
         run: cd core && ../node_modules/.bin/vitest run tests/keychain-macos-live.test.ts
+
+  # Headless / CI contract (Fase 3.5): run the BUILT `daedalus -p` binary
+  # as an external consumer would — local stub provider (no secrets, no
+  # network beyond 127.0.0.1), asserting the JSON schema v1 object and the
+  # stable exit codes (0 success, 1 thrown failure, 2 usage, 3 stopped).
+  # scripts/headless-ci-smoke.mjs prints one PASS/FAIL line per assertion.
+  headless-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build core and CLI
+        run: npm run build --workspace=core --workspace=cli
+
+      - name: Headless -p JSON schema v1 + exit codes (stub provider)
+        run: node scripts/headless-ci-smoke.mjs
