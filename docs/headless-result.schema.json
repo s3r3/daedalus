@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Daedalus headless result (schema_version 1)",
+  "type": "object",
+  "required": ["schema_version", "type", "outcome", "exit_code", "result"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "type": { "const": "result" },
+    "outcome": { "enum": ["success", "partial", "failed", "stopped"] },
+    "exit_code": { "type": "integer", "enum": [0, 1, 2, 3] },
+    "result": { "type": "string" },
+    "task_id": { "type": "string" },
+    "error": { "type": "string" },
+    "report": {
+      "type": "object",
+      "required": ["task_id", "outcome", "diff", "evidence", "metrics"],
+      "properties": {
+        "task_id": { "type": "string" },
+        "outcome": { "type": "string" },
+        "diff": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } },
+        "metrics": { "type": "object", "additionalProperties": { "type": "number" } },
+        "cost": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["estimated", "unknown"] },
+            "amount": { "type": "number" },
+            "currency": { "type": "string" },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
