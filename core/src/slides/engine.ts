@@ -277,7 +277,7 @@ export class SlideEngine {
   }
 
   #throwIfAborted(): void {
-    if (this.#abort.signal.aborted || this.#deps.store.isCancelRequested(this.#taskId)) throw new EngineAborted();
+    if (this.#abort.signal.aborted || this.#deps.store.isStopRequested(this.#taskId)) throw new EngineAborted();
   }
 
   /**
@@ -337,7 +337,7 @@ export class SlideEngine {
       this.#emit('TASK_COMPLETED', { state, outcome: result.outcome, reason: result.reason });
       return { state, outcome: result.outcome, summary: result.summary, ...(result.validation ? { validation: result.validation } : {}), ...(result.exported ? { exported: result.exported } : {}) };
     } catch (error) {
-      if (error instanceof EngineAborted || this.#abort.signal.aborted || this.#deps.store.isCancelRequested(spec.id)) {
+      if (error instanceof EngineAborted || this.#abort.signal.aborted || this.#deps.store.isStopRequested(spec.id)) {
         save({ status: 'failed', last_error: 'aborted', last_observation: 'Berhenti sebelum selesai: tugas dihentikan.' });
         this.#emit('TASK_COMPLETED', { state, outcome: 'failed', reason: 'aborted' });
         return { state, outcome: 'failed', summary: 'Berhenti sebelum selesai: tugas dihentikan.' };

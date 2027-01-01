@@ -12,6 +12,9 @@ import {
   applyTaskWorktree,
   createGitCheckpoint,
   deriveTaskStatusLabel,
+  AuditLog,
+  readKillSwitch,
+  setKillSwitch,
   TASK_STATUS_TEXT,
   listGitCheckpoints,
   restoreGitCheckpoint,
@@ -1103,6 +1106,56 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
         });
         const goal = state?.spec?.goal ?? state?.goal ?? "";
         process.stdout.write(`${taskId.slice(0, 8)}  ${label.padEnd(17)} ${TASK_STATUS_TEXT[label]}${goal ? ` — ${goal}` : ""}\n`);
+      }
+    });
+
+  program
+    .command("kill-switch")
+    .description("emergency stop for ALL agent execution: on (engage) | off (explicit resume) | status")
+    .argument("[action]", "on | off | status", "status")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .option("--reason <reason>", "reason recorded in the audit log")
+    .action((action: string, options: { cwd: string; reason?: string }) => {
+      const settings = loadSettings();
+      const home = resolveDaedalusHome(settings.daedalusHome, options.cwd);
+      if (action === "status") {
+        const state = readKillSwitch(home);
+        process.stdout.write(state.engaged
+          ? `Kill switch ENGAGED${state.by ? ` by ${state.by}` : ""}${state.at ? ` at ${state.at}` : ""}${state.reason ? ` (${state.reason})` : ""}. Agent execution is stopped; resume with: daedalus kill-switch off\n`
+          : "Kill switch off. Agent execution allowed.\n");
+        return;
+      }
+      if (action !== "on" && action !== "off") {
+        process.stderr.write(`${paint(palette.error, `Error: kill-switch expects on|off|status, received "${action}"`)}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      const state = setKillSwitch(home, action === "on", { by: "cli", reason: options.reason });
+      process.stdout.write(state.engaged
+        ? "Kill switch ENGAGED. Running tasks stop at their next checkpoint; new tasks are refused until `daedalus kill-switch off`.\n"
+        : "Kill switch off. Agent execution resumed.\n");
+    });
+
+  program
+    .command("audit")
+    .description("hash-chained audit log: verify the chain or list recent entries")
+    .argument("[action]", "verify | list", "verify")
+    .option("--cwd <path>", "target workspace directory", process.cwd())
+    .action((action: string, options: { cwd: string }) => {
+      const settings = loadSettings();
+      const log = new AuditLog(resolveDaedalusHome(settings.daedalusHome, options.cwd));
+      if (action === "list") {
+        for (const entry of log.entries().slice(-20)) {
+          process.stdout.write(`#${entry.seq} ${entry.ts} ${entry.type}${entry.actor ? ` by ${entry.actor}` : ""}${entry.task_id ? ` task ${entry.task_id.slice(0, 8)}` : ""}\n`);
+        }
+        return;
+      }
+      const result = log.verify();
+      if (result.ok) {
+        process.stdout.write(`Audit chain OK: ${result.entries} entries, head ${result.head.slice(0, 16)}…\n`);
+      } else {
+        process.stderr.write(`${paint(palette.error, `Audit chain BROKEN at seq ${result.brokenAtSeq}: ${result.reason}`)}\n`);
+        process.exitCode = 1;
       }
     });
 

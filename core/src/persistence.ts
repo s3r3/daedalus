@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import type { Event, EventType } from "./contracts.ts";
 import type { WorktreeRecord } from "./worktree.ts";
+import { isKillSwitchEngaged } from "./kill-switch.ts";
 
 /**
  * Per-task persistence per ADR-0003:
@@ -248,6 +249,16 @@ export class TaskStore {
     writeFileSync(join(dir, "cancel.request"), new Date().toISOString(), "utf8");
   }
 
+  /**
+   * Stop requested for this task: its own cancel marker OR the global
+   * kill switch (Fase 4.3). Every engine checkpoint polls this, so
+   * engaging the kill switch from any process stops running tasks at
+   * their next safe point.
+   */
+  isStopRequested(taskId: string): boolean {
+    return isKillSwitchEngaged(this.root) || this.isCancelRequested(taskId);
+  }
+
   isCancelRequested(taskId: string): boolean {
     try {
       readFileSync(join(this.taskDir(taskId), "cancel.request"), "utf8");
@@ -298,7 +309,7 @@ export class TaskStore {
     // task stuck in waitWhilePaused forever (cancel never clears the pause).
     // `signal` (Stop lewat TaskRunner.cancel / AgentLoop.stop) juga memutus tunggu: marker cancel.request hanya
     // ditulis oleh server/CLI, jadi pemanggil API runner.cancel() murni dulu tertahan di jeda selamanya.
-    while (this.isPauseRequested(taskId) && !this.isCancelRequested(taskId) && !signal?.aborted) {
+    while (this.isPauseRequested(taskId) && !this.isStopRequested(taskId) && !signal?.aborted) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 400);
         signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });

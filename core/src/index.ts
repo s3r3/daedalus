@@ -943,6 +943,23 @@ export {
 } from "./task-status.ts";
 
 export {
+  AUDIT_GENESIS,
+  AuditLog,
+  canonicalJson,
+  type AuditEntry,
+  type AuditVerifyResult,
+} from "./audit-log.ts";
+
+export {
+  KillSwitchEngagedError,
+  isKillSwitchEngaged,
+  killSwitchFile,
+  readKillSwitch,
+  setKillSwitch,
+  type KillSwitchState,
+} from "./kill-switch.ts";
+
+export {
   DECK_DIRNAME,
   DECK_FILENAME,
   DECK_ASSETS_DIRNAME,
