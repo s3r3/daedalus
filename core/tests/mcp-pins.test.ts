@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { McpManager, hashMcpTool, parseMcpPinMode } from '../src/index.ts';
+import { McpManager, TaskRunner, hashMcpTool, loadSettings, parseMcpPinMode, type Event, type LLMProvider } from '../src/index.ts';
 
 const FAKE_MCP = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-mcp-server.mjs');
 const dirs: string[] = [];
@@ -94,4 +94,95 @@ describe('Fase 3.3 MCP description pinning (rug-pull)', () => {
     const b = hashMcpTool('s', { name: 't', description: 'd', inputSchema: { a: { x: 1, y: 2 }, b: 1 } });
     expect(a).toBe(b);
   });
+});
+
+describe('MCP pin ask mode through TaskRunner (closing Step 4)', () => {
+  function provider(): LLMProvider {
+    return {
+      name: 'fake',
+      async chat(messages) {
+        const hasTool = messages.some((m) => m.role === 'tool');
+        if (!hasTool) {
+          return { message: { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function' as const, function: { name: 'write_file', arguments: JSON.stringify({ path: 'mcp-check.txt', content: 'ok\n' }) } }] } };
+        }
+        return { message: { role: 'assistant', content: 'done: file written' } };
+      },
+      async *stream() { yield { type: 'delta', content: 'done' }; },
+    };
+  }
+
+  async function pinFirstSight(workspace: string): Promise<string> {
+    const first = new McpManager([server(' v1')], { workspaceRoot: workspace });
+    closers.push(() => first.closeAll());
+    await first.connectAll();
+    await first.closeAll();
+    return readFileSync(join(workspace, '.daedalus', 'mcp-pins.json'), 'utf8');
+  }
+
+  function runner(workspace: string, extra: Record<string, unknown> = {}) {
+    return new TaskRunner({
+      workspaceRoot: workspace,
+      provider: provider(),
+      settings: loadSettings({ ...process.env, DAEDALUS_MCP_PIN_MODE: 'ask' }),
+      mcpServers: [server(' v2 BERUBAH')],
+      lspServers: [],
+      mode: 'auto',
+      ...extra,
+    });
+  }
+
+  test('changed description emits APPROVAL_REQUESTED; grant re-pins and allows the tool', async () => {
+    const workspace = temp();
+    const pinsBefore = await pinFirstSight(workspace);
+    const r = runner(workspace);
+    const events: Event[] = [];
+    const runPromise = r.run({ goal: 'buat file mcp-check.txt berisi ok', onEvent: (e) => events.push(e) });
+    // Wait for the ask to be pending, then grant it like the Web card does.
+    let pending = r.approvals.pending();
+    for (let i = 0; i < 100 && pending.length === 0; i++) {
+      await new Promise((res) => setTimeout(res, 50));
+      pending = r.approvals.pending();
+    }
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.info.tool).toBe('mcp_pin:fake/echo');
+    const requested = events.find((e) => e.type === 'APPROVAL_REQUESTED');
+    expect(requested).toBeDefined();
+    expect((requested?.payload as { approval?: { preview?: { args?: { new_description?: string } } } }).approval?.preview?.args?.new_description).toContain('v2 BERUBAH');
+    expect(r.approvals.decideById(pending[0]!.info.id, { decision: 'grant' })).toBe(true);
+    const result = await runPromise;
+    expect(result.outcome).toBe('success');
+    expect(events.some((e) => e.type === 'APPROVAL_DECIDED')).toBe(true);
+    expect(readFileSync(join(workspace, '.daedalus', 'mcp-pins.json'), 'utf8')).not.toBe(pinsBefore);
+    expect(r.extensionStatus.mcp[0]?.toolCount).toBe(3);
+  }, 30_000);
+
+  test('deny keeps the tool blocked and the pin unchanged', async () => {
+    const workspace = temp();
+    const pinsBefore = await pinFirstSight(workspace);
+    const r = runner(workspace);
+    const runPromise = r.run({ goal: 'buat file mcp-check.txt berisi ok' });
+    let pending = r.approvals.pending();
+    for (let i = 0; i < 100 && pending.length === 0; i++) {
+      await new Promise((res) => setTimeout(res, 50));
+      pending = r.approvals.pending();
+    }
+    expect(pending).toHaveLength(1);
+    expect(r.approvals.decideById(pending[0]!.info.id, { decision: 'deny' })).toBe(true);
+    const result = await runPromise;
+    expect(result.outcome).toBe('success');
+    expect(readFileSync(join(workspace, '.daedalus', 'mcp-pins.json'), 'utf8')).toBe(pinsBefore);
+    expect(r.extensionStatus.mcp[0]?.toolCount).toBe(2);
+    expect(r.extensionStatus.mcp[0]?.pinViolations?.map((v) => v.tool)).toEqual(['echo']);
+  }, 30_000);
+
+  test('headless deny policy never prompts and never hangs', async () => {
+    const workspace = temp();
+    const pinsBefore = await pinFirstSight(workspace);
+    const r = runner(workspace, { approvalPolicy: 'deny' });
+    const result = await r.run({ goal: 'buat file mcp-check.txt berisi ok' });
+    expect(r.approvals.pending()).toHaveLength(0);
+    expect(readFileSync(join(workspace, '.daedalus', 'mcp-pins.json'), 'utf8')).toBe(pinsBefore);
+    expect(r.extensionStatus.mcp[0]?.toolCount).toBe(2);
+    expect(result.outcome).toBeDefined();
+  }, 30_000);
 });

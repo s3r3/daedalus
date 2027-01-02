@@ -690,6 +690,18 @@ export function contextGauge(events: Event[]): ContextGauge {
 export function taskStatus(events: Event[], pendingApprovalsCount: number, pendingQuestionsCount = 0): TaskStatus {
   const completed = [...events].reverse().find((event) => event.type === 'TASK_COMPLETED')
   const hasStarted = events.some((event) => event.type === 'TASK_STARTED')
+  // A task the harness stopped for repeating itself (or the watchdog
+  // flagged) is stalled, not a generic partial/failed — same rule as
+  // core deriveTaskStatusLabel, which the server history badge uses.
+  // Without this the chat/top-bar badge read "failed" while the history
+  // badge read "stalled" for the same task (closing Step 4, live).
+  const stalledReason = completed ? payloadOf(completed, 'TASK_COMPLETED')?.reason : undefined
+  if (
+    stalledReason === 'repetition_stalled' ||
+    stalledReason === 'no_progress' ||
+    stalledReason === 'loop_hard_pause' ||
+    (!completed && events.some((event) => event.type === 'TASK_STALLED'))
+  ) return 'stalled'
   if (completed) {
     const payload = payloadOf(completed, 'TASK_COMPLETED')
     if (payload?.outcome === 'success') return 'done'

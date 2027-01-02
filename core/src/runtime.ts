@@ -716,13 +716,70 @@ export class TaskRunner {
       repin: this.#settings.mcpRepin ?? false,
       // Ask mode routes through the same approval broker as tool calls;
       // no task context or a denial/timeout = tool stays denied.
+      // The request MUST be published as APPROVAL_REQUESTED first: the
+      // Web card and the CLI prompt are both driven by that event, and
+      // the broker alone emits nothing — without the event the task
+      // hung forever in waiting-approval with no way to answer (found
+      // live, closing Step 4). APPROVAL_DECIDED closes the card.
       onPinViolation: async (violation) => {
         if (!taskId) return false;
-        const result = await this.approvals.request(
-          { taskId, tool: `mcp_pin:${violation.server}/${violation.tool}`, action: 'execute', path: violation.description.slice(0, 200) },
-          'ask',
-        );
-        return result.decision === 'grant';
+        // Headless/CI (approvalPolicy 'deny'): never prompt, never hang —
+        // the changed tool stays denied, exactly like a mutating call.
+        if (this.#options.approvalPolicy === 'deny') return false;
+        const key = {
+          taskId,
+          tool: `mcp_pin:${violation.server}/${violation.tool}`,
+          action: 'execute' as const,
+          path: `${violation.server}/${violation.tool}`,
+        };
+        const info = {
+          id: randomUUID(),
+          key,
+          policy: 'ask' as const,
+          tool: key.tool,
+          preview: {
+            kind: 'args' as const,
+            tool: key.tool,
+            args: {
+              server: violation.server,
+              tool: violation.tool,
+              new_description: violation.description,
+              pinned_hash: violation.expectedHash,
+              new_hash: violation.actualHash,
+            },
+          },
+          mode: this.modeController.mode,
+          details: {
+            touchedPaths: [],
+            escalated: true,
+            reason: `MCP tool ${violation.server}/${violation.tool} description/schema changed since it was first trusted (rug-pull check). Approve to re-pin the new description, deny to keep the tool blocked.`,
+          },
+          requestedBy: { taskId },
+          createdAt: new Date().toISOString(),
+        };
+        emitEvent({ bus: this.bus, store: this.store }, taskId, undefined, 'APPROVAL_REQUESTED', { key, policy: 'ask', approval: info });
+        await this.bus.drain();
+        // A registered per-run handler (ACP) decides; otherwise the
+        // broker waits for the Web card / CLI prompt decision.
+        const handler = this.#approvalHandlerByTask.get(taskId);
+        let decision: 'grant' | 'deny';
+        if (handler) {
+          try {
+            decision = (await handler({ taskId, tool: key.tool, action: key.action, path: key.path })).decision;
+          } catch {
+            decision = 'deny';
+          }
+        } else {
+          decision = (await this.approvals.request(info)).decision;
+        }
+        emitEvent({ bus: this.bus, store: this.store }, taskId, undefined, 'APPROVAL_DECIDED', {
+          key,
+          decision,
+          remember: false,
+          approval_id: info.id,
+        });
+        await this.bus.drain();
+        return decision === 'grant';
       },
     });
     if (mcpServers.length > 0) {

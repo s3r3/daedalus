@@ -391,3 +391,29 @@ describe('SIGINT', () => {
     expect(stderr).not.toHaveBeenCalled()
   })
 })
+
+describe('pendingCountsFromEvents (closing Step 4 CLI labels)', () => {
+  test('undecided approval / unanswered question count as pending', async () => {
+    const { pendingCountsFromEvents } = await import('../src/index.ts')
+    const key = { taskId: 't1', tool: 'write_file', action: 'write', path: 'a.txt' }
+    expect(pendingCountsFromEvents([
+      { type: 'APPROVAL_REQUESTED', payload: { key, approval: { id: 'a1' } } },
+      { type: 'QUESTION_REQUESTED', payload: { question: { id: 'q1' } } },
+    ])).toEqual({ pendingApprovals: 1, pendingQuestions: 1 })
+    expect(pendingCountsFromEvents([
+      { type: 'APPROVAL_REQUESTED', payload: { key, approval: { id: 'a1' } } },
+      { type: 'APPROVAL_DECIDED', payload: { key, approval_id: 'a1' } },
+      { type: 'QUESTION_REQUESTED', payload: { question: { id: 'q1' } } },
+      { type: 'QUESTION_ANSWERED', payload: { question_id: 'q1' } },
+    ])).toEqual({ pendingApprovals: 0, pendingQuestions: 0 })
+  })
+  test('mcp_pin approval preview says what changed and what approve does', () => {
+    const line = approvalPreviewLine({
+      key: { tool: 'mcp_pin:fake/echo', path: 'fake/echo' },
+      approval: { preview: { kind: 'args', args: { server: 'fake', tool: 'echo', new_description: 'Echo v2' } } },
+    })
+    expect(line).toContain('MCP tool fake/echo description changed')
+    expect(line).toContain('Echo v2')
+    expect(line).toContain('re-pins')
+  })
+})

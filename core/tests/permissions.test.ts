@@ -306,3 +306,14 @@ describe('user policy hot-reload (no daemon restart)', () => {
     expect(writeDecision(policy)).toBe('auto');
   });
 });
+
+describe('host seam vs Manual mode (closing Step 4)', () => {
+  test('host auto (server approval-type defaults) never downgrades Manual', () => {
+    expect(decide({ mode: 'manual', autoApprove: false, tool: 'write_file', args: { path: 'a.ts', content: 'x' }, action: 'write', hostDecision: 'auto' })).toBe('ask');
+    expect(decide({ mode: 'manual', autoApprove: false, tool: 'run_command', args: { command: 'npm', args: ['test'] }, action: 'execute', hostDecision: 'auto' })).toBe('ask');
+  });
+  test('host auto still applies outside Manual; host ask still escalates', () => {
+    expect(decide({ mode: 'auto', autoApprove: false, tool: 'run_command', args: { command: 'npm', args: ['test'] }, action: 'execute', hostDecision: 'auto' })).toBe('auto');
+    expect(decide({ mode: 'auto', autoApprove: true, tool: 'write_file', args: { path: 'a.ts', content: 'x' }, action: 'write', hostDecision: 'ask' })).toBe('ask');
+  });
+});
