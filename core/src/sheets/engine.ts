@@ -93,24 +93,24 @@ type RouteResult = {
 };
 
 const GENERATION_STEPS = [
-  { id: 'intake', intent: 'Intake: baca sumber data (prompt / CSV / XLSX)' },
+  { id: 'intake', intent: 'Intake: read the data source (prompt / CSV / XLSX)' },
   { id: 'blueprint', intent: 'Susun blueprint (sheet, kolom, formula kunci, Asumsi, Dashboard bila diminta) — di-stage untuk ditinjau' },
-  { id: 'build', intent: 'Bangun workbook dari blueprint (tombol Buat)' },
+  { id: 'build', intent: 'Build the workbook from the blueprint (Build button)' },
   { id: 'verify', intent: 'Verify: evaluator formula + recalc LibreOffice bila ada' },
   { id: 'export', intent: 'Ekspor XLSX (fullCalcOnLoad) + CSV' },
 ] as const;
 
 const EDIT_STEPS = [
-  { id: 'perceive', intent: 'Baca workbook (ringkasan sheet + jendela range)' },
+  { id: 'perceive', intent: 'Read the workbook (sheet summary + range window)' },
   { id: 'edit', intent: 'Terapkan edit terstruktur (satu panggilan op tervalidasi)' },
   { id: 'verify', intent: 'Verify ulang setelah edit' },
   { id: 'export', intent: 'Ekspor hasil edit' },
 ] as const;
 
 const AUDIT_STEPS = [
-  { id: 'perceive', intent: 'Baca workbook yang diaudit' },
+  { id: 'perceive', intent: 'Read the audited workbook' },
   { id: 'audit', intent: 'Audit: ref rusak, nilai beku, pola tak konsisten, duplikat' },
-  { id: 'report', intent: 'Simpan laporan audit (Panel Laporan)' },
+  { id: 'report', intent: 'Save the audit report (Report panel)' },
 ] as const;
 
 type StepDef = { id: string; intent: string };
@@ -187,7 +187,7 @@ export class SpreadsheetEngine {
     const root = this.#deps.workspaceRoot;
     const wb = await readWorkbook(root).catch(() => null);
     if (!wb || !wb.blueprint || wb.stage !== 'blueprint') {
-      return { outcome: 'failed', summary: 'Tidak ada blueprint ter-stage untuk dibangun.' };
+      return { outcome: 'failed', summary: 'No staged blueprint to build.' };
     }
     if (input.model) wb.meta.model = input.model;
     try {
@@ -196,7 +196,7 @@ export class SpreadsheetEngine {
       const outcome: SpreadsheetEngineOutcome = verify.errors.length > 0 || verify.path === 'partial' ? 'partial' : 'success';
       return { outcome, summary: [`Dibangun: ${notes.join('; ') || 'struktur blueprint'}`, verify.summary, `Ekspor: ${basename(record.path)} (${record.via})`].join(' · ') };
     } catch (error) {
-      return { outcome: 'failed', summary: `Gagal membangun blueprint: ${errorText(error)}` };
+      return { outcome: 'failed', summary: `Failed to build the blueprint: ${errorText(error)}` };
     }
   }
 
@@ -292,15 +292,15 @@ export class SpreadsheetEngine {
       // workbook.json already holds every finished unit of work, so the
       // run ends partial with honest evidence instead of failing.
       if (isTokenBudgetExhausted(error)) {
-        const summary = `${error.message} Workbook parsial tersimpan di workbook/workbook.json — kirim prompt lanjutan untuk melanjutkan.`;
+        const summary = `${error.message} The partial workbook is saved in workbook/workbook.json — send a follow-up prompt to continue.`;
         save({ status: 'failed', last_error: 'budget_exhausted', last_observation: summary });
         this.#emit('TASK_COMPLETED', { state, outcome: 'partial', reason: 'budget_exhausted' });
         return { state, outcome: 'partial', summary };
       }
       const message = errorText(error);
-      save({ status: 'failed', last_error: message, last_observation: `Gagal: ${message}` });
+      save({ status: 'failed', last_error: message, last_observation: `Failed: ${message}` });
       this.#emit('TASK_COMPLETED', { state, outcome: 'failed', reason: 'sheet_engine_error' });
-      return { state, outcome: 'failed', summary: `Gagal: ${message}` };
+      return { state, outcome: 'failed', summary: `Failed: ${message}` };
     }
   }
 
@@ -347,7 +347,7 @@ export class SpreadsheetEngine {
     }
     await this.#persist(wb);
     this.#emit('THOUGHT', {
-      text: `Blueprint di-stage di Panel Blueprint — tinjau lalu tekan "Buat" untuk membangun.\nSheet: ${blueprint.sheets.map((s) => `${s.name} (${s.columns.map((c) => `${c.name}:${c.source}`).join(', ')})`).join(' · ')}\nAsumsi: ${blueprint.assumptions.map((a) => `${a.name}=${String(a.value)}`).join(', ') || '—'}`,
+      text: `Blueprint staged in the Blueprint panel — review it, then press "Build" to build.\nSheets: ${blueprint.sheets.map((s) => `${s.name} (${s.columns.map((c) => `${c.name}:${c.source}`).join(', ')})`).join(' · ')}\nAssumptions: ${blueprint.assumptions.map((a) => `${a.name}=${String(a.value)}`).join(', ') || '—'}`,
     });
     ctx.setStep('blueprint', 'done');
 
@@ -359,7 +359,7 @@ export class SpreadsheetEngine {
     }
 
     const notes = await this.#build(wb);
-    this.#emit('THOUGHT', { text: `Workbook dibangun dari blueprint: ${notes.join('; ')}` });
+    this.#emit('THOUGHT', { text: `Workbook built from the blueprint: ${notes.join('; ')}` });
     ctx.setStep('build', 'done');
     ctx.setStep('verify', 'active');
     const { verify, record } = await this.#verifyExportRepair(wb, spec.goal, { repair: true });
@@ -367,7 +367,7 @@ export class SpreadsheetEngine {
     ctx.setStep('export', 'done');
     const outcome: SpreadsheetEngineOutcome = verify.errors.length > 0 || verify.path === 'partial' ? 'partial' : 'success';
     const summary = [
-      `Workbook "${wb.title}" selesai dibangun (${wb.sheets.map((s) => s.name).join(', ')}).`,
+      `Workbook "${wb.title}" finished building (${wb.sheets.map((s) => s.name).join(', ')}).`,
       verify.summary,
       `Ekspor: ${basename(record.path)} via ${record.via}${record.note ? ` — ${record.note}` : ''}`,
     ].join(' ');
@@ -445,7 +445,7 @@ export class SpreadsheetEngine {
         });
         notes.push(`${bs.name}: ${fill.rows.length} baris data diisi model`);
       } else if (lastDataRow > 0) {
-        notes.push(`${bs.name}: ${lastDataRow} baris dari sumber dipertahankan`);
+        notes.push(`${bs.name}: ${lastDataRow} source rows kept`);
       }
       const finalBounds = sheetBounds(sheet);
       const lastRow1 = finalBounds ? finalBounds.maxRow + 1 : 1;
@@ -484,7 +484,7 @@ export class SpreadsheetEngine {
         if (assumption.note) asumsi.cells[`C${row}`] = { v: assumption.note };
       });
       asumsi.frozen = { row: 1, col: 0 };
-      notes.push(`Asumsi: ${blueprint.assumptions.length} nilai di sheet Asumsi`);
+      notes.push(`Assumptions: ${blueprint.assumptions.length} nilai di sheet Asumsi`);
     }
     if (blueprint.dashboard) {
       // Native Excel dashboard composition: KPI tiles materialize as
@@ -570,7 +570,7 @@ export class SpreadsheetEngine {
   ): Promise<RouteResult> {
     ctx.setStep('perceive', 'active');
     const summary = JSON.stringify(summarizeWorkbook(wb));
-    this.#emit('THOUGHT', { text: `Workbook saat ini: ${wb.sheets.map((s) => `${s.name} (${Object.keys(s.cells).length} sel)`).join(', ')}` });
+    this.#emit('THOUGHT', { text: `Current workbook: ${wb.sheets.map((s) => `${s.name} (${Object.keys(s.cells).length} cells)`).join(', ')}` });
     ctx.setStep('perceive', 'done');
     ctx.setStep('edit', 'active');
     let applied;
@@ -579,7 +579,7 @@ export class SpreadsheetEngine {
         `Goal: ${spec.goal}`,
         `Workbook summary (perception — dims, headers, counts; use read windows via set_cells ranges you can infer from headers):\n${wrapUntrustedSource(summary)}`,
         wb.blueprint ? `Blueprint:\n${wrapUntrustedSource(JSON.stringify(wb.blueprint).slice(0, 3000))}` : '',
-        `Current verify: ${wb.verify ? wb.verify.summary : '(belum pernah diverifikasi)'}`,
+        `Current verify: ${wb.verify ? wb.verify.summary : '(never verified)'}`,
       ].filter(Boolean).join('\n\n'), (value) => {
         const echoIssues = injectionEchoIssuesInValue(value);
         if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
@@ -611,7 +611,7 @@ export class SpreadsheetEngine {
       state: { status: 'done' },
       outcome,
       reason: outcome === 'success' ? 'spreadsheet_edited' : 'spreadsheet_partial',
-      summary: [`${applied.value.opsApplied} op diterapkan ke "${next.title}".`, verify.summary, `Ekspor: ${basename(record.path)}`, ...extras].join(' '),
+      summary: [`${applied.value.opsApplied} ops applied to "${next.title}".`, verify.summary, `Export: ${basename(record.path)}`, ...extras].join(' '),
       validation: this.#validation(verify),
       exported: { path: record.path, bytes: record.bytes, sheets: next.sheets.length },
     };
@@ -675,7 +675,7 @@ export class SpreadsheetEngine {
       candidates = entries.filter((e) => /\.(csv|xlsx)$/i.test(e) && !e.startsWith('.'));
       if (candidates.length > 1) {
         const answer = await this.#askUser(
-          'File mana yang mau diproses jadi workbook?',
+          'Which file should be processed into a workbook?',
           candidates.slice(0, 4).map((c) => ({ label: c })),
         );
         candidates = answer ? [answer] : [];
@@ -689,12 +689,12 @@ export class SpreadsheetEngine {
       if (ext === '.csv') {
         const text = (await readConfinedFile(root, chosen)).toString('utf8');
         const imported = importCsvToWorkbook(basename(chosen).replace(/\.csv$/i, ''), text, { createdBy: 'daedalus-spreadsheet', ...(spec.model ? { model: spec.model } : {}) });
-        this.#emit('THOUGHT', { text: `Intake: membaca ${chosen} (${imported.sheets.map((s) => `${s.name}: ${Object.keys(s.cells).length} sel`).join(', ')})` });
+        this.#emit('THOUGHT', { text: `Intake: reading ${chosen} (${imported.sheets.map((s) => `${s.name}: ${Object.keys(s.cells).length} cells`).join(', ')})` });
         return { workbook: imported, sourcePath: chosen };
       }
       const buffer = await readConfinedFile(root, chosen);
       const imported = await importXlsxToWorkbook(basename(chosen).replace(/\.xlsx?$/i, ''), buffer, { createdBy: 'daedalus-spreadsheet', ...(spec.model ? { model: spec.model } : {}) });
-      this.#emit('THOUGHT', { text: `Intake: membaca ${chosen} (${imported.sheets.map((s) => `${s.name}: ${Object.keys(s.cells).length} sel`).join(', ')})` });
+      this.#emit('THOUGHT', { text: `Intake: reading ${chosen} (${imported.sheets.map((s) => `${s.name}: ${Object.keys(s.cells).length} cells`).join(', ')})` });
       return { workbook: imported, sourcePath: chosen };
     } catch (error) {
       throw new SheetPipelineError(`tidak bisa membaca file sumber ${chosen}: ${errorText(error)}`);

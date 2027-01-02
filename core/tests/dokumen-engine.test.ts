@@ -215,7 +215,7 @@ describe('Susun pipeline (outline staged, cited drafting, critic gate)', () => {
     expect(doc.sections.every((s) => s.status === 'drafted')).toBe(true);
     expect(doc.sections[0]!.prose).toMatch(/\[SRC-\d+\]/);
     expect(Object.keys(doc.citations).length).toBeGreaterThan(0);
-    expect(summary).toContain('lolos gerbang kritikus');
+    expect(summary).toContain('passed the critic gate');
     // DOCX export renders from document.json.
     const exported = await exportDocumentDocx(root, doc);
     expect(existsSync(join(root, exported.path))).toBe(true);
@@ -242,7 +242,7 @@ describe('Susun critic rejects (flagged section keeps its draft + verdict)', () 
     expect(doc.sections[1]!.prose).toContain('Upaya tulis ke-6.');
     expect(doc.sections[0]!.criticIssues).toEqual(['sitasi belum menunjang klaim utama (kritik ke-3)']);
     expect(doc.sections[1]!.criticIssues).toEqual(['sitasi belum menunjang klaim utama (kritik ke-6)']);
-    expect(summary).toContain('DITANDAI kritikus');
+    expect(summary).toContain('FLAGGED by the critic');
   });
 
   test('reject then accept: section drafted with the accepted prose and issues cleared', async () => {
@@ -260,7 +260,7 @@ describe('Susun critic rejects (flagged section keeps its draft + verdict)', () 
     expect(doc.sections[0]!.prose).toContain('Upaya tulis ke-2.');
     expect(doc.sections[1]!.prose).toContain('Upaya tulis ke-4.');
     expect(doc.sections.every((s) => (s.criticIssues ?? []).length === 0)).toBe(true);
-    expect(summary).toContain('lolos gerbang kritikus');
+    expect(summary).toContain('passed the critic gate');
   });
 });
 
@@ -335,8 +335,8 @@ describe('Susun critic semantics (honestly passable; research never silent)', ()
     expect(doc.sections.every((s) => s.status === 'drafted')).toBe(true);
     expect(doc.sections[0]!.citations.length).toBeGreaterThan(0);
     expect(doc.sections[0]!.prose).toMatch(/\[SRC-\d+\]/);
-    expect(summary).toContain('2 dari 2 bab tertulis, 0 ditandai kritikus');
-    expect(summary).toContain('Riset web: 1 sumber eksternal dibaca');
+    expect(summary).toContain('2 of 2 sections written, 0 critic-flagged');
+    expect(summary).toContain('Web research: 1 external sources read');
   });
 
   test('(ii) draft contradicts its cited source → critic still rejects; prose retained (flagged path)', async () => {
@@ -346,7 +346,7 @@ describe('Susun critic semantics (honestly passable; research never silent)', ()
     expect(doc.sections.every((s) => s.status === 'critic-flagged')).toBe(true);
     expect(doc.sections[0]!.prose).toContain('KLAIM-BERTENTANGAN');
     expect(doc.sections[0]!.criticIssues!.join(' ')).toMatch(/bertentangan/);
-    expect(summary).toContain('0 dari 2 bab tertulis, 2 ditandai kritikus');
+    expect(summary).toContain('0 of 2 sections written, 2 critic-flagged');
   });
 
   test('(iii) zero web hits + no workspace sources → uncited draft accepted as citation-free, report says so', async () => {
@@ -355,8 +355,8 @@ describe('Susun critic semantics (honestly passable; research never silent)', ()
     const doc = (await readActiveDocument(root))!;
     expect(doc.sections.every((s) => s.status === 'drafted')).toBe(true);
     expect(doc.sections[0]!.citations).toEqual([]);
-    expect(summary).toContain('Riset web: 0 sumber eksternal dibaca');
-    expect(summary).toContain('pengetahuan umum model');
+    expect(summary).toContain('Web research: 0 external sources read');
+    expect(summary).toContain('model general knowledge');
     const audit = await readAudit(root, doc.id);
     expect(audit.some((a) => a.action === 'research')).toBe(true);
   });
@@ -366,7 +366,7 @@ describe('Susun critic semantics (honestly passable; research never silent)', ()
     const summary = await runSusunToEnd(root, susunanProvider(), failingWeb);
     const doc = (await readActiveDocument(root))!;
     expect(doc.sections.every((s) => s.status === 'drafted')).toBe(true);
-    expect(summary).toContain('Riset web gagal');
+    expect(summary).toContain('Web research failed');
     const audit = await readAudit(root, doc.id);
     expect(audit.some((a) => a.action === 'web-search-failed')).toBe(true);
   });
@@ -440,7 +440,7 @@ describe('TaskRunner dokumen dispatch (separation guard)', () => {
     await until(async () => runner.releaseDokumenGate(root));
     const result = await pending;
     expect(result.outcome).toBe('success');
-    expect(result.report.evidence.join(' ')).toContain('Ekstraksi selesai');
+    expect(result.report.evidence.join(' ')).toContain('Extraction finished');
   });
 });
 
@@ -495,10 +495,10 @@ describe('Susun resume (Lanjutkan: stop mid-run, continue writes only the rest)'
         // The gate registers synchronously right after this stage
         // label fires, so waiting on the label (not just the staged
         // sections on disk) makes the release race-free under load.
-        if (label === 'Menunggu persetujuan kerangka') gateWaiting = true;
+        if (label === 'Waiting for outline approval') gateWaiting = true;
         // Stop exactly when the third section's write begins: two
         // drafted, one still staged — the stranded shape from the field.
-        if (label === 'Menulis bab "Bab Tiga"') engine1.stop();
+        if (label === 'Writing section "Bab Tiga"') engine1.stop();
       },
     });
     const pending = engine1.run(root, 'susun makalah tiga bab', { subMode: 'susun' });
@@ -529,7 +529,7 @@ describe('Susun resume (Lanjutkan: stop mid-run, continue writes only the rest)'
     expect(second.counts.draft).toBe(1);
     expect(second.counts.outline).toBe(0);
     expect(first.counts.outline).toBe(1);
-    expect(summary).toContain('dilanjutkan');
+    expect(summary).toContain('resumed');
     const audit = await readAudit(root, resumed.id);
     expect(audit.some((a) => a.action === 'resume')).toBe(true);
   });

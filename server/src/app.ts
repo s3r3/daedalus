@@ -6721,7 +6721,7 @@ export function createApp(ctx: AppContext) {
             const format = parsed.format === "csv" || parsed.format === "xlsx" ? parsed.format : "json";
             const result = await exportData(root, document, format);
             await writeDocument(root, document);
-            await appendAudit(root, document.id, { actor: "web", action: "export_data", detail: `${format}: ${result.recordCount} record keluar, ${result.heldBack} tertahan` });
+            await appendAudit(root, document.id, { actor: "web", action: "export_data", detail: `${format}: ${result.recordCount} records exported, ${result.heldBack} held back` });
             sendJson(res, 200, { root, result, document });
             return;
           }
@@ -6749,7 +6749,7 @@ export function createApp(ctx: AppContext) {
             const pathA = typeof parsed.pathA === "string" ? parsed.pathA : "";
             const pathB = typeof parsed.pathB === "string" ? parsed.pathB : "";
             if (!pathA || !pathB) {
-              sendJson(res, 400, { error: "missing_paths", message: "Butuh pathA dan pathB (relatif terhadap workspace).", request_id: requestId });
+              sendJson(res, 400, { error: "missing_paths", message: "pathA and pathB are required (workspace-relative).", request_id: requestId });
               return;
             }
             let absA: string;

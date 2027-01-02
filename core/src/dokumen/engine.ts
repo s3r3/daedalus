@@ -183,7 +183,7 @@ export class DokumenEngine {
       // document.json already holds every finished unit of work, so the
       // run closes with honest evidence instead of failing.
       if (isTokenBudgetExhausted(error)) {
-        return this.#report(doc, `${error.message} Progres sejauh ini tersimpan di document.json — kirim prompt lanjutan untuk melanjutkan.`);
+        return this.#report(doc, `${error.message} Progress so far is saved in document.json — send a follow-up prompt to continue.`);
       }
       throw error;
     }
@@ -193,14 +193,14 @@ export class DokumenEngine {
 
   async #runExtract(root: string, doc: DocumentState, prompt: string, run: DokumenRunOptions): Promise<string> {
     await this.#waitIfPaused();
-    this.#stage(doc, 'Menyiapkan dokumen');
+    this.#stage(doc, 'Preparing the document');
 
     // Ingest: copy bytes in, hash for dedupe (an already-present file
     // is pointed at the existing source, never duplicated).
     for (const sourcePath of run.sources ?? []) {
       const abs = await resolveConfinedPath(root, sourcePath);
       const { source, added } = await ingestSourceFile(root, doc, abs, sourcePath);
-      await appendAudit(root, doc.id, { action: 'ingest', detail: added ? `sumber masuk: ${source.filename}` : `duplikat terdeteksi (sha256 sama): ${source.filename}` });
+      await appendAudit(root, doc.id, { action: 'ingest', detail: added ? `source ingested: ${source.filename}` : `duplicate detected (same sha256): ${source.filename}` });
       await writeDocument(root, doc);
       this.#emitFileChanged(doc);
     }
@@ -216,7 +216,7 @@ export class DokumenEngine {
         source.parseMode = 'native';
         source.status = 'parsed';
         await writeDocument(root, doc);
-        await appendAudit(root, doc.id, { action: 'parse', sourceId: source.id, detail: `${source.filename}: ${parsed.pages} halaman, ${parsed.blocks.length} blok teks (native)` });
+        await appendAudit(root, doc.id, { action: 'parse', sourceId: source.id, detail: `${source.filename}: ${parsed.pages} pages, ${parsed.blocks.length} text blocks (native)` });
       } catch (error) {
         source.status = 'failed';
         source.error = error instanceof Error ? error.message : String(error);
@@ -228,7 +228,7 @@ export class DokumenEngine {
 
     const parsedSources = doc.sources.filter((s) => s.status === 'parsed');
     if (parsedSources.length === 0) {
-      return this.#report(doc, 'Tidak ada sumber yang bisa dibaca. Tambahkan berkas PDF, DOCX, EML, TXT, atau MD lalu jalankan lagi.');
+      return this.#report(doc, 'No readable sources. Add PDF, DOCX, EML, TXT, or MD files and run again.');
     }
 
     // Classify the first source (cheap seat), then the schema gate.
@@ -236,7 +236,7 @@ export class DokumenEngine {
     const firstParsed = await this.#parsedOf(root, doc, first);
 
     if (!doc.schema) {
-      this.#stage(doc, 'Mengklasifikasi dokumen');
+      this.#stage(doc, 'Classifying the document');
       first.docType = first.docType ?? (await classifyStage(this.#provider, firstParsed, this.signal).catch(() => 'dokumen'));
       await writeDocument(root, doc);
 
@@ -247,44 +247,44 @@ export class DokumenEngine {
       if (saved) {
         if (this.#options.askUser) {
           const answer = await this.#options.askUser(
-            `Sudah ada skema tersimpan untuk dokumen "${first.docType}" (${saved.schema.fields.map((f) => f.name).join(', ')}). Pakai skema itu atau buat usulan skema baru dari contoh ini?`,
-            ['Pakai skema tersimpan', 'Buat usulan baru'],
+            `A saved schema already exists for "${first.docType}" documents (${saved.schema.fields.map((f) => f.name).join(', ')}). Use that schema or propose a new schema from this example?`,
+            ['Use the saved schema', 'Propose a new one'],
             ).catch(() => '');
-          reuse = /tersimpan/i.test(answer);
+          reuse = /saved/i.test(answer);
         } else {
           reuse = true;
         }
       }
       if (saved && reuse) {
         doc.schema = { ...saved.schema, approved: true };
-        await appendAudit(root, doc.id, { action: 'schema-reused', detail: `skema tersimpan "${first.docType}" dipakai` });
+        await appendAudit(root, doc.id, { action: 'schema-reused', detail: `saved schema "${first.docType}" used` });
         await writeDocument(root, doc);
       } else {
-        this.#stage(doc, 'Mengusulkan skema');
+        this.#stage(doc, 'Proposing a schema');
         const fields = await proposeSchemaStage(this.#provider, firstParsed, first.docType ?? 'dokumen', prompt, this.signal);
         doc.schema = { version: 1, fields, extractionTarget: 'per_doc', approved: false };
         await writeDocument(root, doc);
-        await appendAudit(root, doc.id, { action: 'schema-proposed', detail: `${fields.length} field diusulkan: ${fields.map((f) => f.name).join(', ')}` });
+        await appendAudit(root, doc.id, { action: 'schema-proposed', detail: `${fields.length} fields proposed: ${fields.map((f) => f.name).join(', ')}` });
         this.#emitFileChanged(doc);
       }
     }
 
     if (doc.schema && !doc.schema.approved) {
-      this.#stage(doc, 'Menunggu persetujuan skema');
+      this.#stage(doc, 'Waiting for schema approval');
       try {
         await this.#stageGate(doc, 'schema');
       } catch {
-        return this.#report(doc, 'Usulan skema dibatalkan sebelum disetujui. Tidak ada data yang diekstrak.');
+        return this.#report(doc, 'The schema proposal was cancelled before approval. No data was extracted.');
       }
       doc = (await readActiveDocument(root)) ?? doc;
       doc.schema = { ...doc.schema!, approved: true };
-      await appendAudit(root, doc.id, { action: 'schema-approved', detail: 'skema disetujui dari Panel Skema (tombol Ekstrak)' });
+      await appendAudit(root, doc.id, { action: 'schema-approved', detail: 'schema approved from the Schema panel (Extract button)' });
       await writeDocument(root, doc);
       this.#emitFileChanged(doc);
     }
 
     // Extract + validate per source (records replaced per source).
-    this.#stage(doc, 'Mengekstrak data');
+    this.#stage(doc, 'Extracting data');
     const schema = doc.schema!;
     let extracted = 0;
     for (const source of parsedSources) {
@@ -292,7 +292,7 @@ export class DokumenEngine {
       const records = await extractSourceStage(this.#provider, parsed, schema, source.id, this.signal);
       doc.records = doc.records.filter((r) => r.sourceId !== source.id).concat(records);
       extracted += records.length;
-      await appendAudit(root, doc.id, { action: 'extract', sourceId: source.id, detail: `${records.length} record diekstrak dari ${source.filename}` });
+      await appendAudit(root, doc.id, { action: 'extract', sourceId: source.id, detail: `${records.length} records extracted from ${source.filename}` });
       await writeDocument(root, doc);
       this.#emitFileChanged(doc);
     }
@@ -301,11 +301,11 @@ export class DokumenEngine {
     return this.#report(
       doc,
       [
-        `Ekstraksi selesai terhadap ${parsedSources.length} sumber: ${extracted} record.`,
-        `Keputusan deterministik: ${counts.autoClear} otomatis lolos (auto-clear), ${counts.flag} ditandai (flag), ${counts.escalate} dinaikkan (escalate).`,
+        `Extraction finished over ${parsedSources.length} source(s): ${extracted} records.`,
+        `Deterministic decisions: ${counts.autoClear} auto-cleared, ${counts.flag} flagged, ${counts.escalate} escalated.`,
         counts.heldBack > 0
-          ? `${counts.heldBack} record tertahan dari ekspor sampai diperiksa/dikoreksi di kanvas. Buka catatan di Panel Laporan.`
-          : 'Semua record terverifikasi dan siap diekspor (JSON/CSV/XLSX dari Panel Laporan).',
+          ? `${counts.heldBack} records are held back from export until reviewed/corrected on the canvas. See the notes in the Report panel.`
+          : 'All records are verified and ready to export (JSON/CSV/XLSX from the Report panel).',
       ].join(' '),
     );
   }
@@ -314,7 +314,7 @@ export class DokumenEngine {
 
   async #runCompose(root: string, doc: DocumentState, prompt: string): Promise<string> {
     await this.#waitIfPaused();
-    this.#stage(doc, 'Menyusun kerangka');
+    this.#stage(doc, 'Building the outline');
     if (doc.sections.length === 0) {
       doc = (await readActiveDocument(root)) ?? doc;
       const summaries: string[] = [];
@@ -333,7 +333,7 @@ export class DokumenEngine {
       }));
       doc.title = doc.title || prompt.slice(0, 80) || doc.title;
       await writeDocument(root, doc);
-      await appendAudit(root, doc.id, { action: 'outline-proposed', detail: `${outline.length} bab diusulkan: ${outline.map((o) => o.title).join(' | ')}` });
+      await appendAudit(root, doc.id, { action: 'outline-proposed', detail: `${outline.length} sections proposed: ${outline.map((o) => o.title).join(' | ')}` });
       this.#emitFileChanged(doc);
     }
 
@@ -349,11 +349,11 @@ export class DokumenEngine {
     const resuming = doc.sections.some((s) => s.status === 'drafted' || s.status === 'critic-flagged');
     const keptBefore = doc.sections.filter((s) => s.status !== 'staged').length;
     if (!resuming) {
-      this.#stage(doc, 'Menunggu persetujuan kerangka');
+      this.#stage(doc, 'Waiting for outline approval');
       try {
         await this.#stageGate(doc, 'outline');
       } catch {
-        return this.#report(doc, 'Kerangka dibatalkan sebelum disetujui. Belum ada bab yang ditulis.');
+        return this.#report(doc, 'The outline was cancelled before approval. No sections were written yet.');
       }
       doc = (await readActiveDocument(root)) ?? doc;
     } else {
@@ -385,7 +385,7 @@ export class DokumenEngine {
       // sections, so re-running never duplicates or clobbers.
       if (section.status !== 'staged') continue;
       await this.#waitIfPaused();
-      this.#stage(doc, `Menulis bab "${section.title}"`);
+      this.#stage(doc, `Writing section "${section.title}"`);
       const materials: CitationMaterial[] = [];
 
       // Workspace sources are citable material too.
@@ -444,7 +444,7 @@ export class DokumenEngine {
           break;
         }
         lastIssues = verdict.issues;
-        await appendAudit(root, doc.id, { action: 'critic-reject', detail: `bab "${section.title}" upaya ${attempt}: ${verdict.issues.join('; ')}` });
+        await appendAudit(root, doc.id, { action: 'critic-reject', detail: `section "${section.title}" attempt ${attempt}: ${verdict.issues.join('; ')}` });
       }
       // A fully-rejected section keeps its LAST draft + the critic's final
       // issues: the flag must show WHAT was written and WHY it was flagged,
@@ -465,7 +465,7 @@ export class DokumenEngine {
     const citationFree = externalRead === 0 && written > 0 && doc.sections.filter((s) => s.status === 'drafted').every((s) => s.citations.length === 0);
     await appendAudit(root, doc.id, {
       action: 'research',
-      detail: `riset web: ${externalRead} sumber eksternal dibaca${researchError ? `; kegagalan: ${researchError}` : ''}${citationFree ? '; semua bab yang lolos ditulis tanpa sitasi (pengetahuan umum model)' : ''}`,
+      detail: `web research: ${externalRead} external sources read${researchError ? `; failure: ${researchError}` : ''}${citationFree ? '; all passing sections written without citations (model general knowledge)' : ''}`,
     });
     // On resume the honest count names the kept sections too: the user
     // stopped mid-run, so "N dari M" must not pretend this run wrote
@@ -475,13 +475,13 @@ export class DokumenEngine {
       doc,
       [
         resuming
-          ? `Penulisan dilanjutkan: ${written} bab tersisa tertulis dalam run ini, ${keptBefore} bab yang sudah tertulis dipertahankan tanpa perubahan, ±${wordTotal} kata ditulis run ini.`
-          : `Penyusunan selesai: ${written} dari ${doc.sections.length} bab tertulis, ${flagged.length} ditandai kritikus, ±${wordTotal} kata.`,
-        `Riset web: ${externalRead} sumber eksternal dibaca, ${Object.keys(doc.citations).length} sitasi tercatat pada dokumen.`,
-        ...(researchError ? [`Riset web gagal dalam run ini: ${researchError} — bab ditulis semampunya tanpa sumber itu; periksa koneksi/API key bila ingin penulisan berbasis sumber.`] : []),
-        ...(citationFree ? ['Tidak ada sumber eksternal yang terbaca dalam run ini — bab yang lolos ditulis dari pengetahuan umum model dan ditandai tanpa sitasi (citation-free), bukan karangan sitasi.'] : []),
-        allFlaggedTitles.length > 0 ? `Bab yang DITANDAI kritikus (butuh pemeriksaan): ${allFlaggedTitles.join(', ')}.` : 'Semua bab lolos gerbang kritikus.',
-        'Ekspor DOCX tersedia dari Panel Laporan.',
+          ? `Writing resumed: ${written} remaining sections written in this run, ${keptBefore} already-written sections kept unchanged, ±${wordTotal} words written this run.`
+          : `Composing finished: ${written} of ${doc.sections.length} sections written, ${flagged.length} critic-flagged, ±${wordTotal} words.`,
+        `Web research: ${externalRead} external sources read, ${Object.keys(doc.citations).length} citations recorded on the document.`,
+        ...(researchError ? [`Web research failed in this run: ${researchError} — sections were written as well as possible without those sources; check the connection/API key for source-based writing.`] : []),
+        ...(citationFree ? ['No external sources could be read in this run — passing sections were written from the model general knowledge and marked citation-free, not with invented citations.'] : []),
+        allFlaggedTitles.length > 0 ? `Sections FLAGGED by the critic (need review): ${allFlaggedTitles.join(', ')}.` : 'All sections passed the critic gate.',
+        'DOCX export is available from the Report panel.',
       ].join(' '),
     );
   }
@@ -489,10 +489,10 @@ export class DokumenEngine {
   /* ------------------------------------------------------------ re-layout */
 
   async #runRelayout(root: string, doc: DocumentState, prompt: string, docxPath: string): Promise<string> {
-    this.#stage(doc, 'Membaca gaya dokumen');
+    this.#stage(doc, 'Reading the document style');
     const abs = await resolveConfinedPath(root, docxPath);
     const current = await inspectDocxStyles(abs).catch((error: unknown) => {
-      throw new Error(`tidak dapat membaca DOCX ${docxPath}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`could not read DOCX ${docxPath}: ${error instanceof Error ? error.message : String(error)}`);
     });
     doc.styleTarget = abs;
     await writeDocument(root, doc);
@@ -501,29 +501,29 @@ export class DokumenEngine {
     if (!target) {
       return this.#report(
         doc,
-        `Dokumen dibaca (margin saat ini ${current.marginsCm.join('/')} cm, ${current.font} ${current.fontSizePt}pt, spasi ${current.lineSpacing}). Instruksi tata ulang tidak dikenali — sebutkan misalnya: "margin 4-3-3-3, font Times New Roman 12pt, spasi 1.5, heading bernomor".`,
+        `Document read (current margins ${current.marginsCm.join('/')} cm, ${current.font} ${current.fontSizePt}pt, spacing ${current.lineSpacing}). The restyle instruction was not recognized — say for example: "margins 4-3-3-3, font Times New Roman 12pt, spacing 1.5, numbered headings".`,
       );
     }
     doc.styleOps = proposeStyleOps(current, target);
     await writeDocument(root, doc);
-    await appendAudit(root, doc.id, { action: 'style-staged', detail: `${doc.styleOps.length} perubahan gaya diusulkan untuk ${docxPath}` });
+    await appendAudit(root, doc.id, { action: 'style-staged', detail: `${doc.styleOps.length} style changes proposed for ${docxPath}` });
     this.#emitFileChanged(doc);
     if (doc.styleOps.length === 0) {
-      return this.#report(doc, 'Dokumen sudah sesuai instruksi — tidak ada perubahan gaya yang perlu diterapkan.');
+      return this.#report(doc, 'The document already matches the instruction — no style changes need applying.');
     }
 
-    this.#stage(doc, 'Menunggu penerapan tata ulang');
+    this.#stage(doc, 'Waiting for restyle apply');
     try {
       await this.#stageGate(doc, 'style');
     } catch {
-      return this.#report(doc, 'Daftar perubahan tata ulang dibatalkan. Berkas asli tidak diubah.');
+      return this.#report(doc, 'The restyle change list was cancelled. The original file was not modified.');
     }
     doc = (await readActiveDocument(root)) ?? doc;
     const result = await applyStyleOps(root, doc, abs, doc.styleOps);
     await appendAudit(root, doc.id, { action: 'style-applied', detail: `${result.path} (${result.bytes} bytes); the original was not overwritten` });
     await writeDocument(root, doc);
     this.#emitFileChanged(doc);
-    return this.#report(doc, `Tata ulang diterapkan: ${result.path} dibuat dari ${docxPath} (${result.bytes} byte). Berkas asli tidak pernah ditimpa.`);
+    return this.#report(doc, `Restyle applied: ${result.path} created from ${docxPath} (${result.bytes} bytes). The original file was never overwritten.`);
   }
 
   /* ------------------------------------------------------------ helpers */
@@ -532,7 +532,7 @@ export class DokumenEngine {
     const existing = await readActiveDocument(root);
     if (existing && existing.kind === kind) return existing;
     if (existing) await archiveActiveDocument(root);
-    return createActiveDocument(root, kind, prompt.slice(0, 80) || (kind === 'extract' ? 'Ekstraksi dokumen' : 'Dokumen baru'));
+    return createActiveDocument(root, kind, prompt.slice(0, 80) || (kind === 'extract' ? 'Document extraction' : 'New document'));
   }
 
   async #parsedOf(root: string, doc: DocumentState, source: SourceInfo): Promise<ParsedSource> {
@@ -558,7 +558,7 @@ export class DokumenEngine {
     if (this.#staged) return Promise.reject(new Error('another staged review is already waiting'));
     return new Promise<void>((resolvePromise, reject) => {
       this.#staged = { kind, docId: doc.id, resolve: resolvePromise, reject };
-      this.#stage(doc, kind === 'schema' ? 'Menunggu persetujuan skema' : kind === 'outline' ? 'Menunggu persetujuan kerangka' : 'Menunggu penerapan tata ulang');
+      this.#stage(doc, kind === 'schema' ? 'Waiting for schema approval' : kind === 'outline' ? 'Waiting for outline approval' : 'Waiting for restyle apply');
     });
   }
 
@@ -614,9 +614,9 @@ export class DokumenEngine {
   async #report(doc: DocumentState, summary: string): Promise<string> {
     this.#options.onEvent?.({ type: 'report', docId: doc.id, summary });
     return [
-      `Dokumen "${doc.title}" (${doc.kind === 'extract' ? 'Ekstrak' : 'Susun'})`,
+      `Document "${doc.title}" (${doc.kind === 'extract' ? 'Extract' : 'Compose'})`,
       summary,
-      'Seluruh perubahan tercatat di audit log dokumen (.daedalus/documents/<id>/audit.jsonl).',
+      'All changes are recorded in the document audit log (.daedalus/documents/<id>/audit.jsonl).',
     ].join('\n');
   }
 }
