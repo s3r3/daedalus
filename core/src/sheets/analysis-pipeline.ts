@@ -6,6 +6,7 @@ import { profileWorkbook, type DatasetProfile } from './analysis-profile.ts';
 import { FORMULA_CATALOG, validateAnalysisPlan, type AnalysisPlan } from './analysis-plan.ts';
 import { synthesizeInsightReport, toComputedMetrics, type InsightReport, type SummaryCell } from './insight-report.ts';
 import { SheetPipelineError, structuredCall } from './pipeline.ts';
+import { wrapUntrustedSource } from '../agent/untrusted.ts';
 import { formatCellRef, indexToCol, type CellScalar, type VerifyReport, type WorkbookSpec } from './workbook.ts';
 import { verifyWorkbook } from './verify.ts';
 
@@ -254,7 +255,7 @@ async function repairAnalysisPlan(
     provider,
     REPAIR_SYSTEM,
     [
-      `Failing plan:\n${JSON.stringify(plan)}`,
+      `Failing plan:\n${wrapUntrustedSource(JSON.stringify(plan))}`,
       '',
       'Verify issues to fix:',
       ...issues.map((i) => `- ${i}`),

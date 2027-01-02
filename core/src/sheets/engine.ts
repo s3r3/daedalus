@@ -26,6 +26,7 @@ import { trimChars } from '../text-safety.ts';
 import { applySheetOps, SHEET_OP_NAMES } from './ops.ts';
 import { composeDashboard } from './dashboard.ts';
 import { fillSheetRowsStage, generateBlueprintStage, SheetPipelineError, structuredCall, type BlueprintStageInput } from './pipeline.ts';
+import { injectionEchoIssuesInValue, wrapUntrustedSource } from '../agent/untrusted.ts';
 import { runAnalysisPipeline, type AnalysisPipelineResult } from './analysis-pipeline.ts';
 import type { AnalysisPlan } from './analysis-plan.ts';
 
@@ -524,9 +525,11 @@ export class SpreadsheetEngine {
       try {
         const ops = await structuredCall(this.#observingProvider(), REPAIR_SYSTEM, [
           `Goal: ${goal}`,
-          `Workbook: ${JSON.stringify(summarizeWorkbook(current))}`,
+          `Workbook:\n${wrapUntrustedSource(JSON.stringify(summarizeWorkbook(current)))}`,
           `Failing cells:\n${verify.errors.map((e) => `- ${e.sheet}!${e.cell}: ${e.message}`).join('\n')}`,
         ].join('\n\n'), (value) => {
+          const echoIssues = injectionEchoIssuesInValue(value);
+          if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
           const applied = applySheetOps(current, value);
           return applied.ok ? { ok: true, value: applied } : { ok: false, issues: applied.issues };
         }, this.#abort.signal);
@@ -574,10 +577,12 @@ export class SpreadsheetEngine {
     try {
       applied = await structuredCall(this.#observingProvider(), EDIT_SYSTEM, [
         `Goal: ${spec.goal}`,
-        `Workbook summary (perception — dims, headers, counts; use read windows via set_cells ranges you can infer from headers):\n${summary}`,
-        wb.blueprint ? `Blueprint:\n${JSON.stringify(wb.blueprint).slice(0, 3000)}` : '',
+        `Workbook summary (perception — dims, headers, counts; use read windows via set_cells ranges you can infer from headers):\n${wrapUntrustedSource(summary)}`,
+        wb.blueprint ? `Blueprint:\n${wrapUntrustedSource(JSON.stringify(wb.blueprint).slice(0, 3000))}` : '',
         `Current verify: ${wb.verify ? wb.verify.summary : '(belum pernah diverifikasi)'}`,
       ].filter(Boolean).join('\n\n'), (value) => {
+        const echoIssues = injectionEchoIssuesInValue(value);
+        if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
         const result = applySheetOps(wb, value);
         return result.ok ? { ok: true, value: result } : { ok: false, issues: result.issues };
       }, this.#abort.signal);

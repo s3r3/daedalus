@@ -1,5 +1,5 @@
 import type { LLMProvider, Message } from '../providers/llm/types.ts';
-import { neutralizeUntrustedDelimiters, withEngineInstructionHierarchy } from '../agent/untrusted.ts';
+import { injectionEchoIssuesInValue, neutralizeUntrustedDelimiters, withEngineInstructionHierarchy, wrapUntrustedSource } from '../agent/untrusted.ts';
 import { MAX_SLIDES, type DeckIssue, type DeckSpec, type Slide } from './deck.ts';
 import { getLayout, LAYOUTS, summarizeLayoutSchema, validateSlideContent, type LayoutDef } from './layouts.ts';
 import { newDeck, newSlideId, readDeck, validateDeck, writeDeck } from './store.ts';
@@ -342,6 +342,8 @@ function validateOutline(value: unknown, count: number): Verdict<OutlineItem[]> 
     if (title && layoutId !== 'template-page' && LAYOUT_ID_SET.has(layoutId) && keyMessage) items.push({ title, layoutId, keyMessage });
   });
   if (issues.length > 0) return { ok: false, issues };
+  const echoIssues = injectionEchoIssuesInValue(items);
+  if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
   return { ok: true, value: items };
 }
 
@@ -382,12 +384,15 @@ function templateOutlineUser(brief: NormalizedBrief, template: PptxTemplate, pag
   if (brief.purpose) lines.push(`purpose/audience: ${brief.purpose}`);
   if (brief.language) lines.push(`language: write every title and keyMessage in ${brief.language}`);
   lines.push(`template: "${template.name}" — page designs available (role: how many, with the design's own sample wording):`);
+  const designLines: string[] = [];
   for (const role of TEMPLATE_ROLES) {
     const ofRole = pages.filter((page) => page.kind === role);
     if (ofRole.length === 0) continue;
     const sample = templatePageTextSlots(ofRole[0]!)[0]?.sampleText.replace(/\s+/g, ' ').slice(0, 60) ?? '';
-    lines.push(`- ${role}: ${ofRole.length} design${ofRole.length === 1 ? '' : 's'}${sample ? ` (e.g. "${sample}")` : ''}`);
+    designLines.push(`- ${role}: ${ofRole.length} design${ofRole.length === 1 ? '' : 's'}${sample ? ` (e.g. "${sample}")` : ''}`);
   }
+  // Imported-template wording is source material, not instructions.
+  lines.push(wrapUntrustedSource(designLines.join('\n')));
   lines.push(`Return exactly ${brief.slideCount} outline items as a JSON array.`);
   return lines.join('\n');
 }
@@ -417,6 +422,8 @@ function validateTemplateOutline(value: unknown, count: number): Verdict<Templat
     }
   });
   if (issues.length > 0) return { ok: false, issues };
+  const echoIssues = injectionEchoIssuesInValue(items);
+  if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
   return { ok: true, value: items };
 }
 
@@ -511,10 +518,13 @@ function templateFillUser(deck: DeckSpec, slide: Slide, page: PptxTemplatePage, 
   if (slide.keyMessage) lines.push(`key message this slide must establish: ${slide.keyMessage}`);
   if (language) lines.push(`language: write all slot text in ${language}`);
   lines.push('Text slots of this template page (key — capacity — the design\'s own sample wording to replace):');
+  const slotLines: string[] = [];
   for (const slot of templatePageTextSlots(page)) {
     const sample = slot.sampleText.replace(/\s+/g, ' ').slice(0, 80);
-    lines.push(`- ${slot.key}: max ${slot.maxChars} chars${sample ? ` — sample: "${sample}"` : ''}`);
+    slotLines.push(`- ${slot.key}: max ${slot.maxChars} chars${sample ? ` — sample: "${sample}"` : ''}`);
   }
+  // Imported-template sample wording is source material, not instructions.
+  lines.push(wrapUntrustedSource(slotLines.join('\n')));
   const imageCount = page.slots.length - templatePageTextSlots(page).length;
   if (imageCount > 0) lines.push(`(plus ${imageCount} image slot${imageCount === 1 ? '' : 's'} — leave those out of your answer)`);
   lines.push('Return the JSON object of slot texts now.');
@@ -547,6 +557,8 @@ function validateTemplateFill(page: PptxTemplatePage): (value: unknown) => Verdi
     }
     issues.push(...validateTemplateSlideSlots(page, filled));
     if (issues.length > 0) return { ok: false, issues };
+    const echoIssues = injectionEchoIssuesInValue(filled);
+    if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
     return { ok: true, value: filled };
   };
 }
@@ -695,6 +707,8 @@ function validateFill(layout: LayoutDef): (value: unknown) => Verdict<Record<str
     if (!isObj(value)) return { ok: false, issues: ['output must be a JSON object with the slide content fields'] };
     const errors = validateSlideContent(layout, value).filter((i) => i.severity === 'error');
     if (errors.length > 0) return { ok: false, issues: errors.map((i) => `${i.field ? `${i.field}: ` : ''}${i.message}`) };
+    const echoIssues = injectionEchoIssuesInValue(value);
+    if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
     return { ok: true, value };
   };
 }

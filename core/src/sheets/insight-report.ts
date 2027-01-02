@@ -1,6 +1,7 @@
 import type { LLMProvider } from '../providers/llm/types.ts';
 import { displayValue, type WorkbookEvaluation } from './evaluator.ts';
 import { structuredCall } from './pipeline.ts';
+import { injectionEchoIssuesInValue, wrapUntrustedSource } from '../agent/untrusted.ts';
 import type { AnalysisPlan } from './analysis-plan.ts';
 import type { SheetSpec, VerifyReport, WorkbookSpec } from './workbook.ts';
 
@@ -180,6 +181,8 @@ export function validateInsightReport(
   }
 
   if (issues.length > 0) return { ok: false, issues };
+  const echoIssues = injectionEchoIssuesInValue({ findings, recommendations });
+  if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
   return { ok: true, value: { findings, recommendations } };
 }
 
@@ -218,10 +221,10 @@ export async function synthesizeInsightReport(
       `Question: ${args.question}`,
       '',
       'Analysis plan:',
-      planText,
+      wrapUntrustedSource(planText),
       '',
       'Computed values (VERIFIED — these are the only numbers you may cite):',
-      computedText || '(tidak ada nilai terhitung)',
+      computedText ? wrapUntrustedSource(computedText) : '(tidak ada nilai terhitung)',
       '',
       `Verify: ${args.verify.summary}`,
     ].join('\n'),

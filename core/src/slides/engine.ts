@@ -13,6 +13,7 @@ import { getLayout, LAYOUTS } from './layouts.ts';
 import { getSlideTemplate, SLIDE_TEMPLATES } from './templates.ts';
 import { exportDeckToPptx } from './export-pptx.ts';
 import { readConfinedFile } from '../path-confinement.ts';
+import { injectionEchoIssuesInValue, wrapUntrustedSource } from '../agent/untrusted.ts';
 import {
   fillDeckSlidesStage,
   generateDeckOutlineStage,
@@ -541,7 +542,7 @@ export class SlideEngine {
       `instruction: ${spec.goal}`,
       ...(spec.constraints.length > 0 ? [`constraints: ${spec.constraints.join(' | ')}`] : []),
       `current deck (title: ${deck.title}):`,
-      JSON.stringify({ slides: summarySlides }, null, 1),
+      wrapUntrustedSource(JSON.stringify({ slides: summarySlides }, null, 1)),
       'Return {"ops":[...]} now.',
     ].join('\n');
 
@@ -551,6 +552,8 @@ export class SlideEngine {
       system,
       user,
       (value) => {
+        const echoIssues = injectionEchoIssuesInValue(value);
+        if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
         const applied = applyDeckOps(deck, value);
         if (!applied.ok) return applied;
         if (applied.value.exportRequested) exportRequested = true;
