@@ -35,6 +35,7 @@ export function GitCheckpoints({ taskId }: { taskId: string | null }) {
   }, [root])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect fetches external data (checkpoint list) and stores the result
     void refresh()
   }, [refresh, revision])
 
