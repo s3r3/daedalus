@@ -792,6 +792,17 @@ describe('DeckOutlinePanel staged refresh (2026-10-09 hang regression)', () => {
     await user.click(retry)
     expect(await screen.findByTestId('deck-generate')).toBeTruthy()
   })
+
+  test('a missing deck is a friendly empty state, not a raw ENOENT with the host path (UAT A1)', async () => {
+    fileMock.mockRejectedValue(new Error("ENOENT: no such file or directory, stat '/home/user/ws/deck/deck.json'"))
+    useDaedalusStore.getState().setWorkspace({ root: '/ws' })
+    render(<DeckOutlinePanel />)
+
+    const panel = await screen.findByTestId('deck-outline')
+    expect(panel.textContent).toContain('This workspace has no deck yet')
+    expect(panel.textContent).not.toContain('ENOENT')
+    expect(panel.textContent).not.toContain('/home/user/ws')
+  })
 })
 
 describe('SlideStage', () => {

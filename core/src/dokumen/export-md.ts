@@ -66,6 +66,7 @@ export async function exportDocumentMarkdown(
     format: 'md',
     path: `.daedalus/documents/${doc.id}/exports/${name}`,
     bytes: Buffer.byteLength(text, 'utf8'),
+    recordCount: doc.sections.length,
     heldBack: flagged,
   };
   doc.exports.push({

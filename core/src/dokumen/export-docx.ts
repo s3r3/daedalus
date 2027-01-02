@@ -27,6 +27,8 @@ export type DocumentExportResult = {
   format: 'docx' | 'pdf';
   path: string;
   bytes: number;
+  /** Sections written into the export (the web report panel prints this; it must never be undefined). */
+  recordCount: number;
   heldBack: number;
 };
 
@@ -108,6 +110,7 @@ export async function exportDocumentDocx(root: string, doc: DocumentState): Prom
     format: 'docx',
     path: `.daedalus/documents/${doc.id}/exports/${name}`,
     bytes: buffer.length,
+    recordCount: doc.sections.length,
     heldBack: flagged,
   };
   doc.exports.push({ format: 'docx', path: result.path, recordCount: doc.sections.length, heldBack: flagged, at: new Date().toISOString() });
@@ -148,6 +151,7 @@ export async function exportDocumentPdf(root: string, doc: DocumentState): Promi
     format: 'pdf',
     path: `.daedalus/documents/${doc.id}/exports/${pdfName}`,
     bytes: 0,
+    recordCount: doc.sections.length,
     heldBack: docx.heldBack,
   };
   doc.exports.push({ format: 'pdf', path: result.path, recordCount: doc.sections.length, heldBack: docx.heldBack, at: new Date().toISOString() });

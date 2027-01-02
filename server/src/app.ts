@@ -383,11 +383,19 @@ export type ApprovalTypePrefs = {
   command: "auto" | "ask";
 };
 
-/** Defaults: auto-approve every tool action (files, edits, commands) — the user asked to run hands-off. Global `autoApprove` still wins and can be switched off per session. */
+/**
+ * Defaults when the visible auto-approve toggle is OFF (approved
+ * defaults, see SessionState.approvalTypes): new files run freely,
+ * modifying an existing file and running a command ask first. The
+ * hands-off default lives in the visible `autoApprove: true` session
+ * default, which forces all three to "auto" — an invisible all-auto
+ * fallback here made unchecking auto-approve in the composer a no-op
+ * for commands (UAT B6: run_command executed with the toggle off).
+ */
 export const DEFAULT_APPROVAL_TYPES: ApprovalTypePrefs = {
   newFile: "auto",
-  modifyFile: "auto",
-  command: "auto",
+  modifyFile: "ask",
+  command: "ask",
 };
 
 /** Effective per-type prefs: legacy global auto-approve wins over everything. */
