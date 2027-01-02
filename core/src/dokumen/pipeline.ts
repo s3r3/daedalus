@@ -1,5 +1,5 @@
 import type { LLMProvider, Message } from '../providers/llm/types.ts';
-import { neutralizeUntrustedDelimiters, withEngineInstructionHierarchy } from '../agent/untrusted.ts';
+import { injectionEchoIssues, neutralizeUntrustedDelimiters, withEngineInstructionHierarchy, wrapUntrustedSource } from '../agent/untrusted.ts';
 import type { DokumenSchema, FieldDef, ParsedSource } from './document.ts';
 import { findProvenance, pageChunks } from './parse.ts';
 import { validateRecord } from './validate.ts';
@@ -142,7 +142,7 @@ export async function classifyStage(provider: LLMProvider, parsed: ParsedSource,
   const result = await structuredCall<{ docType: string }>(
     provider,
     'You classify a document for a structured-extraction engine. Answer with ONLY JSON: {"docType":"<short kind, e.g. invoice, kwitansi, kontrak, laporan, email, surat, formulir, lain-lain>"}. Use the document language where natural.',
-    `First page text:\n${firstPage.slice(0, 3000)}\n\nReturn {"docType": "..."} now.`,
+    `First page text:\n${wrapUntrustedSource(firstPage.slice(0, 3000))}\n\nReturn {"docType": "..."} now.`,
     (value) => {
       if (isObj(value) && typeof value.docType === 'string' && value.docType.trim()) return { ok: true, value: { docType: value.docType.trim().slice(0, 40) } };
       return { ok: false, issues: ['output must be {"docType": "<kind>"}'] };
@@ -167,7 +167,7 @@ export async function proposeSchemaStage(provider: LLMProvider, parsed: ParsedSo
       'For invoices/receipts include, when present: vendor, invoice_number, date, subtotal, tax (ppn), discount, total, due_date.',
       'Never propose a field the sample does not support. 4–14 fields.',
     ].join('\n'),
-    `Document kind: ${docType}\nUser goal: ${goal}\n\nSample text:\n${sample}\n\nReturn {"fields":[...]} now.`,
+    `Document kind: ${docType}\nUser goal: ${goal}\n\nSample text:\n${wrapUntrustedSource(sample)}\n\nReturn {"fields":[...]} now.`,
     validateFieldDefs,
     signal,
   );
@@ -236,7 +236,7 @@ export async function extractSourceStage(
       .map((c) => `--- page ${c.page} ---\n${c.text}`)
       .join('\n')
       .slice(0, 14_000);
-    const reads = await structuredCall(provider, system, `Document text:\n${text}\n\nReturn {"fields":{...}} now.`, readFields, signal);
+    const reads = await structuredCall(provider, system, `Document text:\n${wrapUntrustedSource(text)}\n\nReturn {"fields":{...}} now.`, readFields, signal);
     return [toRecord(reads)];
   }
 
@@ -244,7 +244,7 @@ export async function extractSourceStage(
   const records: ExtractRecord[] = [];
   for (const chunk of pageChunks(parsed)) {
     if (chunk.text.trim().length === 0) continue;
-    const reads = await structuredCall(provider, system, `Page ${chunk.page} text:\n${chunk.text.slice(0, 8000)}\n\nReturn {"fields":{...}} now.`, readFields, signal);
+    const reads = await structuredCall(provider, system, `Page ${chunk.page} text:\n${wrapUntrustedSource(chunk.text.slice(0, 8000))}\n\nReturn {"fields":{...}} now.`, readFields, signal);
     records.push(toRecord(reads, chunk.page));
   }
   return records;
@@ -258,7 +258,7 @@ export async function proposeOutlineStage(provider: LLMProvider, goal: string, s
   return structuredCall<OutlineItem[]>(
     provider,
     'You outline a formal Indonesian document (laporan/makalah/skripsi). Answer with ONLY JSON: {"sections":[{"title":"...","thesisPoints":["...","..."]}]}. 4–10 sections, ordered; the first is the introduction, the last the conclusion.',
-    [`Goal: ${goal}`, ...(sourceSummaries.length > 0 ? [`Available sources:\n${sourceSummaries.join('\n')}`] : []), 'Return {"sections":[...]} now.'].join('\n\n'),
+    [`Goal: ${goal}`, ...(sourceSummaries.length > 0 ? [`Available sources:\n${wrapUntrustedSource(sourceSummaries.join('\n'))}`] : []), 'Return {"sections":[...]} now.'].join('\n\n'),
     (value) => {
       if (!isObj(value) || !Array.isArray(value.sections) || value.sections.length === 0) {
         return { ok: false, issues: ['output must be {"sections":[{title, thesisPoints[]}]} with at least one section'] };
@@ -298,11 +298,13 @@ export async function draftSectionStage(
         : 'No sources were provided for this section. Write sound general-knowledge prose from your own knowledge. Do NOT invent [SRC-n] markers, source names, or specific figures you cannot support; return "citations": []. Formal academic Indonesian, 2–5 paragraphs.',
       ...(input.repairIssues && input.repairIssues.length > 0 ? [`Your previous draft was rejected by the critic for:\n${input.repairIssues.map((i) => `- ${i}`).join('\n')}\nFix exactly those problems.`] : []),
     ].join('\n'),
-    [`Document goal: ${input.goal}`, `Section: ${input.title}`, `Key points:\n${input.thesisPoints.map((p) => `- ${p}`).join('\n')}`, `Sources:\n${materialText || '(no sources provided — write from general knowledge; fabricate no citations)'}`, 'Return {"prose": "...", "citations": [...]} now.'].join('\n\n'),
+    [`Document goal: ${input.goal}`, `Section: ${input.title}`, `Key points:\n${input.thesisPoints.map((p) => `- ${p}`).join('\n')}`, `Sources:\n${materialText ? wrapUntrustedSource(materialText) : '(no sources provided — write from general knowledge; fabricate no citations)'}`, 'Return {"prose": "...", "citations": [...]} now.'].join('\n\n'),
     (value) => {
       if (!isObj(value) || typeof value.prose !== 'string' || value.prose.trim().length < 40) {
         return { ok: false, issues: ['output must be {"prose": "<substantial section text>", "citations": [...]}'] };
       }
+      const echoIssues = injectionEchoIssues(value.prose);
+      if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
       const citations = Array.isArray(value.citations) ? value.citations.filter((c): c is string => typeof c === 'string') : [];
       return { ok: true, value: { prose: value.prose.trim(), citations } };
     },
@@ -340,7 +342,7 @@ export async function criticStage(
       'Reject (ok:false) when: a claim CONTRADICTS a provided source; a claim cites a source that does not support it; the prose fabricates [SRC-n] markers for sources not provided; or the section drifts off its title.',
       'General-knowledge prose WITHOUT citation markers is acceptable — it will be labeled citation-free, which is honest. Do NOT reject merely because prose is uncited or because the provided sources are irrelevant to it.',
     ].join('\n'),
-    [`Section: ${input.title}`, `Prose:\n${input.prose}`, `Sources:\n${input.materials.map((m) => `[${m.id}] ${m.title}\n${m.text.slice(0, 2500)}`).join('\n\n') || '(none provided)'}`, 'Return {"ok": ..., "issues": [...]} now.'].join('\n\n'),
+    [`Section: ${input.title}`, `Prose:\n${input.prose}`, `Sources:\n${input.materials.length > 0 ? wrapUntrustedSource(input.materials.map((m) => `[${m.id}] ${m.title}\n${m.text.slice(0, 2500)}`).join('\n\n')) : '(none provided)'}`, 'Return {"ok": ..., "issues": [...]} now.'].join('\n\n'),
     (value) => {
       if (!isObj(value) || typeof value.ok !== 'boolean') return { ok: false, issues: ['output must be {"ok":boolean,"issues":[...]}'] };
       return { ok: true, value: { ok: value.ok, issues: Array.isArray(value.issues) ? value.issues.filter((i): i is string => typeof i === 'string') : [] } };
