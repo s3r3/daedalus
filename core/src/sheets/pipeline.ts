@@ -1,5 +1,5 @@
 import type { ContentBlock, LLMProvider, Message } from '../providers/llm/types.ts';
-import { neutralizeUntrustedDelimiters, withEngineInstructionHierarchy } from '../agent/untrusted.ts';
+import { injectionEchoIssuesInValue, neutralizeUntrustedDelimiters, withEngineInstructionHierarchy, wrapUntrustedSource } from '../agent/untrusted.ts';
 import { MAX_SHEETS, tileIssues, type BlueprintColumn, type SheetBlueprint } from './workbook.ts';
 
 /** Text of a provider message (string or text blocks) — local copy, no cross-domain import. */
@@ -206,6 +206,8 @@ export function validateBlueprint(value: unknown, goal: string): Verdict<SheetBl
     assumptions.push({ name: raw.name.trim(), value: v, ...(typeof raw.note === 'string' ? { note: raw.note } : {}) });
   }
   if (issues.length > 0) return { ok: false, issues };
+  const echoIssues = injectionEchoIssuesInValue({ title, sheets, assumptions, dashboard, notes: value.notes });
+  if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
   void title;
   return {
     ok: true,
@@ -273,10 +275,12 @@ export async function generateBlueprintStage(
         `Source file: ${s.path}`,
         ...s.sheets.map((sh) => `  Sheet "${sh.name}": ${sh.rows} rows × ${sh.cols} cols; headers: ${sh.headers.join(' | ') || '(none detected)'}; sample rows: ${sh.sampleRows.map((r) => r.join(' | ')).join(' ;; ') || '(none)'}`),
       ].join('\n')).join('\n');
+  // Imported-file headers/sample rows and the existing workbook's
+  // cell text are source material, not instructions.
   const user = [
     `Goal: ${input.goal}`,
-    input.existingSummary ? `Existing workbook summary:\n${input.existingSummary}` : '',
-    sourceText,
+    input.existingSummary ? `Existing workbook summary:\n${wrapUntrustedSource(input.existingSummary)}` : '',
+    input.sourceSummaries.length === 0 ? sourceText : wrapUntrustedSource(sourceText),
   ].filter(Boolean).join('\n\n');
   const blueprint = await structuredCall<SheetBlueprint & { title: string }>(
     provider,
@@ -323,6 +327,7 @@ export function validateFillRows(value: unknown, inputColumns: BlueprintColumn[]
   }
   if (rows.length === 0) issues.push('rows must not be empty');
   if (rows.length > MAX_FILL_ROWS) issues.push(`at most ${MAX_FILL_ROWS} rows per fill`);
+  if (issues.length === 0) issues.push(...injectionEchoIssuesInValue(rows));
   return issues.length ? { ok: false, issues } : { ok: true, value: { rows } };
 }
 

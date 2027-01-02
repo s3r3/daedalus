@@ -1,5 +1,6 @@
 import type { LLMProvider } from '../providers/llm/types.ts';
 import { structuredCall } from './pipeline.ts';
+import { injectionEchoIssuesInValue, wrapUntrustedSource } from '../agent/untrusted.ts';
 import { indexToCol } from './refs.ts';
 import type { DatasetProfile } from './analysis-profile.ts';
 
@@ -267,7 +268,10 @@ export function validateAnalysisPlan(value: unknown, profiles: DatasetProfile[])
   }
 
   if (issues.length > 0) return { ok: false, issues };
-  return { ok: true, value: { question, metrics, groupBys, comparisons, charts, assumptions, steps } };
+  const plan = { question, metrics, groupBys, comparisons, charts, assumptions, steps };
+  const echoIssues = injectionEchoIssuesInValue(plan);
+  if (echoIssues.length > 0) return { ok: false, issues: echoIssues };
+  return { ok: true, value: plan };
 }
 
 /* ------------------------------------------------------- two calls */
@@ -306,7 +310,7 @@ export async function classifyAnalysisIntent(
   return structuredCall<{ complexity: AnalysisComplexity }>(
     provider,
     CLASSIFY_SYSTEM,
-    [`Question: ${question}`, '', 'Dataset:', profileGrounding(profiles)].join('\n'),
+    [`Question: ${question}`, '', 'Dataset:', wrapUntrustedSource(profileGrounding(profiles))].join('\n'),
     (value) => {
       if (!isObj(value) || !['simple', 'moderate', 'complex'].includes(String(value.complexity))) {
         return { ok: false, issues: ['expected {"complexity": "simple"|"moderate"|"complex"}'] };
@@ -338,7 +342,7 @@ export async function generateAnalysisPlan(
   return structuredCall<AnalysisPlan>(
     provider,
     PLAN_SYSTEM,
-    [`Question: ${question}`, '', 'Dataset profile (grounding — only these columns exist):', profileGrounding(profiles)].join('\n'),
+    [`Question: ${question}`, '', 'Dataset profile (grounding — only these columns exist):', wrapUntrustedSource(profileGrounding(profiles))].join('\n'),
     (value) => validateAnalysisPlan(value, profiles),
     signal,
   );
