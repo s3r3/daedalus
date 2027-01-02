@@ -2525,6 +2525,11 @@ export class TaskRunner {
           thinking: options.thinking ?? this.#options.thinking ?? settingsThinking(this.#settings),
           thinkingLevel: options.thinkingLevel ?? this.#options.thinkingLevel,
           autoApprove: options.autoApprove,
+          // Per-task tool rules inherit: a deny the user set on the
+          // parent must not be bypassable by delegating to a child
+          // (live closing verify 2027-01-02: deny write_file +
+          // run_command, child created the file via run_command).
+          toolRules: options.toolRules,
           maxIterations: child.budget?.max_iterations,
           maxErrors: child.budget?.max_errors,
         });

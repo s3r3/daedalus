@@ -658,6 +658,34 @@ describe('token accounting', () => {
     expect(recordedUsage).toEqual({ requests: 2, reported: 2, input_tokens: 100, output_tokens: 10, total_tokens: 110 });
   });
 
+  test('child inherits parent toolRules deny (delegation cannot bypass it)', async () => {
+    const root = temp('daedalus-child-rules-ws-');
+    const home = temp('daedalus-child-rules-home-');
+    const { provider } = routedProvider([
+      {
+        match: 'CHILD-RULES',
+        steps: [
+          { tool: 'write_file', args: { path: 'child-rules.txt', content: 'ok' } },
+          { text: 'done: child attempted the write' },
+        ],
+      },
+      {
+        match: 'PARENT-RULES',
+        steps: [
+          { tool: SPAWN_SUBAGENT_TOOL_NAME, args: { goal: 'CHILD-RULES create child-rules.txt', description: 'child write' } },
+          { text: 'done: delegated' },
+        ],
+      },
+    ]);
+    const { runner } = makeRunner(root, home, provider);
+    await runner.run({
+      goal: 'PARENT-RULES\ndone: delegated',
+      mode: 'auto',
+      toolRules: { allow: [], ask: [], deny: ['write_file', 'run_command'] },
+    });
+    expect(existsSync(join(root, 'child-rules.txt'))).toBe(false);
+  });
+
   test('no usage reported → token fields omitted, request count still honest', async () => {
     const root = temp('daedalus-nousage-ws-');
     const home = temp('daedalus-nousage-home-');
