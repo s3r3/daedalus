@@ -741,7 +741,7 @@ describe('report panels', () => {
   })
 
   test('download report button produces a markdown blob download', () => {
-    const createObjectURL = vi.fn((_blob: Blob) => 'blob:mock')
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:mock')
     const revokeObjectURL = vi.fn()
     Object.assign(URL, { createObjectURL, revokeObjectURL })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
