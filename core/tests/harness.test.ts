@@ -43,6 +43,15 @@ describe('ExecutionHarness — approval gate + broker', () => {
     expect(h.getAuditTrail('t1').map((e) => e.type)).toEqual(['tool_dispatch_started', 'approval_requested', 'approval_granted', 'tool_dispatch_completed']);
   });
 
+  test('run_command approval key action is execute, not write (UAT B6)', async () => {
+    const root = workspace();
+    let requested: ApprovalRequestInfo | undefined;
+    const { h } = harness({ defaultApprovalPolicy: 'ask' }, async (info) => { requested = info; return { decision: 'grant' }; });
+    const result = await h.execute(call('run_command', { command: 'echo', args: ['hi'] }), runCommandTool, ctx(root));
+    expect(result.status).toBe('ok');
+    expect(requested?.key).toMatchObject({ tool: 'run_command', action: 'execute' });
+  });
+
   test('policy ask denies without executing and records the decision', async () => {
     const root = workspace();
     const { h } = harness({ defaultApprovalPolicy: 'ask' }, async () => ({ decision: 'deny' }));

@@ -27,8 +27,22 @@ export default defineConfig({
       // (slides, sheets, dokumen, research) were missing before this.
       '/slides': { target: gateway, changeOrigin: true },
       '/sheets': { target: gateway, changeOrigin: true },
-      '/dokumen': { target: gateway, changeOrigin: true },
-      '/research': { target: gateway, changeOrigin: true },
+      // '/dokumen' and '/research' are BOTH API prefixes and web domain
+      // routes (state/prefs.ts pathForDomain): a browser navigation to
+      // exactly those paths (refresh / deep link on the Document or
+      // Research tab) must serve the SPA, not proxy to the API, which
+      // answered raw JSON {"error":"not_found"} (UAT A2). API calls
+      // always carry a sub-path or a non-HTML Accept, so they still proxy.
+      '/dokumen': {
+        target: gateway,
+        changeOrigin: true,
+        bypass: (req) => (req.url === '/dokumen' && req.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+      },
+      '/research': {
+        target: gateway,
+        changeOrigin: true,
+        bypass: (req) => (req.url === '/research' && req.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+      },
       '/terminals': { target: gateway, changeOrigin: true },
       '/conversations': { target: gateway, changeOrigin: true },
       '/extensions': { target: gateway, changeOrigin: true },

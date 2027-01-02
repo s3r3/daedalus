@@ -93,7 +93,16 @@ export function useDeck(): UseDeckResult {
       .catch((readError: unknown) => {
         if (cancelled) return
         setDeck(null)
-        setError(`Could not read deck/deck.json yet: ${messageOf(readError)}`)
+        // A workspace without a deck yet is the normal empty state, not
+        // an error: surfacing the raw ENOENT (with the absolute host
+        // path) in the outline panel and stage read as a failure on
+        // first open (UAT A1). Real read failures still surface.
+        const message = messageOf(readError)
+        setError(
+          /ENOENT|no such file|not[_ ]found/i.test(message)
+            ? 'This workspace has no deck yet — ask the agent to create one via the chat.'
+            : `Could not read deck/deck.json yet: ${message}`,
+        )
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

@@ -426,7 +426,16 @@ export class ExecutionHarness {
   }
 
   async execute(call: ToolCall, tool: ToolDefinition, context: HarnessContext): Promise<ToolResult> {
-    const action: PermissionKey['action'] = tool.mutating ? 'write' : tool.name === 'run_command' ? 'execute' : 'read';
+    // Executing tools are also mutating, so classify them FIRST: the
+    // old order labelled every run_command approval "action: write"
+    // and the server's per-type "command" approval pref (keyed on
+    // action === 'execute') could never apply (UAT B6).
+    const action: PermissionKey['action'] =
+      tool.name === 'run_command' || tool.name === 'command_kill' || tool.name === 'export_deck'
+        ? 'execute'
+        : tool.mutating
+          ? 'write'
+          : 'read';
     const key: PermissionKey = { taskId: context.taskId, tool: tool.name, action, path: pathFromArgs(call.args), callId: call.id };
     this.#record('tool_dispatch_started', context.taskId, tool.name, key.path);
     const evaluated = this.#config.policyFor ? this.#config.policyFor(key, tool, call) : tool.mutating || action === 'execute' ? this.#config.defaultApprovalPolicy : 'auto';
