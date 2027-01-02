@@ -7,6 +7,7 @@ import { Separator } from '../ui/separator'
 import { api } from '../../api/client'
 import { useDaedalusStore } from '../../state/taskStore'
 import { saveActiveConversationId } from '../../state/prefs'
+import { pickRestoreTask } from '../../state/restore-task'
 import { latestContextPercent, pendingApprovals, pendingQuestions, taskStatus } from '../../state/selectors'
 import { useTaskEvents } from '../../state/hooks'
 import { DomainSwitch } from './domain-switch'
@@ -23,6 +24,8 @@ export function TopBar() {
   const reconnectAttempt = useDaedalusStore((state) => state.reconnectAttempt)
   const tasks = useDaedalusStore((state) => state.tasks)
   const taskId = useDaedalusStore((state) => state.taskId)
+  const conversationId = useDaedalusStore((state) => state.conversation?.id)
+  const workspaceRoot = useDaedalusStore((state) => state.workspace.root)
   const composer = useDaedalusStore((state) => state.composer)
   const session = useDaedalusStore((state) => state.session)
   const thinkingLevelLabel = session?.thinkingLevel ?? (session?.thinking === false ? 'off' : 'medium')
@@ -98,13 +101,30 @@ export function TopBar() {
   const status = taskStatus(taskEvents, pendingApprovals(taskEvents).length, pendingQuestions(taskEvents).length)
   const contextPercent = useMemo(() => latestContextPercent(taskEvents), [taskEvents])
 
+  // Refresh mid-task must reattach to the running task instead of
+  // showing a false idle while it runs/finishes on the server (UAT
+  // F25). Attempted only until it succeeds or the conversation is
+  // known to have no task — after that, "new chat" clearing the
+  // selection is the user's choice and is never overridden.
+  const restoreAttempted = useRef(false)
   useEffect(() => {
     let cancelled = false
     const loadTasks = (): void => {
       api
         .listTasks()
         .then((response) => {
-          if (!cancelled) setTasks(response.tasks)
+          if (cancelled) return
+          setTasks(response.tasks)
+          if (restoreAttempted.current) return
+          const store = useDaedalusStore.getState()
+          if (store.taskId) { restoreAttempted.current = true; return }
+          const candidate = pickRestoreTask(response.tasks, store.conversation?.id, store.workspace.root)
+          if (candidate) {
+            restoreAttempted.current = true
+            store.setTask(candidate.id)
+          } else if (store.conversation) {
+            restoreAttempted.current = true
+          }
         })
         .catch(() => undefined)
     }
@@ -117,7 +137,7 @@ export function TopBar() {
       cancelled = true
       clearInterval(timer)
     }
-  }, [setTasks])
+  }, [setTasks, conversationId, workspaceRoot])
 
   useEffect(() => {
     if (!taskId) return

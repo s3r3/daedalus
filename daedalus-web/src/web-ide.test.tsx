@@ -117,6 +117,6 @@ describe('ExtensionsPanel', () => {
     expect(screen.getByTestId('extensions-panel').textContent).toContain('oracle')
     expect(screen.getByTestId('extensions-panel').textContent).toContain('(global · claude)')
     expect(screen.getByTestId('extensions-panel').textContent).toContain('fake-lsp')
-    expect(extensionsStatus).toHaveBeenCalledWith('/workspace')
+    expect(extensionsStatus).toHaveBeenCalledWith('/workspace', false)
   })
 })

@@ -1012,7 +1012,8 @@ export const api = {
     return request<DeckAssetUploadResult>('/slides/deck/asset', { method: 'POST', body: form })
   },
 
-  extensionsStatus: (root: string) => request<ExtensionStatus>(`/extensions/status${query({ root })}`),
+  extensionsStatus: (root: string, fresh = false) =>
+    request<ExtensionStatus>(`/extensions/status${query({ root, ...(fresh ? { fresh: '1' } : {}) })}`),
 
   /** Enable/disable one skill for a workspace (writes the shared .daedalus/skills.json). */
   toggleSkill: (input: { root: string; name: string; disabled: boolean }) =>

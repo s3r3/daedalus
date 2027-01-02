@@ -1826,11 +1826,14 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
 const EXTENSION_STATUS_CACHE_MS = 5_000;
 const MCP_STATUS_TIMEOUT_MS = 2_000;
 
-async function extensionStatus(ctx: AppContext, rootValue: unknown): Promise<ExtensionStatus> {
+async function extensionStatus(ctx: AppContext, rootValue: unknown, fresh = false): Promise<ExtensionStatus> {
   const root = resolveAllowedRoot(ctx, rootValue);
   ctx.extensionStatusCache ??= new Map();
+  // An explicit refresh must re-probe: serving the 5s cache made the
+  // Extensions panel claim "connected · 1 tools" right after the user
+  // changed an MCP description and pressed refresh (UAT E20).
   const cached = ctx.extensionStatusCache.get(root);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (!fresh && cached && cached.expiresAt > Date.now()) return cached.value;
 
   const [mcpConfig, skillInventory, agentRegistry, lspConfig] = await Promise.all([
     loadMcpConfig(root),
@@ -2242,6 +2245,22 @@ async function createTaskCore(
     const goal = typeof parsed.goal === "string" ? parsed.goal.trim() : "";
     if (goal === "") {
       return { status: 400, body: { error: "goal_required", request_id: requestId } };
+    }
+    // Kill switch engaged: refuse BEFORE creating a task. Letting the
+    // runner throw instead settled the task as a generic
+    // "runner berhenti tanpa hasil akhir" failure with no hint that the
+    // kill switch was the reason (UI/UX UAT E19, 2027-01-02). A named
+    // 409 lets the composer show the real reason and keep the prompt.
+    const killSwitch = readKillSwitch(ctx.store.root);
+    if (killSwitch.engaged) {
+      return {
+        status: 409,
+        body: {
+          error: "kill_switch_engaged",
+          message: "Kill switch is engaged — agent execution is stopped and new tasks are refused. Resume it (the \"resume\" button in the top bar) before submitting.",
+          request_id: requestId,
+        },
+      };
     }
     if (parsed.mode !== undefined && !parseMode(parsed.mode)) {
       return { status: 400, body: { error: "invalid_mode", modes: AGENT_MODES, request_id: requestId } };
@@ -4218,7 +4237,7 @@ export function createApp(ctx: AppContext) {
     if (method === "GET" && url.pathname === "/extensions/status") {
       void (async () => {
         try {
-          const status = await extensionStatus(ctx, url.searchParams.get("root") || ctx.session.workspaceRoot || ctx.cwd);
+          const status = await extensionStatus(ctx, url.searchParams.get("root") || ctx.session.workspaceRoot || ctx.cwd, url.searchParams.get("fresh") === "1");
           sendJson(res, 200, status);
         } catch (error) {
           sendJson(res, errorStatus(error), { error: errorMessage(error), request_id: requestId });
