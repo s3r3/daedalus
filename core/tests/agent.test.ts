@@ -447,7 +447,9 @@ describe('AgentLoop ask/plan prose repair', () => {
     const state = await loop.run('What is the answer?\ndone: answer given');
     cleanup();
     expect(state.status).toBe('done');
-    expect(calls).toBe(3);
+    // Ask `done:` IS the deliverable: no extra turn re-asking it
+    // (live closing verify: bare-observation return looped 25 turns).
+    expect(calls).toBe(2);
     // The turn after the prose reply carried the Ask-mode repair directive.
     expect(requests[1]).toContain('In Ask mode, either call a read tool next');
   });

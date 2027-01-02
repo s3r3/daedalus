@@ -164,6 +164,24 @@ describe('RepetitionBreaker unit', () => {
   });
 });
 
+describe('RepetitionBreaker window (alternating loop, live closing verify)', () => {
+  test('same answer interleaved with paraphrases trips at threshold+1 in window', () => {
+    const breaker = new RepetitionBreaker();
+    const seq = [
+      'done: BANANA42',
+      'The magic word BANANA42 is confirmed in README.md. No changes needed.',
+      'done: BANANA42',
+      'The README.md contains the magic word. The magic word is BANANA42.',
+      'done: BANANA42',
+      'The magic word BANANA42 is confirmed in README.md. Task complete.',
+    ];
+    for (const text of seq) expect(breaker.observeResponse(text)?.tripped).toBe(false);
+    const tripped = breaker.observeResponse('done: BANANA42');
+    expect(tripped?.tripped).toBe(true);
+    expect(tripped?.streak).toBe(4);
+  });
+});
+
 describe('TaskTokenCap unit', () => {
   test('warns once at 80%, exceeds at 100%, 0 disables', () => {
     const cap = new TaskTokenCap(1000);
@@ -172,6 +190,8 @@ describe('TaskTokenCap unit', () => {
     expect(cap.observe(100)).toMatchObject({ total: 900, warning: false, exceeded: false });
     expect(cap.observe(100)).toMatchObject({ total: 1000, exceeded: true });
     expect(new TaskTokenCap(0).observe(10_000_000).exceeded).toBe(false);
+    // One response jumping past both marks still warns (then stops).
+    expect(new TaskTokenCap(1000).observe(1500)).toMatchObject({ warning: true, exceeded: true });
   });
 });
 

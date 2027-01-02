@@ -13,7 +13,9 @@
  * This breaker watches three repetition shapes, all on normalized
  * hashes so cosmetic variation does not evade it:
  *   1. Whole assistant responses: the same (or near-identical, word-set
- *      Jaccard ≥ 0.85) text-only response `threshold` times in a row.
+ *      Jaccard ≥ 0.85) text-only response `threshold` times in a row,
+ *      or the same response `threshold + 1` times inside a 10-response
+ *      window (alternating paraphrases must not reset the streak).
  *      Responses carrying tool calls are NOT counted here — a repeated
  *      preamble before different tool calls is normal work; identical
  *      tool calls are shape 3.
@@ -137,6 +139,12 @@ export class RepetitionBreaker {
   #responseHash: string | undefined;
   #responseWords: Set<string> | undefined;
   #responseStreak = 0;
+  /** Recent text-response hashes (live closing verify 2027-01-02: the
+   * looping model alternated `done: BANANA42` with paraphrases, so a
+   * consecutive-only streak reset every other turn and 25 turns /
+   * 227k billed tokens burned). A hash recurring threshold+1 times
+   * inside this window trips even when interleaved. */
+  #responseWindow: string[] = [];
   #toolSignature: string | undefined;
   #toolStreak = 0;
 
@@ -197,10 +205,14 @@ export class RepetitionBreaker {
       this.#responseWords = words;
       this.#responseStreak = 1;
     }
+    this.#responseWindow.push(hash);
+    if (this.#responseWindow.length > 10) this.#responseWindow.shift();
+    const windowCount = this.#responseWindow.filter((h) => h === hash).length;
+    const windowTripped = windowCount >= this.#threshold + 1;
     return {
-      tripped: this.#responseStreak >= this.#threshold,
+      tripped: this.#responseStreak >= this.#threshold || windowTripped,
       kind: 'response',
-      streak: this.#responseStreak,
+      streak: Math.max(this.#responseStreak, windowCount),
       // Set in both branches above (kept reference or fresh streak).
       hash: this.#responseHash ?? hash,
       threshold: this.#threshold,
@@ -290,7 +302,7 @@ export class TaskTokenCap {
 
   observe(tokens: number): TokenCapObservation {
     if (Number.isFinite(tokens) && tokens > 0) this.#total += Math.floor(tokens);
-    const warning = this.enabled && !this.#warned && this.#total >= this.#cap * TOKEN_CAP_WARNING_FRACTION && this.#total < this.#cap;
+    const warning = this.enabled && !this.#warned && this.#total >= this.#cap * TOKEN_CAP_WARNING_FRACTION;
     if (warning) this.#warned = true;
     return { total: this.#total, cap: this.#cap, warning, exceeded: this.enabled && this.#total >= this.#cap };
   }
