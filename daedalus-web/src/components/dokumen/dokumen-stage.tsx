@@ -507,10 +507,16 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
     return () => clearInterval(timer)
   }, [preview?.status, refreshPreview])
 
-  // A fresh render (new key) starts at page 1.
+  // A fresh render (new key) starts at page 1. The first load is not a
+  // fresh render: resetting then can flush after the user already paged
+  // and yank them back to page 1.
+  const previewKeyRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
-    setPageIndex(0)
+    const previous = previewKeyRef.current
+    previewKeyRef.current = preview?.key
+    if (previous !== undefined && previous !== preview?.key) {
+      setPageIndex(0)
+    }
   }, [preview?.key])
 
   // The engine the server selected for this machine, named in the

@@ -304,7 +304,7 @@ describe('dokumen pratinjau (Tulis | Pratinjau)', () => {
     expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Page 1 of 2')
     expect(screen.getByTestId('dokumen-preview-caption').textContent).toContain('LibreOffice')
     fireEvent.click(screen.getByTestId('dokumen-preview-next'))
-    expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Page 2 of 2')
+    await waitFor(() => expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Page 2 of 2'))
     fireEvent.click(screen.getByTestId('dokumen-preview-render'))
     await waitFor(() => expect(dokumenPreviewRender).toHaveBeenCalledWith('/ws', 'compose'))
   })
