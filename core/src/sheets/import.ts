@@ -10,7 +10,24 @@ import { newSheet, newWorkbook } from './store.ts';
  * from XLSX are preserved verbatim so the Verify gate can judge them.
  */
 
+export function detectCsvDelimiter(text: string): string {
+  const firstLine = text.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
+  let best = ',';
+  let bestCount = 0;
+  for (const candidate of [',', ';', '\t', '|']) {
+    let count = 0;
+    let quoted = false;
+    for (const ch of firstLine) {
+      if (ch === '"') quoted = !quoted;
+      else if (!quoted && ch === candidate) count += 1;
+    }
+    if (count > bestCount) { best = candidate; bestCount = count; }
+  }
+  return best;
+}
+
 export function parseCsvText(text: string): string[][] {
+  const delimiter = detectCsvDelimiter(text);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -27,7 +44,7 @@ export function parseCsvText(text: string): string[][] {
       continue;
     }
     if (ch === '"') { inQuotes = true; continue; }
-    if (ch === ',') { pushField(); continue; }
+    if (ch === delimiter) { pushField(); continue; }
     if (ch === '\n') { pushRow(); continue; }
     if (ch === '\r') continue;
     field += ch;

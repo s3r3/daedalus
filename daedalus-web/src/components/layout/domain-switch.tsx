@@ -36,7 +36,7 @@ export function DomainSwitch() {
       data-testid="domain-switch"
       role="group"
       aria-label="product domain"
-      className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5"
+      className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md border border-line bg-surface p-0.5"
     >
       {OPTIONS.map(({ domain: value, label, Icon }) => {
         const active = domain === value
@@ -46,6 +46,7 @@ export function DomainSwitch() {
             type="button"
             data-testid={`domain-${value}`}
             aria-pressed={active}
+            aria-label={label}
             onClick={() => choose(value)}
             className={cn(
               'inline-flex h-6 items-center gap-1 rounded px-2 text-xs font-semibold transition-colors',
@@ -53,7 +54,7 @@ export function DomainSwitch() {
             )}
           >
             <Icon className="size-3.5" aria-hidden />
-            {label}
+            <span className="hidden min-[480px]:inline">{label}</span>
           </button>
         )
       })}

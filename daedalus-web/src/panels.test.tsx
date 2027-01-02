@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Event } from '@daedalus/core'
 import { useDaedalusStore } from './state/taskStore'
@@ -738,6 +738,25 @@ describe('report panels', () => {
     )
     expect(textOf(screen.getByTestId('final-report-panel'))).toContain('success')
     expect(textOf(screen.getByTestId('report-metrics'))).toContain('tool calls')
+  })
+
+  test('download report button produces a markdown blob download', () => {
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:mock')
+    const revokeObjectURL = vi.fn()
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    render(
+      <FinalReportView
+        report={{ task_id: 'task-1', outcome: 'success', diff: '+ok', evidence: ['build: pass'], metrics: { turns: 1 } }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('report-download'))
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    const blob = createObjectURL.mock.calls[0]![0]
+    expect(blob.type).toBe('text/markdown')
+    expect(blob.size).toBeGreaterThan(0)
+    expect(click).toHaveBeenCalledTimes(1)
+    click.mockRestore()
   })
 
   test('the final report shows an empty state until there is a report', () => {

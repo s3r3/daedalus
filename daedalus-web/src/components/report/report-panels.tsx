@@ -120,6 +120,31 @@ export function FinalReportView({ report }: { report: FinalReport | null }) {
 
   // No second diff renderer: the Changes surface is the single place
   // diffs render. This button just brings it into view.
+  const downloadReport = (): void => {
+    if (!derived) return
+    const lines = [
+      `# Final report — ${taskId}`,
+      '',
+      `Outcome: ${derived.outcome}`,
+      ...(outcome ? [`Reason: ${outcome.reason}`] : []),
+      '',
+      '## Metrics',
+      ...Object.entries(derived.metrics).map(([key, value]) => `- ${METRIC_LABELS[key] ?? key}: ${value}`),
+      '',
+      '## Evidence',
+      ...derived.evidence.map((item) => `- ${item}`),
+      ...(derived.diff ? ['', '## Diff', '', '```diff', derived.diff, '```'] : []),
+      '',
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `daedalus-report-${taskId}.md`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
   const scrollToChanges = (): void => {
     document.querySelector('[data-testid="changes-panel"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -178,6 +203,9 @@ export function FinalReportView({ report }: { report: FinalReport | null }) {
           </div>
         ) : null}
 
+        <Button variant="outline" size="sm" className="self-start" onClick={downloadReport} data-testid="report-download">
+          download report (.md)
+        </Button>
         {patch.length > 0 ? (
           <Button variant="outline" size="sm" className="self-start" onClick={scrollToChanges} data-testid="report-view-changes">
             view diff in changes ({derived.metrics.files_changed ?? 0} files)

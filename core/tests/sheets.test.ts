@@ -272,6 +272,30 @@ describe('import', () => {
     expect(sheet.cells['B2']).toEqual({ v: 1000 });
     expect(sheet.cells['C2']).toEqual({ v: 0.11 });
   });
+  test('large CSV (12000 rows) imports fully', () => {
+    const lines = ['id,name,amount'];
+    for (let n = 1; n <= 12000; n += 1) lines.push(`${n},item-${n},${n * 10}`);
+    const wb = importCsvToWorkbook('Large', lines.join('\n'), { createdBy: 'test' });
+    const cells = wb.sheets[0]!.cells;
+    expect(cells['A12001']?.v).toBe(12000);
+    expect(cells['C12001']?.v).toBe(120000);
+  });
+
+  test('dirty CSV: semicolon delimiter, empty columns, mixed types', () => {
+    const wb = importCsvToWorkbook('Dirty', 'name;;amount;active\nAlpha;;1.500,5;true\nBeta;;not-a-number;false\n;;42;\n', { createdBy: 'test' });
+    const cells = wb.sheets[0]!.cells;
+    expect(cells['A2']?.v).toBe('Alpha');
+    expect(cells['B2']).toBeUndefined();
+    expect(cells['C2']?.v).toBe(1500.5);
+    expect(cells['D2']?.v).toBe(true);
+    expect(cells['C3']?.v).toBe('not-a-number');
+    expect(cells['C4']?.v).toBe(42);
+  });
+
+  test('dirty CSV: tab delimiter detected', () => {
+    const rows = parseCsvText('a\tb\n1\t2\n');
+    expect(rows).toEqual([['a', 'b'], ['1', '2']]);
+  });
 
   test('XLSX import preserves formulas for the verify gate', async () => {
     const source = new ExcelJS.Workbook();
