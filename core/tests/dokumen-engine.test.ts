@@ -135,6 +135,16 @@ async function runExtract(root: string, scenario: Scenario = {}): Promise<Dokume
 }
 
 describe('Ekstrak pipeline (golden invoice, per-field ground truth)', () => {
+  test('extract with no sources warns instead of reporting empty success (UAT A2)', async () => {
+    const root = tmpRoot();
+    const engine = new DokumenEngine(scriptedProvider(), { webTools: offlineWeb });
+    const summary = await engine.run(root, 'write a chapter about agents', { subMode: 'ekstrak', sources: [] });
+    expect(summary).toContain('Warning: extraction produced nothing');
+    expect(summary).toContain('switch to Compose');
+    const doc = (await readActiveDocument(root))!;
+    expect(doc.records).toHaveLength(0);
+  });
+
   test('extracts, normalizes, reconciles and auto-clears a clean invoice', async () => {
     const root = tmpRoot();
     await runExtract(root);

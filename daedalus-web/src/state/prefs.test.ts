@@ -10,6 +10,8 @@ import {
   pathForDomain,
   loadColumnWidths,
   loadComposerPrefs,
+  loadDokumenSubMode,
+  saveDokumenSubMode,
   saveChatHeight,
   saveColumnWidths,
   saveComposerPrefs,
@@ -201,5 +203,22 @@ describe('panel layout prefs (chat height + column widths)', () => {
     expect(loadColumnWidths()).toEqual({ left: 240, right: 560 })
     localStorage.setItem(COLUMN_WIDTHS_KEY, '{broken')
     expect(loadColumnWidths()).toEqual({ left: 320, right: 400 })
+  })
+})
+
+
+describe('dokumen sub-mode persistence (UAT A2)', () => {
+  test('compose survives reload; default and garbage fall back to extract', () => {
+    expect(loadDokumenSubMode()).toBe('ekstrak')
+    saveDokumenSubMode('susun')
+    expect(loadDokumenSubMode()).toBe('susun')
+    localStorage.setItem('daedalus.web.dokumen-submode.v1', 'bogus')
+    expect(loadDokumenSubMode()).toBe('ekstrak')
+  })
+
+  test('store setter persists the sub-mode', () => {
+    useDaedalusStore.getState().setDokumenOptions({ subMode: 'susun' })
+    expect(loadDokumenSubMode()).toBe('susun')
+    expect(useDaedalusStore.getState().dokumenOptions.subMode).toBe('susun')
   })
 })

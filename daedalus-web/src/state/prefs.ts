@@ -125,6 +125,29 @@ export function loadDomain(storage: Storage | undefined = defaultStorage()): Web
   }
 }
 
+export type DokumenSubMode = 'ekstrak' | 'susun'
+
+export const DOKUMEN_SUBMODE_KEY = 'daedalus.web.dokumen-submode.v1'
+
+/** Document sub-mode (Extract/Compose) survives reload (UAT A2). */
+export function loadDokumenSubMode(storage: Storage | undefined = defaultStorage()): DokumenSubMode {
+  if (!storage) return 'ekstrak'
+  try {
+    return storage.getItem(DOKUMEN_SUBMODE_KEY) === 'susun' ? 'susun' : 'ekstrak'
+  } catch {
+    return 'ekstrak'
+  }
+}
+
+export function saveDokumenSubMode(subMode: DokumenSubMode, storage: Storage | undefined = defaultStorage()): void {
+  if (!storage) return
+  try {
+    storage.setItem(DOKUMEN_SUBMODE_KEY, subMode)
+  } catch {
+    /* unavailable storage just keeps the sub-mode session-local */
+  }
+}
+
 export function saveDomain(domain: WebDomain, storage: Storage | undefined = defaultStorage()): void {
   if (!storage || !DOMAINS.has(domain)) return
   try {
