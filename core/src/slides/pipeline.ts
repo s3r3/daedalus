@@ -259,16 +259,16 @@ export function normalizeBrief(brief: DeckBrief): NormalizedBrief {
   const topic = typeof brief.topic === 'string' ? brief.topic.trim() : '';
   if (!topic) throw new SlidePipelineError('topic must be a non-empty string');
   if (brief.templateId !== undefined && !getSlideTemplate(brief.templateId)) {
-    throw new SlidePipelineError(`unknown templateId "${brief.templateId}" — warna & font bawaan: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
+    throw new SlidePipelineError(`unknown templateId "${brief.templateId}" — built-in colors & fonts: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
   }
   if (brief.designId !== undefined && !getBuiltinTemplate(brief.designId)) {
-    throw new SlidePipelineError(`unknown designId "${brief.designId}" — template bawaan: ${BUILTIN_TEMPLATES.map((t) => t.id).join(', ')}`);
+    throw new SlidePipelineError(`unknown designId "${brief.designId}" — built-in templates: ${BUILTIN_TEMPLATES.map((t) => t.id).join(', ')}`);
   }
   if (brief.templateId && brief.customTemplateId) {
-    throw new SlidePipelineError('pilih satu: Warna & Font bawaan atau template dari PPT — keduanya tidak bisa dipakai bersamaan');
+    throw new SlidePipelineError('pick one: built-in Colors & Fonts or a template from PPT — both cannot be used together');
   }
   if (brief.designId && brief.customTemplateId) {
-    throw new SlidePipelineError('pilih satu sumber desain: template bawaan atau template impor (dari PPT) — keduanya tidak bisa dipakai bersamaan');
+    throw new SlidePipelineError('pick one design source: a built-in template or an imported template (from PPT) — both cannot be used together');
   }
   const count = typeof brief.slideCount === 'number' && Number.isFinite(brief.slideCount) ? Math.floor(brief.slideCount) : 8;
   return {
@@ -594,7 +594,7 @@ export async function generateDeckOutlineStage(
   if (customTemplateId) {
     pptTemplate = await getPptxTemplate(root, customTemplateId);
     if (!pptTemplate) {
-      throw new SlidePipelineError(`template PPT "${customTemplateId}" tidak ditemukan di workspace ini — impor dari panel "Template impor" atau pilih Template bawaan`);
+      throw new SlidePipelineError(`template PPT "${customTemplateId}" not found in this workspace — import it from the "Imported templates" panel or choose a built-in template`);
     }
     if (pptTemplate.pages && pptTemplate.pages.length > 0) templatePages = pptTemplate.pages;
   }
@@ -777,17 +777,17 @@ export async function fillDeckSlidesStage(
     // gate. A Warna & Font skin settled alongside overrides colors and
     // fonts only — the design (furniture, layout pools) stays.
     const builtin = getBuiltinTemplate(options.designId);
-    if (!builtin) throw new SlidePipelineError(`unknown designId "${options.designId}" — template bawaan: ${BUILTIN_TEMPLATES.map((t) => t.id).join(', ')}`);
+    if (!builtin) throw new SlidePipelineError(`unknown designId "${options.designId}" — built-in templates: ${BUILTIN_TEMPLATES.map((t) => t.id).join(', ')}`);
     deck.theme = builtinDeckTheme(builtin);
     if (options.templateId) {
       const skin = getSlideTemplate(options.templateId);
-      if (!skin) throw new SlidePipelineError(`unknown templateId "${options.templateId}" — warna & font bawaan: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
+      if (!skin) throw new SlidePipelineError(`unknown templateId "${options.templateId}" — built-in colors & fonts: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
       deck.theme = { ...skin.theme, templateId: skin.id, designId: builtin.id };
     }
     await writeDeck(root, deck);
   } else if (options.templateId) {
     const template = getSlideTemplate(options.templateId);
-    if (!template) throw new SlidePipelineError(`unknown templateId "${options.templateId}" — warna & font bawaan: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
+    if (!template) throw new SlidePipelineError(`unknown templateId "${options.templateId}" — built-in colors & fonts: ${SLIDE_TEMPLATES.map((t) => t.id).join(', ')}`);
     // A skin pick re-skins the deck; a design the deck already carries
     // (built-in template) survives — skin is a layer, not a reset.
     deck.theme = { ...template.theme, templateId: template.id, ...(deck.theme.designId ? { designId: deck.theme.designId } : {}) };
@@ -872,7 +872,7 @@ export async function fillDeckSlidesStage(
     if (slide.templateRef) {
       const page = await resolvePage(slide);
       if (!page) {
-        return { ok: false, issues: [`template page ${slide.templateRef.page} of "${slide.templateRef.templateId}" not found — re-import the template from the "Template impor" panel or remove this slide`] };
+        return { ok: false, issues: [`template page ${slide.templateRef.page} of "${slide.templateRef.templateId}" not found — re-import the template from the "Imported templates" panel or remove this slide`] };
       }
       try {
         const filled = await structuredCall(provider, TEMPLATE_FILL_SYSTEM, templateFillUser(deck, slide, page, options.language), validateTemplateFill(page), options.signal, { timeoutMs, onAttempt });
@@ -1037,7 +1037,7 @@ export async function regenerateSlideStage(
     const template = await getPptxTemplate(root, slide.templateRef.templateId).catch(() => undefined);
     const page = template?.pages?.[slide.templateRef.page];
     if (!page) {
-      throw new SlidePipelineError(`template page ${slide.templateRef.page} of "${slide.templateRef.templateId}" not found — re-import the template from the "Template impor" panel before regenerating`);
+      throw new SlidePipelineError(`template page ${slide.templateRef.page} of "${slide.templateRef.templateId}" not found — re-import the template from the "Imported templates" panel before regenerating`);
     }
     const user = `${templateFillUser(deck, slide, page, options.language)}\nThis is a REGENERATION: produce a fresh, different take on the wording — do not repeat the current slot texts.`;
     const filled = await structuredCall(provider, TEMPLATE_FILL_SYSTEM, user, validateTemplateFill(page), options.signal, { timeoutMs: FILL_STAGE_TIMEOUT_MS });

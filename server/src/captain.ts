@@ -35,7 +35,7 @@ function heading(text: string, level: (typeof HeadingLevel)[keyof typeof Heading
 export async function buildResearchReportDocx(report: ResearchReport): Promise<Buffer> {
   const children: Paragraph[] = [];
   children.push(heading(report.question, HeadingLevel.TITLE));
-  children.push(p(`Laporan riset · ${report.reportId}`, { italic: true, size: 20 }));
+  children.push(p(`Research report · ${report.reportId}`, { italic: true, size: 20 }));
   children.push(p(""));
 
   children.push(heading("Ringkasan", HeadingLevel.HEADING_1));

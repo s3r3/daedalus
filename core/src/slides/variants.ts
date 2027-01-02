@@ -78,29 +78,29 @@ export function slideVariants(layoutId: string, content: Record<string, unknown>
   const variants: SlideVariant[] = [
     {
       id: 'klasik',
-      label: 'Klasik',
-      description: 'Tata letak bawaan template — tanpa perubahan posisi.',
+      label: 'Classic',
+      description: 'The template default layout — no position changes.',
       positions: {},
     },
     {
       id: 'terpusat',
-      label: 'Terpusat',
-      description: 'Judul di tengah atas, isi dirangkum di tengah slide.',
+      label: 'Centered',
+      description: 'Title centered at the top, content gathered in the middle of the slide.',
       positions: centered(header, body),
     },
   ];
   if (body.length >= 2) {
     variants.push({
       id: 'bersisian',
-      label: 'Bersisian',
-      description: 'Isi dibagi dua kolom kiri–kanan di bawah judul.',
+      label: 'Side by side',
+      description: 'Content split into left and right columns under the title.',
       positions: sideBySide(header, body),
     });
   } else {
     variants.push({
       id: 'melebar',
-      label: 'Melebar',
-      description: 'Isi direntangkan selebar slide di bawah judul.',
+      label: 'Wide',
+      description: 'Content stretched across the full slide width under the title.',
       positions: wide(header, body),
     });
   }

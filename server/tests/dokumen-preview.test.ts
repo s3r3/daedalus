@@ -234,7 +234,7 @@ describe('Dokumen Pratinjau endpoints', () => {
     })
     const errored = await waitStatus(base, `root=${encodeURIComponent(ws)}`)
     expect(errored.status).toBe('error')
-    expect(errored.error).toContain('belum ada bab tertulis')
+    expect(errored.error).toContain('no written sections yet')
   })
 
   test('the converter receives REAL exporter bytes; the preview records NO export', async () => {
@@ -279,7 +279,7 @@ describe('Dokumen Pratinjau endpoints', () => {
     })
     const errored = await waitStatus(base, `root=${encodeURIComponent(ws)}&kind=style`)
     expect(errored.status).toBe('error')
-    expect(errored.error).toContain('belum ada DOCX hasil tata ulang')
+    expect(errored.error).toContain('no restyled DOCX yet')
 
     // Terapkan's result file appears at the canonical path.
     const canonicalPath = join(ws, '.daedalus', 'documents', document.id, 'exports', 'dokumen-asli-tata-ulang.docx')

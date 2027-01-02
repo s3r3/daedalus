@@ -642,7 +642,7 @@ function SheetPreviewPane({
             </p>
           ) : preview.status === 'error' ? (
             <p className="max-w-md text-xs text-red-300" data-testid="sheet-preview-error">
-              Render gagal{engineLabel ? ` di ${engineLabel}` : ''}: {preview.error ?? 'tidak diketahui'}. Grid Edit tetap berfungsi.
+              Render failed{engineLabel ? ` in ${engineLabel}` : ''}: {preview.error ?? 'unknown'}. The Edit grid still works.
             </p>
           ) : (
             <p className="max-w-md text-xs text-muted" data-testid="sheet-preview-idle">

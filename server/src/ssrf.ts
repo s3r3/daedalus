@@ -123,16 +123,16 @@ export async function checkPublicUrl(raw: string | URL, options: GuardOptions = 
   try {
     url = raw instanceof URL ? raw : new URL(raw);
   } catch {
-    return { ok: false, reason: "invalid_url", detail: `URL tidak valid: ${String(raw).slice(0, 120)}` };
+    return { ok: false, reason: "invalid_url", detail: `Invalid URL: ${String(raw).slice(0, 120)}` };
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return { ok: false, reason: "unsupported_scheme", detail: `Hanya URL http/https yang diambil, bukan ${url.protocol}` };
+    return { ok: false, reason: "unsupported_scheme", detail: `Only http/https URLs are fetched, not ${url.protocol}` };
   }
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (host.length === 0) return { ok: false, reason: "invalid_url", detail: "URL tanpa nama host" };
   if (TRUSTED_API_HOSTS.has(host) || hostAllowed(host, options.allowHosts ?? envAllowHosts())) return { ok: true, url, addresses: [] };
 
-  const refuse = (what: string): UrlVerdict => ({ ok: false, reason: "private_host", detail: `Ditolak (guard SSRF): ${what}. Sumber riset hanya boleh halaman publik.` });
+  const refuse = (what: string): UrlVerdict => ({ ok: false, reason: "private_host", detail: `Refused (SSRF guard): ${what}. Research sources may only be public pages.` });
   if (isIP(host) !== 0) return isBlockedIp(host) ? refuse(`alamat privat/loopback/link-local ${host}`) : { ok: true, url, addresses: [] };
   if (BLOCKED_NAME.test(host) || host === "metadata.google.internal") return refuse(`nama host internal ${host}`);
 
@@ -141,9 +141,9 @@ export async function checkPublicUrl(raw: string | URL, options: GuardOptions = 
     const resolved = await withTimeout((options.lookup ?? ((h) => dnsLookup(h, { all: true })))(host), DNS_TIMEOUT_MS);
     addresses = resolved.map((r) => r.address);
   } catch {
-    return { ok: false, reason: "dns_failed", detail: `Nama host ${host} tidak bisa di-resolve` };
+    return { ok: false, reason: "dns_failed", detail: `Host name ${host} could not be resolved` };
   }
-  if (addresses.length === 0) return { ok: false, reason: "dns_failed", detail: `Nama host ${host} tidak punya alamat` };
+  if (addresses.length === 0) return { ok: false, reason: "dns_failed", detail: `Host name ${host} has no address` };
   const bad = addresses.find((a) => isBlockedIp(a));
   if (bad) return refuse(`${host} me-resolve ke alamat privat ${bad}`);
   return { ok: true, url, addresses };
@@ -168,7 +168,7 @@ export async function guardedFetch(url: string, init: RequestInit = {}, options:
     try {
       current = new URL(location, verdict.url).href;
     } catch {
-      throw new SsrfBlockedError("invalid_redirect", `Redirect ke URL tidak valid: ${location.slice(0, 120)}`);
+      throw new SsrfBlockedError("invalid_redirect", `Redirect to an invalid URL: ${location.slice(0, 120)}`);
     }
   }
   throw new SsrfBlockedError("too_many_redirects", `Terlalu banyak redirect (>${max}) mulai dari ${url.slice(0, 120)}`);

@@ -147,7 +147,7 @@ describe('resolveSheetSidecar build-on-first-use', () => {
     const resolved = await resolveSheetSidecar({ env: { PATH: '/nonexistent' }, homeDir: home, sourceDir: source, goPath: null });
     expect(resolved.available).toBe(false);
     if (!resolved.available) {
-      expect(resolved.reason).toContain('Go tidak ditemukan');
+      expect(resolved.reason).toContain('Go not found');
       expect(resolved.reason).toContain('DAEDALUS_SHEET_SIDECAR');
     }
   });

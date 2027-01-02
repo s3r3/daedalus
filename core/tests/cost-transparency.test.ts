@@ -10,14 +10,14 @@ import {
 const usage = { prompt_tokens: 1_000_000, completion_tokens: 500_000, total_tokens: 1_500_000 };
 
 describe('Fase 3.2 cost transparency', () => {
-  test('unknown (BELUM ADA) when no price is configured — never invented', () => {
+  test('unknown (NOT AVAILABLE) when no price is configured — never invented', () => {
     const cost = estimateCost([{ model: 'model-a', usage }], {});
     expect(cost.status).toBe('unknown');
     if (cost.status === 'unknown') {
-      expect(cost.reason).toContain('BELUM ADA');
+      expect(cost.reason).toContain('NOT AVAILABLE');
       expect(cost.unpricedModels).toEqual(['model-a']);
     }
-    expect(formatCostEstimate(cost)).toContain('BELUM ADA');
+    expect(formatCostEstimate(cost)).toContain('NOT AVAILABLE');
   });
 
   test('estimates from the user price table per model', () => {

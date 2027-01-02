@@ -124,7 +124,7 @@ export function validateRecord(record: ExtractRecord, schema: DokumenSchema): Ex
         value: null,
         confidence: 0,
         status: 'escalated',
-        note: 'field tidak ditemukan di dokumen',
+        note: 'field not found in the document',
       };
       continue;
     }
@@ -167,7 +167,7 @@ export function validateRecord(record: ExtractRecord, schema: DokumenSchema): Ex
         status: 'flagged',
         note: 'diturunkan oleh kode dari subtotal + pajak − diskon (bukan dibaca dari dokumen)',
       };
-      checks.push({ rule: 'arithmetic-total', passed: false, detail: `total tidak terbaca; diturunkan oleh kode = ${Math.round(expected * 100) / 100}` });
+      checks.push({ rule: 'arithmetic-total', passed: false, detail: `total not readable; derived by code = ${Math.round(expected * 100) / 100}` });
     } else if (expected !== null && total !== null) {
       const tolerance = Math.max(1, Math.abs(expected) * 0.005);
       const passed = Math.abs(total - expected) <= tolerance;

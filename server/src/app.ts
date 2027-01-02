@@ -1347,7 +1347,7 @@ async function handleProviders(ctx: AppContext, req: IncomingMessage, res: Serve
             sendJson(res, 200, {
               ok: true,
               models: [],
-              message: `Terjangkau (HTTP ${response.status}) — tipe "Lainnya", daftar model tidak diambil.`,
+              message: `Reachable (HTTP ${response.status}) — type "Other", model list not fetched.`,
               request_id: requestId,
             });
             return;
@@ -1928,8 +1928,8 @@ async function extensionStatus(ctx: AppContext, rootValue: unknown, fresh = fals
  */
 /** Teks durasi untuk pengguna ("12 menit" / "45 detik"). */
 function durationText(ms: number): string {
-  if (ms < 120_000) return `${Math.max(1, Math.round(ms / 1000))} detik`;
-  return `${Math.round(ms / 60_000)} menit`;
+  if (ms < 120_000) return `${Math.max(1, Math.round(ms / 1000))} seconds`;
+  return `${Math.round(ms / 60_000)} minutes`;
 }
 
 /**
@@ -1939,14 +1939,14 @@ function durationText(ms: number): string {
  */
 function persistedStalled(store: TaskStore, taskId: string, state: Record<string, unknown>, activeStatus: boolean): Record<string, unknown> {
   const lastError = state.last_error;
-  if (activeStatus || !(lastError === "aborted" || (typeof lastError === "string" && lastError.startsWith("Task macet")))) return {};
+  if (activeStatus || !(lastError === "aborted" || (typeof lastError === "string" && (lastError.startsWith("Task macet") || lastError.startsWith("Task stalled"))))) return {};
   const event = [...store.replay(taskId)].reverse().find((e) => e.type === "TASK_STALLED");
   if (!event) return {};
   const payload = event.payload as { idle_ms?: unknown; message?: unknown };
   return {
     stalled: true,
     ...(typeof payload.idle_ms === "number" ? { stalled_idle_ms: payload.idle_ms } : {}),
-    stalled_message: typeof payload.message === "string" ? payload.message : "Task macet; dihentikan otomatis oleh watchdog.",
+    stalled_message: typeof payload.message === "string" ? payload.message : "Task stalled; stopped automatically by the watchdog.",
   };
 }
 
@@ -1957,7 +1957,7 @@ function stalledOverlay(ctx: AppContext, taskId: string): Record<string, unknown
   return {
     stalled: true,
     stalled_idle_ms: flag.idleMs,
-    stalled_message: `Task macet: tidak ada progres selama ${durationText(flag.idleMs)}. Sedang dihentikan otomatis oleh watchdog.`,
+    stalled_message: `Task stalled: no progress for ${durationText(flag.idleMs)}. Being stopped automatically by the watchdog.`,
   };
 }
 
@@ -2002,7 +2002,7 @@ export function taskIsWaiting(ctx: AppContext, taskId: string): boolean {
 
 /** Laporkan task macet (event + log), hentikan dengan bersih, dan paksa selesai bila ia tak bisa dihentikan. */
 export function handleStalledTask(ctx: AppContext, info: StallInfo, forceMs: number): void {
-  const message = `Task macet: tidak ada progres selama ${durationText(info.idleMs)} (ambang ${durationText(info.stallMs)}). Dihentikan otomatis oleh watchdog.`;
+  const message = `Task stalled: no progress for ${durationText(info.idleMs)} (threshold ${durationText(info.stallMs)}). Stopped automatically by the watchdog.`;
   const store = findTask(ctx, info.taskId)?.store ?? ctx.store;
   ctx.log.warn("task stalled", { task_id: info.taskId, idle_ms: info.idleMs, stall_ms: info.stallMs });
   try {
@@ -2110,7 +2110,7 @@ export function reconcileInterruptedTasks(ctx: AppContext): string[] {
         outcome: "interrupted",
         diff: "",
         evidence: [
-          "Server Daedalus berhenti saat task ini masih berjalan, sehingga laporan akhir tidak sempat ditulis. Saat server dinyalakan ulang, task ditandai terputus; event dan perubahan file yang sudah tercatat tetap tersimpan.",
+          "The Daedalus server stopped while this task was still running, so no final report was written. When the server restarted, the task was marked interrupted; recorded events and file changes are kept.",
         ],
         metrics: {},
       };
@@ -2126,7 +2126,7 @@ export function reconcileInterruptedTasks(ctx: AppContext): string[] {
       emitEvent({ bus: ctx.bus, store }, taskId, undefined, "TASK_COMPLETED", {
         outcome: "interrupted",
         reason: "interrupted",
-        summary: "server Daedalus berhenti sebelum task selesai; ditandai terputus saat server dinyalakan ulang",
+        summary: "the Daedalus server stopped before the task finished; marked interrupted when the server restarted",
       });
       reconciled.push(taskId);
     }
@@ -2158,9 +2158,9 @@ export async function computeReadiness(ctx: AppContext): Promise<{ ready: boolea
 
   try {
     const count = ctx.store.listTasks().length;
-    components.core = { ok: true, required: true, detail: `Core terjangkau; penyimpanan task terbaca (${count} task).` };
+    components.core = { ok: true, required: true, detail: `Core reachable; task storage readable (${count} tasks).` };
   } catch (error) {
-    components.core = { ok: false, required: true, detail: `Core/penyimpanan task tidak terbaca: ${errorMessage(error)}` };
+    components.core = { ok: false, required: true, detail: `Core/task storage not readable: ${errorMessage(error)}` };
   }
 
   // Probe tulis: disk penuh / folder data read-only membuat task tidak bisa menyimpan state.
@@ -2171,36 +2171,36 @@ export async function computeReadiness(ctx: AppContext): Promise<{ ready: boolea
     rmSync(probe, { force: true });
     components.data_dir = { ok: true, required: true, detail: "Folder data dapat ditulis." };
   } catch (error) {
-    components.data_dir = { ok: false, required: true, detail: `Folder data tidak dapat ditulis: ${errorMessage(error)}` };
+    components.data_dir = { ok: false, required: true, detail: `Data folder is not writable: ${errorMessage(error)}` };
   }
 
   try {
-    await Promise.race([ensureProvidersLoaded(ctx), new Promise((_resolve, reject) => setTimeout(() => reject(new Error("memuat provider melebihi 3 detik")), 3_000).unref())]);
+    await Promise.race([ensureProvidersLoaded(ctx), new Promise((_resolve, reject) => setTimeout(() => reject(new Error("loading providers took more than 3 seconds")), 3_000).unref())]);
     const usable = ctx.providerStore.registry.list().filter((p) => p.enabled && (p.defaultModel || p.models.length > 0));
     components.providers = usable.length > 0
       ? { ok: true, required: true, detail: `${usable.length} provider model siap dipakai.` }
-      : { ok: false, required: true, detail: "Belum ada provider model yang aktif dan punya model. Tambahkan provider di Pengaturan." };
+      : { ok: false, required: true, detail: "No active model provider with a model yet. Add a provider in Settings." };
   } catch (error) {
-    components.providers = { ok: false, required: true, detail: `Provider gagal dimuat: ${errorMessage(error)}` };
+    components.providers = { ok: false, required: true, detail: `Providers failed to load: ${errorMessage(error)}` };
   }
 
   const research = getResearchPersistenceStatus();
   components.research_store = research.configured && !research.lastError
-    ? { ok: true, required: false, detail: "Penyimpanan laporan riset siap." }
-    : { ok: false, required: false, detail: research.lastError ? `Penulisan laporan riset terakhir gagal: ${research.lastError}` : "Penyimpanan laporan riset belum aktif; laporan hanya di memori." };
+    ? { ok: true, required: false, detail: "Research report storage is ready." }
+    : { ok: false, required: false, detail: research.lastError ? `The last research report write failed: ${research.lastError}` : "Research report storage is not active yet; reports are kept in memory only." };
 
   components.capacity = {
     ok: ctx.taskLimiter.hasCapacity(),
     required: false,
     detail: ctx.taskLimiter.max === 0
       ? `${ctx.taskLimiter.active} task berjalan (tanpa batas).`
-      : `${ctx.taskLimiter.active} dari ${ctx.taskLimiter.max} slot task terpakai${ctx.taskLimiter.hasCapacity() ? "" : "; task baru akan ditolak (429) sampai ada yang selesai"}.`,
+      : `${ctx.taskLimiter.active} of ${ctx.taskLimiter.max} task slots in use${ctx.taskLimiter.hasCapacity() ? "" : "; new tasks will be rejected (429) until one finishes"}.`,
   };
   const stalled = ctx.watchdog?.flagged().length ?? 0;
   components.watchdog = {
     ok: stalled === 0,
     required: false,
-    detail: ctx.watchdog?.enabled ? (stalled === 0 ? "Tidak ada task macet." : `${stalled} task macet sedang dihentikan watchdog.`) : "Watchdog nonaktif.",
+    detail: ctx.watchdog?.enabled ? (stalled === 0 ? "No stalled tasks." : `${stalled} stalled task(s) being stopped by the watchdog.`) : "Watchdog is off.",
   };
 
   const ready = Object.values(components).every((c) => c.ok || !c.required);
@@ -2778,10 +2778,10 @@ async function runStagedResearchPlanCore(
   // Request kedua untuk plan yang masih berjalan -> 409, bukan 410.
   const staged = planId ? peekStagedResearchPlan(planId) : undefined;
   if (!staged) {
-    return { status: 410, body: { error: "plan_expired", message: "rencana kedaluwarsa, buat ulang", request_id: requestId } };
+    return { status: 410, body: { error: "plan_expired", message: "plan expired, create it again", request_id: requestId } };
   }
   if (!tryStartResearchRun(planId)) {
-    return { status: 409, body: { error: "already_running", message: "riset untuk rencana ini sudah berjalan", request_id: requestId } };
+    return { status: 409, body: { error: "already_running", message: "research for this plan is already running", request_id: requestId } };
   }
   // Semua yang terjadi SETELAH lock diambil harus berada di dalam try/finally. Dulu resolveResearchHooks /
   // ensureProvidersLoaded / createEngine berada di luar blok `finally`: satu exception di sana membocorkan
@@ -2880,7 +2880,7 @@ async function runCaptainSubTask(
     const notes = sub.dependsOn
       .map((d) => exec.subTasks.find((x) => x.sub_id === d)?.resultNote)
       .filter((n): n is string => !!n);
-    if (notes.length > 0) goal += "\n\nKonteks dari sub-task sebelumnya:\n" + notes.join("\n");
+    if (notes.length > 0) goal += "\n\nContext from previous sub-tasks:\n" + notes.join("\n");
 
     if (sub.engine === "research") {
       const stagedPlan = await stageResearchPlanCore(
@@ -2889,7 +2889,7 @@ async function runCaptainSubTask(
         requestId,
       );
       if (stagedPlan.status !== 200 || !stagedPlan.planId) {
-        throw new Error("gagal menyiapkan rencana riset");
+        throw new Error("failed to prepare the research plan");
       }
       sub.task_id = stagedPlan.planId;
       appendPlanSubTaskTurn(ctx, staged, sub);
@@ -2898,12 +2898,12 @@ async function runCaptainSubTask(
         const body = runOut.body as { error?: string; issues?: unknown };
         throw new Error(
           body?.error === "verify_failed"
-            ? "riset gagal verifikasi"
-            : `riset gagal (${body?.error ?? runOut.status})`,
+            ? "research failed verification"
+            : `research failed (${body?.error ?? runOut.status})`,
         );
       }
       const report = (runOut.body as { report?: { reportId?: string; summary?: string } })?.report;
-      sub.resultNote = `Riset selesai (report ${report?.reportId ?? "-"}): ${(report?.summary ?? "").slice(0, 400)}`;
+      sub.resultNote = `Research finished (report ${report?.reportId ?? "-"}): ${(report?.summary ?? "").slice(0, 400)}`;
     } else {
       const created = await createTaskCore(
         ctx,
@@ -2916,7 +2916,7 @@ async function runCaptainSubTask(
       );
       if (created.status !== 201 || !created.taskId) {
         const reason = (created.body as { message?: unknown } | undefined)?.message;
-        throw new Error(typeof reason === "string" && reason ? reason : `dispatch gagal (${created.status})`);
+        throw new Error(typeof reason === "string" && reason ? reason : `dispatch failed (${created.status})`);
       }
       sub.task_id = created.taskId;
       appendPlanSubTaskTurn(ctx, staged, sub);
@@ -2950,7 +2950,7 @@ function appendPlanSubTaskTurn(
       task_id: sub.task_id ?? sub.sub_id,
       goal: sub.goal,
       status: "running",
-      note: `rencana ${staged.plan.id} · ${sub.sub_id}`,
+      note: `plan ${staged.plan.id} · ${sub.sub_id}`,
     });
     runs.saveRun(run);
   } catch {
@@ -2983,7 +2983,7 @@ async function runCaptainPlanExecution(
       for (const s of exec.subTasks) {
         if (remaining.has(s.sub_id) && s.status === "waiting" && s.dependsOn.some(isFailed)) {
           s.status = "skipped";
-          s.error = "dependensi gagal";
+          s.error = "dependency failed";
           remaining.delete(s.sub_id);
           failed.add(s.sub_id);
         }
@@ -2996,7 +2996,7 @@ async function runCaptainPlanExecution(
         for (const s of exec.subTasks) {
           if (remaining.has(s.sub_id)) {
             s.status = "skipped";
-            s.error = s.error ?? "dependensi tidak terpenuhi";
+            s.error = s.error ?? "dependency not satisfied";
             remaining.delete(s.sub_id);
           }
         }
@@ -3015,7 +3015,7 @@ async function runCaptainPlanExecution(
     for (const s of exec.subTasks) {
       if (s.status === "running" || s.status === "waiting") {
         s.status = "failed";
-        s.error = s.error ?? "eksekusi rencana terhenti";
+        s.error = s.error ?? "plan execution stopped";
       }
     }
     exec.status = exec.subTasks.some((s) => s.status === "failed" || s.status === "skipped") ? "done_with_failures" : "done";
@@ -3036,13 +3036,13 @@ function resolveChatProvider(ctx: AppContext): { provider: LLMProvider } | { err
   if (selection.providerId) {
     const picked = ctx.providerStore.registry.get(selection.providerId);
     if (!picked) {
-      return { error: `Provider pilihan ("${selection.providerId}") tidak ditemukan. Pilih ulang di Pengaturan.` };
+      return { error: `Selected provider ("${selection.providerId}") was not found. Choose again in Settings.` };
     }
     if (picked.enabled === false) {
-      return { error: `Provider "${selection.providerId}" dinonaktifkan. Aktifkan dulu di Pengaturan.` };
+      return { error: `Provider "${selection.providerId}" is disabled. Enable it in Settings first.` };
     }
     if (!picked.baseUrl) {
-      return { error: `Provider "${selection.providerId}" belum punya base URL. Lengkapi di Pengaturan.` };
+      return { error: `Provider "${selection.providerId}" has no base URL yet. Complete it in Settings.` };
     }
   }
   const provider = resolveFastPathProvider(ctx, selection);
@@ -3099,7 +3099,7 @@ function captainSystemPrompt(tier?: string | null): string {
 const CHAT_SYSTEM_PROMPT = captainSystemPrompt(null);
 
 /** No provider configured and the model cannot answer at all. */
-const CHAT_FALLBACK = "Halo! Ada yang bisa dibantu?";
+const CHAT_FALLBACK = "Hi! How can I help?";
 
 export type ChatAttachmentIn = {
   name: string;
@@ -3183,7 +3183,7 @@ function chatRecordText(message: string, attachments: ChatAttachmentIn[], saved:
   const markers = attachments.map((attachment, index) => {
     const where = saved.get(index);
     return attachment.data_url
-      ? `[lampiran gambar: ${attachment.name}${where ? ` @ ${where}` : ""}]`
+      ? `[image attachment: ${attachment.name}${where ? ` @ ${where}` : ""}]`
       : `[lampiran teks ${attachment.name}:]\n${attachment.text}`;
   });
   return `${message}\n${markers.join("\n")}`;
@@ -3207,7 +3207,7 @@ function buildChatMessages(input: {
   for (const attachment of input.attachments) {
     if (attachment.data_url) {
       imageBlocks.push({ type: "image_url", image_url: { url: attachment.data_url } });
-      notes.push(`[gambar: ${attachment.name}]`);
+      notes.push(`[image: ${attachment.name}]`);
     } else {
       notes.push(`[teks terlampir ${attachment.name}:]\n${attachment.text}`);
     }
@@ -3416,7 +3416,7 @@ async function dispatchChatTurn(
       body: {
         run_id: run.run_id,
         kind: "chat",
-        text: `Engine ${engine} sedang nonaktif. Aktifkan dulu di Pengaturan, atau pilih salah satu yang aktif: ${enabled.join(", ")}.`,
+        text: `The ${engine} engine is disabled. Enable it in Settings first, or pick one that is active: ${enabled.join(", ")}.`,
         request_id: requestId,
       },
     };
@@ -3431,7 +3431,7 @@ async function dispatchChatTurn(
       body: {
         run_id: run.run_id,
         kind: "need_workspace",
-        message: "Pilih folder workspace dulu — file yang dibuat akan ditulis di sana.",
+        message: "Choose a workspace folder first — created files will be written there.",
         request_id: requestId,
       },
     };
@@ -3467,7 +3467,7 @@ async function dispatchChatTurn(
           task_id: taskPlan.id,
           goal: message,
           status: "running",
-          note: "rencana multi-engine staged — menunggu 'Jalankan'",
+          note: "multi-engine plan staged — waiting for 'Run'",
         });
       });
       return {
@@ -3495,7 +3495,7 @@ async function dispatchChatTurn(
         task_id: staged.planId as string,
         goal: message,
         status: "running",
-        note: "rencana riset staged — menunggu 'Jalankan riset'",
+        note: "research plan staged — waiting for 'Run research'",
       });
     });
     return {
@@ -3667,7 +3667,7 @@ function reconcileWorkflowRun(ctx: AppContext, run: RunContext): boolean {
         turn.turn_id,
         exec.status === "done"
           ? { status: "done" }
-          : { status: "failed", note: "sebagian sub-task gagal — lihat kartu rencana" },
+          : { status: "failed", note: "some sub-tasks failed — see the plan card" },
       );
       changed = true;
       continue;
@@ -3696,7 +3696,7 @@ function reconcileWorkflowRun(ctx: AppContext, run: RunContext): boolean {
       } else if (!peekStagedResearchPlan(turn.task_id)) {
         updateTurn(run, turn.turn_id, {
           status: "failed",
-          note: "rencana riset tidak ditemukan (kedaluwarsa?)",
+          note: "research plan not found (expired?)",
         });
         changed = true;
       }
@@ -3717,7 +3717,7 @@ function reconcileWorkflowRun(ctx: AppContext, run: RunContext): boolean {
       lastError === "aborted" || report
         ? [...tasks.replay(turn.task_id)].reverse().find((event) => event.type === "TASK_STALLED")
         : undefined;
-    const stalledNote = stalledEvent ? String((stalledEvent.payload as { message?: unknown }).message ?? "Task macet; dihentikan otomatis oleh watchdog.") : undefined;
+    const stalledNote = stalledEvent ? String((stalledEvent.payload as { message?: unknown }).message ?? "Task stalled; stopped automatically by the watchdog.") : undefined;
     const cancelled = !stalledEvent && (lastError === "aborted" || (state?.status === "failed" && tasks.isCancelRequested(turn.task_id)));
     const outcome = String(report?.outcome ?? "");
     let effective: "done" | "failed" | "cancelled" | undefined;
@@ -3761,7 +3761,7 @@ function reconcileWorkflowRun(ctx: AppContext, run: RunContext): boolean {
       // server restarted mid-run). Fail honestly instead of spinning.
       updateTurn(run, turn.turn_id, {
         status: "failed",
-        note: "task tidak ditemukan (server mungkin restart)",
+        note: "task not found (the server may have restarted)",
       });
       changed = true;
     }
@@ -4454,7 +4454,7 @@ export function createApp(ctx: AppContext) {
                 sendJson(res, 200, {
                   run_id: run.run_id,
                   kind: "chat",
-                  text: "Maaf, model sedang tidak bisa menjawab. Coba lagi sebentar lagi atau ganti model di Pengaturan.",
+                  text: "Sorry, the model cannot answer right now. Try again in a moment or switch models in Settings.",
                   request_id: requestId,
                 });
                 return;
@@ -4729,7 +4729,7 @@ export function createApp(ctx: AppContext) {
             }
           }
           if (run.turns.length === 0 && chat.length === 0) {
-            lines.push("_Sesi kosong._", "");
+            lines.push("_Empty session._", "");
           }
           const dir = join(root, ".daedalus", "exports");
           mkdirSync(dir, { recursive: true });
@@ -5100,7 +5100,7 @@ export function createApp(ctx: AppContext) {
           if (!entry) {
             sendJson(res, 404, {
               error: "nothing_to_undo",
-              message: "Tidak ada aksi yang bisa di-undo untuk konteks ini.",
+              message: "There is no action to undo in this context.",
               request_id: requestId,
             });
             return;
@@ -5430,7 +5430,7 @@ export function createApp(ctx: AppContext) {
         settleTaskIfStillActive(ctx, lookup.store, taskId, {
           status: "cancelled",
           outcome: "interrupted",
-          message: "dibatalkan pengguna (tidak ada runner aktif)",
+          message: "cancelled by the user (no active runner)",
         });
       }
       // Emit TASK_CANCELLED immediately so the UI updates instantly —
@@ -6068,11 +6068,11 @@ export function createApp(ctx: AppContext) {
           const ext = dot > 0 ? rawName.slice(dot).toLowerCase() : "";
           const imageExtensions = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
           if (!imageExtensions.has(ext) || !(filePart.contentType ?? "").startsWith("image/")) {
-            sendJson(res, 400, { error: "unsupported_image_type", message: "Hanya berkas gambar (PNG, JPG, GIF, WebP) yang bisa diunggah ke placeholder.", request_id: requestId });
+            sendJson(res, 400, { error: "unsupported_image_type", message: "Only image files (PNG, JPG, GIF, WebP) can be uploaded to a placeholder.", request_id: requestId });
             return;
           }
           if (filePart.data.length > UPLOAD_LIMITS.maxFileBytes) {
-            sendJson(res, 413, { error: "image_too_large", message: `Berkas gambar melebihi batas ${Math.round(UPLOAD_LIMITS.maxFileBytes / (1024 * 1024))} MB.`, request_id: requestId });
+            sendJson(res, 413, { error: "image_too_large", message: `The image file exceeds the ${Math.round(UPLOAD_LIMITS.maxFileBytes / (1024 * 1024))} MB limit.`, request_id: requestId });
             return;
           }
           const stem = (dot > 0 ? rawName.slice(0, dot) : rawName).replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^\.+/, "") || "image";
@@ -6124,7 +6124,7 @@ export function createApp(ctx: AppContext) {
           // tulis bergantian). Klaim diambil sinkron sebelum `await` pertama.
           releaseJob = claimRootJob("slide-fill", root);
           if (!releaseJob) {
-            sendJson(res, 409, { error: "slide_run_in_progress", message: "Tugas slide sedang berjalan di workspace ini — tunggu selesai sebelum menekan Buat.", request_id: requestId });
+            sendJson(res, 409, { error: "slide_run_in_progress", message: "A slide task is running in this workspace — wait for it to finish before pressing Generate.", request_id: requestId });
             return;
           }
           await ensureProvidersLoaded(ctx);
@@ -6146,7 +6146,7 @@ export function createApp(ctx: AppContext) {
           // A live (non-staged) slide run owns this deck right now.
           for (const runner of ctx.activeRunners.values()) {
             if (runner.hasSlideEngineFor(root)) {
-              sendJson(res, 409, { error: "slide_run_in_progress", message: "Tugas slide sedang berjalan di workspace ini — tunggu selesai sebelum menekan Buat.", request_id: requestId });
+              sendJson(res, 409, { error: "slide_run_in_progress", message: "A slide task is running in this workspace — wait for it to finish before pressing Generate.", request_id: requestId });
               return;
             }
           }
@@ -6156,7 +6156,7 @@ export function createApp(ctx: AppContext) {
             return;
           }
           if (!deck.slides.some((slide) => slide.status === "skeleton")) {
-            sendJson(res, 409, { error: "no_staged_outline", message: "Tidak ada outline yang menunggu dibuat di workspace ini — deck sudah terisi penuh.", request_id: requestId });
+            sendJson(res, 409, { error: "no_staged_outline", message: "No outline is waiting to be generated in this workspace — the deck is already fully filled.", request_id: requestId });
             return;
           }
           const runner = new TaskRunner({
@@ -6168,7 +6168,7 @@ export function createApp(ctx: AppContext) {
           });
           const fill = await runner.fillStagedDeck(root, input);
           if (!fill) {
-            sendJson(res, 409, { error: "no_staged_outline", message: "Tidak ada outline yang menunggu dibuat di workspace ini.", request_id: requestId });
+            sendJson(res, 409, { error: "no_staged_outline", message: "No outline is waiting to be generated in this workspace.", request_id: requestId });
             return;
           }
           const exported = fill.exported ?? null;
@@ -6176,8 +6176,8 @@ export function createApp(ctx: AppContext) {
           const summary = exported
             ? `done: ${exported.slides} slide selesai dan ter-export ke ${exported.path} (${Math.max(1, Math.round(exported.bytes / 1024))} KB).`
             : fill.exportError
-              ? `Deck valid tapi export gagal: ${fill.exportError}. Deck tersimpan di deck/deck.json.`
-              : `Sebagian deck belum selesai (${fill.deck.slides.length - fill.failures.length}/${fill.deck.slides.length} slide terisi) dan belum ter-export — tekan Buat lagi untuk melanjutkan pengisian.`;
+              ? `The deck is valid but export failed: ${fill.exportError}. The deck is saved in deck/deck.json.`
+              : `Part of the deck is not finished (${fill.deck.slides.length - fill.failures.length}/${fill.deck.slides.length} slides filled) and not exported yet — press Generate again to continue filling it.`;
           sendJson(res, 200, { root, outcome, summary, exported, failures: fill.failures });
         } catch (error) {
           sendJson(res, errorStatus(error), { error: errorMessage(error), request_id: requestId });
@@ -6212,7 +6212,7 @@ export function createApp(ctx: AppContext) {
               stagedAbandoned = true;
               continue;
             }
-            sendJson(res, 409, { error: "slide_run_in_progress", message: "Tugas slide sedang berjalan di workspace ini — tunggu selesai sebelum memulai chat baru.", request_id: requestId });
+            sendJson(res, 409, { error: "slide_run_in_progress", message: "A slide task is running in this workspace — wait for it to finish before starting a new chat.", request_id: requestId });
             return;
           }
           const deckDir = join(root, "deck");
@@ -6292,14 +6292,14 @@ export function createApp(ctx: AppContext) {
           // Plain basename only: no separators, no "..", no empty names —
           // the entry must live directly under deck-archive/.
           if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\\") || basename(name) !== name) {
-            sendJson(res, 400, { error: "invalid_archive_name", message: "nama arsip tidak valid", request_id: requestId });
+            sendJson(res, 400, { error: "invalid_archive_name", message: "invalid archive name", request_id: requestId });
             return;
           }
           const archiveParent = join(root, ".daedalus", "deck-archive");
           const entryDir = join(archiveParent, name);
           const entryStat = await stat(entryDir).catch(() => null);
           if (!entryStat?.isDirectory()) {
-            sendJson(res, 404, { error: "archive_not_found", message: `arsip "${name}" tidak ditemukan`, request_id: requestId });
+            sendJson(res, 404, { error: "archive_not_found", message: `archive "${name}" not found`, request_id: requestId });
             return;
           }
           // Validate the archived deck BEFORE touching the current one —
@@ -6313,7 +6313,7 @@ export function createApp(ctx: AppContext) {
             archived = null;
           }
           if (!archived || typeof archived !== "object") {
-            sendJson(res, 422, { error: "archive_invalid", message: `arsip "${name}" tidak berisi deck yang valid`, request_id: requestId });
+            sendJson(res, 422, { error: "archive_invalid", message: `archive "${name}" does not contain a valid deck`, request_id: requestId });
             return;
           }
           const archivedErrors = validateDeck(archived as DeckSpec, { root: entryDir }).filter((issue) => issue.severity === "error");
@@ -6338,7 +6338,7 @@ export function createApp(ctx: AppContext) {
           await cp(entryDir, deckDir, { recursive: true });
           const deck = await readDeck(root);
           if (!deck) {
-            sendJson(res, 422, { error: "restored_deck_invalid", message: "deck hasil restore tidak bisa dibaca kembali", request_id: requestId });
+            sendJson(res, 422, { error: "restored_deck_invalid", message: "the restored deck could not be read back", request_id: requestId });
             return;
           }
           sendJson(res, 200, { root, deck });
@@ -6525,7 +6525,7 @@ export function createApp(ctx: AppContext) {
             const paths = Array.isArray(parsed.paths) ? parsed.paths.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
             for (const rel of paths) {
               if (!isSupportedSource(rel)) {
-                sendJson(res, 400, { error: "unsupported_source", message: `Berkas ${rel} tidak didukung — Dokumen v1 membaca PDF, DOCX, EML, TXT, MD.`, request_id: requestId });
+                sendJson(res, 400, { error: "unsupported_source", message: `File ${rel} is not supported — Document v1 reads PDF, DOCX, EML, TXT, MD.`, request_id: requestId });
                 return;
               }
               const { source } = await ingestSourceFile(root, document, resolve(root, rel), rel);
@@ -6562,7 +6562,7 @@ export function createApp(ctx: AppContext) {
               const f = entry as Record<string, unknown>;
               const name = typeof f.name === "string" ? f.name.trim() : "";
               if (!name || seen.has(name)) {
-                sendJson(res, 400, { error: "invalid_schema", message: `Nama field kosong atau ganda: "${name}"`, request_id: requestId });
+                sendJson(res, 400, { error: "invalid_schema", message: `Field name is empty or duplicated: "${name}"`, request_id: requestId });
                 return;
               }
               seen.add(name);
@@ -6621,11 +6621,11 @@ export function createApp(ctx: AppContext) {
             if (pendingOps.length > 0 && document.styleTarget) {
               const result = await applyStyleOps(root, document, resolveInside(root, document.styleTarget), document.styleOps);
               await writeDocument(root, document);
-              await appendAudit(root, document.id, { actor: "web", action: "style_applied_offline", detail: `${result.path} dibuat; asli tidak ditimpa` });
+              await appendAudit(root, document.id, { actor: "web", action: "style_applied_offline", detail: `${result.path} created; the original was not overwritten` });
               sendJson(res, 200, { root, released: false, applied: "style", path: result.path, document });
               return;
             }
-            sendJson(res, 409, { error: "no_staged_gate", message: "Tidak ada skema/kerangka/perubahan gaya yang menunggu persetujuan di workspace ini.", request_id: requestId });
+            sendJson(res, 409, { error: "no_staged_gate", message: "No schema/outline/style change is waiting for approval in this workspace.", request_id: requestId });
             return;
           }
 
@@ -6648,7 +6648,7 @@ export function createApp(ctx: AppContext) {
               confidence: 1,
               status: "corrected",
               originalValue: before.value,
-              note: "dikoreksi pengguna di kanvas",
+              note: "corrected by the user on the canvas",
               ...(before.provenance ? { provenance: before.provenance } : {}),
             };
             validateRecord(record, document.schema);
@@ -6678,7 +6678,7 @@ export function createApp(ctx: AppContext) {
               };
             });
             await writeDocument(root, document);
-            await appendAudit(root, document.id, { actor: "web", action: "outline_edited", detail: `${document.sections.length} bab disimpan dari panel` });
+            await appendAudit(root, document.id, { actor: "web", action: "outline_edited", detail: `${document.sections.length} section(s) saved from the panel` });
             recordCaptainUndo({
               ctx,
               root,
@@ -6702,12 +6702,12 @@ export function createApp(ctx: AppContext) {
             const before = JSON.stringify(document);
             if (typeof parsed.prose === "string") section.prose = parsed.prose;
             await writeDocument(root, document);
-            await appendAudit(root, document.id, { actor: "web", action: "section_edited", detail: `prosa bab "${section.title}" disunting pengguna` });
+            await appendAudit(root, document.id, { actor: "web", action: "section_edited", detail: `prose of section "${section.title}" edited by the user` });
             recordCaptainUndo({
               ctx,
               root,
               runId: parsed.run_id,
-              action: { type: "edit_document", engine: "dokumen", summary: `edit bab "${section.title}"`, target: documentPaths(root, document.id).file },
+              action: { type: "edit_document", engine: "dokumen", summary: `edit section "${section.title}"`, target: documentPaths(root, document.id).file },
               target: documentPaths(root, document.id).file,
               content: before,
             });
@@ -6721,7 +6721,7 @@ export function createApp(ctx: AppContext) {
             const format = parsed.format === "csv" || parsed.format === "xlsx" ? parsed.format : "json";
             const result = await exportData(root, document, format);
             await writeDocument(root, document);
-            await appendAudit(root, document.id, { actor: "web", action: "export_data", detail: `${format}: ${result.recordCount} record keluar, ${result.heldBack} tertahan` });
+            await appendAudit(root, document.id, { actor: "web", action: "export_data", detail: `${format}: ${result.recordCount} records exported, ${result.heldBack} held back` });
             sendJson(res, 200, { root, result, document });
             return;
           }
@@ -6749,7 +6749,7 @@ export function createApp(ctx: AppContext) {
             const pathA = typeof parsed.pathA === "string" ? parsed.pathA : "";
             const pathB = typeof parsed.pathB === "string" ? parsed.pathB : "";
             if (!pathA || !pathB) {
-              sendJson(res, 400, { error: "missing_paths", message: "Butuh pathA dan pathB (relatif terhadap workspace).", request_id: requestId });
+              sendJson(res, 400, { error: "missing_paths", message: "pathA and pathB are required (workspace-relative).", request_id: requestId });
               return;
             }
             let absA: string;
@@ -6758,11 +6758,11 @@ export function createApp(ctx: AppContext) {
               absA = resolveInside(root, pathA);
               absB = resolveInside(root, pathB);
             } catch {
-              sendJson(res, 400, { error: "path_outside_workspace", message: "Berkas harus di dalam workspace.", request_id: requestId });
+              sendJson(res, 400, { error: "path_outside_workspace", message: "The file must be inside the workspace.", request_id: requestId });
               return;
             }
             if (!isSupportedSource(pathA) || !isSupportedSource(pathB)) {
-              sendJson(res, 400, { error: "unsupported_source", message: "Bandingkan hanya mendukung PDF, DOCX, EML, TXT, MD.", request_id: requestId });
+              sendJson(res, 400, { error: "unsupported_source", message: "Compare only supports PDF, DOCX, EML, TXT, MD.", request_id: requestId });
               return;
             }
             try {
@@ -6803,13 +6803,13 @@ export function createApp(ctx: AppContext) {
                 const docId = docIds[i]!;
                 const doc = await readDocument(root, docId);
                 if (!doc) {
-                  inputs.push({ ok: false, docId, filename: docId, error: "dokumen tidak ditemukan" });
+                  inputs.push({ ok: false, docId, filename: docId, error: "document not found" });
                 } else {
                   const filename = doc.sources[0]?.filename ?? doc.title ?? docId;
                   if (!doc.schema) {
-                    inputs.push({ ok: false, docId, filename, error: "belum ada skema ekstraksi" });
+                    inputs.push({ ok: false, docId, filename, error: "no extraction schema yet" });
                   } else if (doc.records.length === 0) {
-                    inputs.push({ ok: false, docId, filename, error: "belum ada hasil ekstraksi" });
+                    inputs.push({ ok: false, docId, filename, error: "no extraction result yet" });
                   } else {
                     inputs.push({ ok: true, docId, filename, schema: doc.schema, records: doc.records });
                   }
@@ -6843,7 +6843,7 @@ export function createApp(ctx: AppContext) {
           if (url.pathname === "/dokumen/qa") {
             const question = typeof parsed.question === "string" ? parsed.question.trim() : "";
             if (!question) {
-              sendJson(res, 400, { error: "missing_question", message: "Pertanyaan kosong.", request_id: requestId });
+              sendJson(res, 400, { error: "missing_question", message: "The question is empty.", request_id: requestId });
               return;
             }
             const document = await needDocument();
@@ -6856,7 +6856,7 @@ export function createApp(ctx: AppContext) {
           if (url.pathname === "/dokumen/style-inspect") {
             const rel = typeof parsed.path === "string" ? parsed.path : "";
             if (!rel.toLowerCase().endsWith(".docx")) {
-              sendJson(res, 400, { error: "not_docx", message: "Tata ulang hanya untuk berkas .docx.", request_id: requestId });
+              sendJson(res, 400, { error: "not_docx", message: "Restyle only works for .docx files.", request_id: requestId });
               return;
             }
             const state = await inspectDocxStyles(resolveInside(root, rel));
@@ -6895,7 +6895,7 @@ export function createApp(ctx: AppContext) {
                 stagedAbandoned = true;
                 continue;
               }
-              sendJson(res, 409, { error: "dokumen_run_in_progress", message: "Tugas dokumen sedang berjalan di workspace ini — tunggu selesai sebelum memulai chat baru.", request_id: requestId });
+              sendJson(res, 409, { error: "dokumen_run_in_progress", message: "A document task is running in this workspace — wait for it to finish before starting a new chat.", request_id: requestId });
               return;
             }
             const archived = await archiveActiveDocument(root);
@@ -6976,7 +6976,7 @@ export function createApp(ctx: AppContext) {
               }
               try {
                 const applied = await applyPptxTemplateTheme(root, customTemplateId);
-                await commit({ ...deck, theme: applied.theme }, "ganti template (impor)");
+                await commit({ ...deck, theme: applied.theme }, "change template (imported)");
               } catch (error) {
                 if (error instanceof PptxTemplateError) {
                   badDeck(error.code === "ppt_template_not_found" ? 404 : 400, error.code, { message: error.message });
@@ -7059,13 +7059,13 @@ export function createApp(ctx: AppContext) {
                 return;
               }
               const result = await exportDeckToPptx(deck, root, { themeOverride: builtinDeckTheme(design), fileSuffix: design.id });
-              sendExport(result, `Diekspor dengan template bawaan "${design.name}": warna, font, dan ornamen desainnya memakai deck ini apa adanya (layout & isi tidak berubah); deck di disk tidak diubah.`);
+              sendExport(result, `Exported with the built-in template "${design.name}": its colors, fonts, and ornaments use this deck as-is (layout & content unchanged); the deck on disk was not modified.`);
               return;
             }
             if (exportCustomId !== undefined) {
               const template = await getPptxTemplate(root, exportCustomId).catch(() => undefined);
               if (!template) {
-                badDeck(404, "ppt_template_not_found", { message: `template PPT "${exportCustomId}" tidak ditemukan di workspace ini` });
+                badDeck(404, "ppt_template_not_found", { message: `PPT template "${exportCustomId}" not found in this workspace` });
                 return;
               }
               if (template.pages && template.pages.length > 0) {
@@ -7074,9 +7074,9 @@ export function createApp(ctx: AppContext) {
                   const result = await exportDeckToPptx(poured.deck, root, { fileSuffix: template.id });
                   const pourNotes = [
                     poured.truncatedSlots > 0 ? `${poured.truncatedSlots} kotak teks dipotong agar muat di kotak template.` : "",
-                    poured.droppedLines > 0 ? `${poured.droppedLines} baris teks tidak mendapat kotak di template.` : "",
+                    poured.droppedLines > 0 ? `${poured.droppedLines} text line(s) did not get a box in the template.` : "",
                   ].filter((part) => part.length > 0).join(" ");
-                  sendExport(result, `Kata-kata deck dituangkan ke desain halaman template "${template.name}" untuk ekspor ini; deck di disk tidak diubah.${pourNotes ? ` ${pourNotes}` : ""}`);
+                  sendExport(result, `The deck wording was poured into the page design of template "${template.name}" for this export; the deck on disk was not modified.${pourNotes ? ` ${pourNotes}` : ""}`);
                 } catch (error) {
                   badDeck(422, "export_failed", { message: errorMessage(error) });
                 }
@@ -7085,7 +7085,7 @@ export function createApp(ctx: AppContext) {
               try {
                 const applied = await applyPptxTemplateTheme(root, exportCustomId);
                 const result = await exportDeckToPptx(deck, root, { themeOverride: applied.theme, fileSuffix: template.id });
-                sendExport(result, `Diekspor dengan kulit template impor "${template.name}" (palet & font-nya; template ini tidak menyimpan desain halaman); deck di disk tidak diubah.`);
+                sendExport(result, `Exported with the skin of imported template "${template.name}" (its palette & fonts; this template stores no page design); the deck on disk was not modified.`);
               } catch (error) {
                 if (error instanceof PptxTemplateError) {
                   badDeck(error.code === "ppt_template_not_found" ? 404 : 400, error.code, { message: error.message });
@@ -7122,14 +7122,14 @@ export function createApp(ctx: AppContext) {
               pdfPath = await convertPptxToPdf(join(root, pptx.relativePath), join(root, "deck"));
             } catch (error) {
               if (error instanceof SofficeMissingError) {
-                badDeck(503, "pdf_unavailable", { message: "LibreOffice (soffice) tidak ditemukan di server ini — instal LibreOffice untuk ekspor PDF." });
+                badDeck(503, "pdf_unavailable", { message: "LibreOffice (soffice) was not found on this server — install LibreOffice for PDF export." });
                 return;
               }
               throw error;
             }
             const pdfStat = await stat(pdfPath).catch(() => null);
             if (!pdfStat) {
-              badDeck(502, "pdf_export_failed", { message: "LibreOffice tidak menghasilkan PDF dari deck ini." });
+              badDeck(502, "pdf_export_failed", { message: "LibreOffice did not produce a PDF from this deck." });
               return;
             }
             sendJson(res, 200, { root, path: `deck/${basename(pdfPath)}`, bytes: pdfStat.size, slides: deck.slides.length });
@@ -7399,7 +7399,7 @@ export function createApp(ctx: AppContext) {
           // tulis bergantian). Klaim diambil sinkron sebelum `await` pertama.
           releaseJob = claimRootJob("sheet-build", root);
           if (!releaseJob) {
-            sendJson(res, 409, { error: "sheet_run_in_progress", message: "Tugas spreadsheet sedang berjalan di workspace ini — tunggu selesai sebelum menekan Buat.", request_id: requestId });
+            sendJson(res, 409, { error: "sheet_run_in_progress", message: "A spreadsheet task is running in this workspace — wait for it to finish before pressing Build.", request_id: requestId });
             return;
           }
           await ensureProvidersLoaded(ctx);
@@ -7418,7 +7418,7 @@ export function createApp(ctx: AppContext) {
           }
           for (const runner of ctx.activeRunners.values()) {
             if (runner.hasSpreadsheetEngineFor(root)) {
-              sendJson(res, 409, { error: "sheet_run_in_progress", message: "Tugas spreadsheet sedang berjalan di workspace ini — tunggu selesai sebelum menekan Buat.", request_id: requestId });
+              sendJson(res, 409, { error: "sheet_run_in_progress", message: "A spreadsheet task is running in this workspace — wait for it to finish before pressing Build.", request_id: requestId });
               return;
             }
           }
@@ -7428,7 +7428,7 @@ export function createApp(ctx: AppContext) {
             return;
           }
           if (workbook.stage !== "blueprint" || !workbook.blueprint) {
-            sendJson(res, 409, { error: "no_staged_blueprint", message: "Tidak ada blueprint yang menunggu dibangun di workspace ini.", request_id: requestId });
+            sendJson(res, 409, { error: "no_staged_blueprint", message: "No blueprint is waiting to be built in this workspace.", request_id: requestId });
             return;
           }
           const runner = new TaskRunner({
@@ -7440,7 +7440,7 @@ export function createApp(ctx: AppContext) {
           });
           const built = await runner.buildStagedWorkbook(root, input);
           if (!built) {
-            sendJson(res, 409, { error: "no_staged_blueprint", message: "Tidak ada blueprint yang menunggu dibangun di workspace ini.", request_id: requestId });
+            sendJson(res, 409, { error: "no_staged_blueprint", message: "No blueprint is waiting to be built in this workspace.", request_id: requestId });
             return;
           }
           sendJson(res, 200, { root, outcome: built.outcome, summary: built.summary, exported: null });
@@ -7469,7 +7469,7 @@ export function createApp(ctx: AppContext) {
               stagedAbandoned = true;
               continue;
             }
-            sendJson(res, 409, { error: "sheet_run_in_progress", message: "Tugas spreadsheet sedang berjalan di workspace ini — tunggu selesai sebelum memulai chat baru.", request_id: requestId });
+            sendJson(res, 409, { error: "sheet_run_in_progress", message: "A spreadsheet task is running in this workspace — wait for it to finish before starting a new chat.", request_id: requestId });
             return;
           }
           const workbookDir = workbookPaths(root).dir;
@@ -7505,7 +7505,7 @@ export function createApp(ctx: AppContext) {
           const root = resolveAllowedRoot(ctx, parsed.root);
           const rel = typeof parsed.path === "string" ? parsed.path : "";
           if (!rel || rel.includes("..") || !/\.(csv|xlsx)$/i.test(rel)) {
-            sendJson(res, 400, { error: "invalid_open_path", message: "path harus file .csv/.xlsx di dalam workspace", request_id: requestId });
+            sendJson(res, 400, { error: "invalid_open_path", message: "path must be a .csv/.xlsx file inside the workspace", request_id: requestId });
             return;
           }
           const absolute = resolveInside(root, rel);
@@ -7709,11 +7709,11 @@ export function createApp(ctx: AppContext) {
         } catch (error) {
           const message = errorMessage(error);
           const status =
-            message === "nama checkpoint tidak valid"
+            message === "invalid checkpoint name"
               ? 400
-              : message === "checkpoint tidak ditemukan"
+              : message === "checkpoint not found"
                 ? 404
-                : message === "checkpoint bukan workbook yang valid" || message === "checkpoint rusak (bukan JSON valid)"
+                : message === "checkpoint is not a valid workbook" || message === "checkpoint is corrupt (not valid JSON)"
                   ? 422
                   : errorStatus(error);
           sendJson(res, status, { error: message, request_id: requestId });
@@ -7821,7 +7821,7 @@ export function createApp(ctx: AppContext) {
           const rawDataset = (parsed.dataset ?? {}) as Record<string, unknown>;
           const kind = rawDataset.kind;
           if (kind !== "csv" && kind !== "xlsx" && kind !== "workbook") {
-            sendJson(res, 400, { error: "invalid_dataset", message: "dataset.kind harus 'csv', 'xlsx', atau 'workbook'", request_id: requestId });
+            sendJson(res, 400, { error: "invalid_dataset", message: "dataset.kind must be 'csv', 'xlsx', or 'workbook'", request_id: requestId });
             return;
           }
           const root = resolveAllowedRoot(
@@ -7907,7 +7907,7 @@ export function createApp(ctx: AppContext) {
           const planId = typeof parsed.planId === "string" ? parsed.planId : "";
           const staged = planId ? takeStagedAnalysisPlan(planId) : undefined;
           if (!staged) {
-            sendJson(res, 410, { error: "plan_expired", message: "rencana kedaluwarsa, buat ulang", request_id: requestId });
+            sendJson(res, 410, { error: "plan_expired", message: "plan expired, create it again", request_id: requestId });
             return;
           }
           const hooks = await resolveAnalysisHooks(ctx);
@@ -8178,7 +8178,7 @@ export function createApp(ctx: AppContext) {
           }
           const { buildResearchReportDocx } = await import("./captain.ts");
           const bytes = await buildResearchReportDocx(report);
-          const name = `laporan-riset-${report.reportId.slice(0, 8)}.docx`;
+          const name = `research-report-${report.reportId.slice(0, 8)}.docx`;
           res.writeHead(200, {
             "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "content-disposition": contentDisposition(name),

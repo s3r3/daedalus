@@ -111,7 +111,7 @@ export function runVerifyGate(input: VerifyGateInput): VerifyGateResult {
   ];
   for (const t of texts) {
     if (hasBracketedPlaceholder(t.text)) {
-      issues.push({ rule: 5, claimId: t.claimId, message: `${t.where}: mengandung placeholder/marker sitasi yang belum diisi` });
+      issues.push({ rule: 5, claimId: t.claimId, message: `${t.where}: contains an unfilled placeholder/citation marker` });
     }
   }
 
@@ -124,12 +124,12 @@ export function runVerifyGate(input: VerifyGateInput): VerifyGateResult {
         droppedIds.add(claim.id);
         continue; // aturan 7
       }
-      issues.push({ rule: 1, claimId: claim.id, message: `${where}: tidak punya sourceId` });
+      issues.push({ rule: 1, claimId: claim.id, message: `${where}: has no sourceId` });
       continue;
     }
     const unknownSources = claim.sourceIds.filter((sid) => !bySourceId.has(sid.toLowerCase()));
     if (unknownSources.length > 0) {
-      issues.push({ rule: 1, claimId: claim.id, message: `${where}: sourceId tidak dikenal: ${unknownSources.join(', ')}` });
+      issues.push({ rule: 1, claimId: claim.id, message: `${where}: unknown sourceId: ${unknownSources.join(', ')}` });
       continue;
     }
     // Aturan 2 — tiap sumber pernah di-fetch HTTP 200 dalam run ini.
@@ -142,7 +142,7 @@ export function runVerifyGate(input: VerifyGateInput): VerifyGateResult {
         droppedIds.add(claim.id);
         continue; // aturan 7: low tanpa 1 pun sumber valid
       }
-      issues.push({ rule: 2, claimId: claim.id, message: `${where}: sumber belum ter-fetch HTTP 200 dalam run ini: ${unfetched.join(', ')}` });
+      issues.push({ rule: 2, claimId: claim.id, message: `${where}: source not yet fetched with HTTP 200 in this run: ${unfetched.join(', ')}` });
       continue;
     }
     // Aturan 3 — tiap excerpt substring dari konten sumbernya. Excerpt yang

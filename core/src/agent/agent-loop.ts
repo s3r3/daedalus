@@ -1026,7 +1026,7 @@ export class AgentLoop {
           });
           this.#hardStops.set(state.id, {
             reason: 'input_token_budget',
-            detail: `Anggaran token input tercapai: ${totalInput} token input terpakai pada task ini (anggaran ${this.#inputTokenBudget}); dihentikan sebelum membakar lebih banyak`,
+            detail: `Input token budget reached: ${totalInput} input tokens used on this task (budget ${this.#inputTokenBudget}); stopped before burning more`,
           });
         }
       }
@@ -1502,7 +1502,7 @@ export class AgentLoop {
       }
       this.#hardStops.set(state.id, {
         reason: 'loop_hard_pause',
-        detail: `Macet: ${call.tool} diulang ${totalRepeats} kali tanpa kemajuan (argumen dan hasil sama); task dijeda dan tidak dilanjutkan`,
+        detail: `Stalled: ${call.tool} repeated ${totalRepeats} times without progress (same arguments and result); the task was paused and not continued`,
       });
       return {
         result: {
@@ -1844,7 +1844,7 @@ export class AgentLoop {
       if (stalls >= STALL_LIMIT && !this.#hardStops.has(state.id)) {
         this.#hardStops.set(state.id, {
           reason: 'no_progress',
-          detail: `Macet: ${stalls} panggilan alat berturut-turut tanpa kemajuan (tidak ada perubahan file, perintah yang berhasil, unduhan, atau informasi baru); yang terakhir ${call.tool} — dihentikan agar tidak membuang giliran`,
+          detail: `Stalled: ${stalls} consecutive tool calls without progress (no file changes, successful commands, downloads, or new information); the last was ${call.tool} — stopped so turns are not wasted`,
         });
       }
     }

@@ -444,7 +444,7 @@ export async function executePlan(
         attempts: 0,
         verify: EMPTY_VERIFY,
         failures: [],
-        error: `tidak ada executor untuk engine "${sub.engine}"`,
+        error: `no executor for engine "${sub.engine}"`,
       };
     }
     if (opts.run) {
@@ -554,7 +554,7 @@ export async function executePlan(
           error:
             missing.length > 0
               ? `dependensi tidak dikenal: ${missing.join(", ")}`
-              : "dependensi sirkular — tidak bisa dijadwalkan",
+              : "circular dependency — cannot be scheduled",
         });
         pending.delete(t.id);
       }

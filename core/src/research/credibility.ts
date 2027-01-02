@@ -312,11 +312,11 @@ export async function assessCredibility(
 
   // Tanpa API key Elsevier dan SJR tak terjangkau: jujur di detail.
   if (!input.title.trim() && !domain) {
-    return { tier: 'unknown', verified: false, detail: 'tidak cukup metadata untuk menilai' };
+    return { tier: 'unknown', verified: false, detail: 'not enough metadata to assess' };
   }
   return {
     tier: 'web',
     verified: false,
-    detail: 'sumber web umum — peringkat Sinta/Scopus tidak terkonfirmasi (Scopus penuh butuh API key Elsevier via ELSEVIER_API_KEY)',
+    detail: 'general web source — Sinta/Scopus rank not confirmed (full Scopus needs an Elsevier API key via ELSEVIER_API_KEY)',
   };
 }

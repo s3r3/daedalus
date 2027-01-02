@@ -505,13 +505,13 @@ export async function resolveSheetSidecar(seams: SidecarResolveSeams = {}): Prom
   }
   const goPath = seams.goPath !== undefined ? seams.goPath : findGoOnPath(env, platform);
   if (!goPath) {
-    return { available: false, reason: 'Go tidak ditemukan (pasang Go, atau set DAEDALUS_SHEET_SIDECAR ke binary sidecar yang sudah ada)' };
+    return { available: false, reason: 'Go not found (install Go, or set DAEDALUS_SHEET_SIDECAR to an existing sidecar binary)' };
   }
   const outPath = join(sheetSidecarCacheDir(seams.homeDir), name);
   try {
     await mkdir(sheetSidecarCacheDir(seams.homeDir), { recursive: true });
   } catch (error) {
-    return { available: false, reason: `cache sidecar tidak bisa dibuat: ${error instanceof Error ? error.message : String(error)}` };
+    return { available: false, reason: `the sidecar cache could not be created: ${error instanceof Error ? error.message : String(error)}` };
   }
   const startBuild = (): Promise<{ ok: true } | { ok: false; error: string }> => {
     const builder = seams.build ?? ((input: { sourceDir: string; outPath: string; goPath: string; env: NodeJS.ProcessEnv }) =>
@@ -530,9 +530,9 @@ export async function resolveSheetSidecar(seams: SidecarResolveSeams = {}): Prom
     sidecarBuilds.delete(outPath);
     built = await startBuild();
   }
-  if (!built.ok) return { available: false, reason: `go build sidecar gagal: ${built.error}` };
+  if (!built.ok) return { available: false, reason: `sidecar go build failed: ${built.error}` };
   const probe = await versionOf(outPath);
-  if (!probe.ok) return { available: false, reason: 'sidecar hasil build tidak merespons --version' };
+  if (!probe.ok) return { available: false, reason: 'the built sidecar does not respond to --version' };
   return { available: true, path: outPath, version: probe.version, builtFromSource: true };
 }
 
@@ -573,7 +573,7 @@ export async function runSheetSidecar(
   const payload = JSON.stringify({ input: xlsxPath, output: tmpOut, title: workbook.title, charts: spec.charts, pivots: spec.pivots, slicers: slicerPayload });
   const result = await spawnCapture(probe.path, ['inject'], payload, opts.timeoutMs ?? 120000, { workspaceRoot: join(xlsxPath, '..'), cwd: join(xlsxPath, '..') });
   if (result.code !== 0) {
-    return { applied: false, reason: `sidecar gagal (exit ${String(result.code)}): ${(result.stderr || result.stdout).trim().slice(0, 200)}` };
+    return { applied: false, reason: `sidecar failed (exit ${String(result.code)}): ${(result.stderr || result.stdout).trim().slice(0, 200)}` };
   }
   // The sidecar reports what it ACTUALLY injected (a spec it cannot
   // honor is skipped with a note) — the export record quotes that,
@@ -591,13 +591,13 @@ export async function runSheetSidecar(
   if (injectedCharts + injectedPivots + injectedSlicers === 0) {
     const { rm } = await import('node:fs/promises');
     await rm(tmpOut, { force: true }).catch(() => undefined);
-    return { applied: false, reason: `sidecar tidak menyuntikkan apa pun: ${skipNotes.join('; ') || 'hasil kosong'}` };
+    return { applied: false, reason: `the sidecar injected nothing: ${skipNotes.join('; ') || 'empty result'}` };
   }
   try {
     const { rename } = await import('node:fs/promises');
     await rename(tmpOut, xlsxPath);
   } catch (err) {
-    return { applied: false, reason: `sidecar output tidak bisa dipasang: ${err instanceof Error ? err.message : String(err)}` };
+    return { applied: false, reason: `sidecar output could not be installed: ${err instanceof Error ? err.message : String(err)}` };
   }
   const kinds = [
     injectedCharts ? `${injectedCharts} chart native` : '',

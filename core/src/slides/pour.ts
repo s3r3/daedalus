@@ -151,7 +151,7 @@ export type PourDeckResult = {
 export function pourDeckIntoTemplate(deck: DeckSpec, template: PptxTemplate): PourDeckResult {
   const pages = template.pages;
   if (!pages || pages.length === 0) {
-    throw new Error(`template "${template.id}" tidak punya desain halaman terbaca — impor ulang berkas .pptx-nya untuk ekspor dengan template ini`);
+    throw new Error(`template "${template.id}" has no readable page design — re-import its .pptx file to export with this template`);
   }
   const roleOf = (slide: Slide, index: number): PptxTemplatePageKind => {
     if (index === 0) return 'cover';
@@ -212,7 +212,7 @@ export function pourDeckIntoTemplate(deck: DeckSpec, template: PptxTemplate): Po
     }
     const issues = validateTemplateSlideSlots(page, slots);
     if (issues.length > 0) {
-      throw new Error(`menuangkan deck ke template "${template.id}" gagal di slide ${index + 1}: ${issues.join('; ')}`);
+      throw new Error(`pouring the deck into template "${template.id}" failed at slide ${index + 1}: ${issues.join('; ')}`);
     }
     return {
       id: slide.id,

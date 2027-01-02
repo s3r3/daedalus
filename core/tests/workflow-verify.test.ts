@@ -279,7 +279,7 @@ describe("verifyComposite", () => {
           ok: false,
           passed: [],
           skipped: [],
-          failures: [{ check: "slide-pptx-exists", reason: "deck.pptx tidak ditemukan di workspace" }],
+          failures: [{ check: "slide-pptx-exists", reason: "deck.pptx not found in the workspace" }],
         },
       },
     ]);
@@ -287,7 +287,7 @@ describe("verifyComposite", () => {
     expect(c.failures).toEqual([
       {
         check: "slide/slide-pptx-exists",
-        reason: "deck.pptx tidak ditemukan di workspace",
+        reason: "deck.pptx not found in the workspace",
       },
     ]);
   });
@@ -338,7 +338,7 @@ describe("coding checks", () => {
     );
     expect(r.ok).toBe(false);
     expect(r.failures[0].check).toBe("coding-deliverables-exist");
-    expect(r.failures[0].reason).toContain("style.css tidak ditemukan di workspace");
+    expect(r.failures[0].reason).toContain("style.css not found in the workspace");
     // Deep tier must not run when the quick check failed.
     expect(r.passed).toEqual([]);
   });
@@ -419,7 +419,7 @@ describe("slide checks", () => {
   test("fail: missing pptx has a clear reason", async () => {
     const r = await createDefaultVerifyGate().run("slide", ctx({ engine: "slide" }));
     expect(r.ok).toBe(false);
-    expect(r.failures[0].reason).toContain("deck.pptx tidak ditemukan di workspace");
+    expect(r.failures[0].reason).toContain("deck.pptx not found in the workspace");
   });
 });
 

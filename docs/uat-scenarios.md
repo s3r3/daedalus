@@ -89,7 +89,7 @@ screenshots) lives in the UAT report package, not in this repo.
 | 25 | Refresh mid-task honest recovery | FAIL → PASS after fix (reattach to running task) |
 | 26 | Empty input / huge file / unicode / empty workspace | PASS |
 | 27 | Two concurrent tasks, no mixing | PASS |
-| 28 | One UI language everywhere | FAIL → partially fixed (web strings English; Slide template sample content + server error messages still Indonesian — deferred, product decision) |
+| 28 | One UI language everywhere | FAIL → fixed (English decided: web strings, Slide built-in template names/descriptions + layout sample defaults, and server/core user-facing error messages translated; regression `core/tests/language-english.test.ts`. Deferred: code comments, model prompts/persona, and Indonesian-locale generated content when the user asks in Indonesian) |
 | 29 | Keyboard navigation, focus visible, approval/settings focus | FAIL → PASS after fix (approval autofocus, settings focus trap) |
 | 30 | Contrast + no clipped text 1440/1280/390 | FAIL → PASS after fix for sampled elements (palette-level muted text deferred) |
 | 31 | Load + click response, repeated | PASS with method note (Vite dev server in VM, not production build) |

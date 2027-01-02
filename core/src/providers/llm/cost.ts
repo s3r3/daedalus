@@ -8,7 +8,7 @@ import type { Usage } from "./types.ts";
  * configures prices per model (DAEDALUS_MODEL_PRICES env JSON, or
  * `modelPrices` on a saved provider config); without a configured price for
  * a model that reported usage, the estimate is explicitly
- * `{ status: "unknown" }` — rendered as "BELUM ADA" — never invented.
+ * `{ status: "unknown" }` — rendered as "NOT AVAILABLE" — never invented.
  *
  * Prices are per 1M tokens, in the entry's currency (default "USD" only as
  * the unit label the user chose by omitting it; the amounts are always the
@@ -114,22 +114,22 @@ export function estimateCost(entries: readonly ModelUsage[], prices: ModelPriceT
     byModel.set(entry.model, current);
   }
   if (byModel.size === 0) {
-    return { status: "unknown", reason: "BELUM ADA: provider tidak melaporkan usage token", unpricedModels: [] };
+    return { status: "unknown", reason: "NOT AVAILABLE: the provider did not report token usage", unpricedModels: [] };
   }
   if (unattributed) {
-    return { status: "unknown", reason: "BELUM ADA: sebagian usage tidak teratribusi ke model", unpricedModels: [...byModel.keys()] };
+    return { status: "unknown", reason: "NOT AVAILABLE: some usage is not attributed to a model", unpricedModels: [...byModel.keys()] };
   }
   const unpriced = [...byModel.keys()].filter((model) => !prices[model]);
   if (unpriced.length > 0) {
     return {
       status: "unknown",
-      reason: `BELUM ADA: harga belum dikonfigurasi untuk ${unpriced.join(", ")} (DAEDALUS_MODEL_PRICES)`,
+      reason: `NOT AVAILABLE: no price configured for ${unpriced.join(", ")} (DAEDALUS_MODEL_PRICES)`,
       unpricedModels: unpriced,
     };
   }
   const currencies = new Set([...byModel.keys()].map((model) => prices[model]!.currency));
   if (currencies.size > 1) {
-    return { status: "unknown", reason: `BELUM ADA: mata uang campuran (${[...currencies].join(", ")}) tidak dijumlahkan`, unpricedModels: [] };
+    return { status: "unknown", reason: `NOT AVAILABLE: mixed currencies (${[...currencies].join(", ")}) are not summed`, unpricedModels: [] };
   }
   const perModel = [...byModel.entries()].map(([model, tokens]) => {
     const price = prices[model]!;
@@ -151,5 +151,5 @@ export function estimateCost(entries: readonly ModelUsage[], prices: ModelPriceT
 /** One-line human rendering shared by CLI/Web/eval: never a fabricated number. */
 export function formatCostEstimate(cost: CostEstimate): string {
   if (cost.status === "unknown") return `cost ${cost.reason}`;
-  return `cost ~${cost.amount.toFixed(4)} ${cost.currency} (estimasi dari harga konfigurasi pengguna)`;
+  return `cost ~${cost.amount.toFixed(4)} ${cost.currency} (estimate from user-configured prices)`;
 }

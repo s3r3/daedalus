@@ -112,8 +112,8 @@ function themeOf(skinId: string, adjust: Partial<DeckTheme> = {}): DeckTheme {
 export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   {
     id: 'standar',
-    name: 'Daedalus Standar',
-    description: 'Bahasa desain bawaan Daedalus: bersih dan netral, seluruh katalog layout bebas dipakai.',
+    name: 'Daedalus Standard',
+    description: 'The built-in Daedalus design language: clean and neutral, the whole layout catalog is available.',
     skinId: 'general',
     theme: themeOf('general'),
     design: {
@@ -130,8 +130,8 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   },
   {
     id: 'editorial',
-    name: 'Editorial Klasik',
-    description: 'Majalah cetak terang: serif besar, garis rambut, folio rapi — laporan, esai, dan kajian.',
+    name: 'Classic Editorial',
+    description: 'Bright print magazine: large serif, hairlines, tidy folios — reports, essays, and studies.',
     skinId: 'documentary',
     theme: themeOf('documentary', { headingFont: 'Georgia' }),
     design: {
@@ -158,7 +158,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   {
     id: 'arena',
     name: 'Arena Neon',
-    description: 'Teknologi & produk: rel samping menyala, blob sudut, chip nomor bulat — berani dan cepat.',
+    description: 'Technology & product: glowing side rail, corner blobs, round number chips — bold and fast.',
     skinId: 'ocean',
     theme: themeOf('ocean'),
     design: {
@@ -184,8 +184,8 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   },
   {
     id: 'cendekia',
-    name: 'Naskah Cendekia',
-    description: 'Akademik khidmat: hijau-emas serif, ornamen garis ganda — sidang, seminar, dan kajian ilmiah.',
+    name: 'Scholarly Manuscript',
+    description: 'Solemn academic: green-gold serif, double-rule ornaments — defenses, seminars, and scholarly studies.',
     skinId: 'midnight-scholar',
     theme: themeOf('midnight-scholar'),
     design: {
@@ -212,8 +212,8 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   },
   {
     id: 'galeri',
-    name: 'Galeri Mono',
-    description: 'Pameran premium hitam-emas: bingkai tipis, ruang kosong lapang, serif dramatis.',
+    name: 'Mono Gallery',
+    description: 'Premium black-gold exhibition: thin frames, generous empty space, dramatic serif.',
     skinId: 'mono-luxe',
     theme: themeOf('mono-luxe'),
     design: {
@@ -244,7 +244,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   {
     id: 'verve',
     name: 'Verve Pop',
-    description: 'Energik & playful di atas kulit General: blob bulat, tanda plus, chip chunky — komunitas dan kelas.',
+    description: 'Energetic & playful over the General skin: round blobs, plus marks, chunky chips — communities and classes.',
     skinId: 'general',
     theme: themeOf('general', { accent: '#f5ef34', headingFont: 'Verdana' }),
     design: {

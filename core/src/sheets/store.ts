@@ -219,22 +219,22 @@ export async function listWorkbookCheckpoints(root: string): Promise<WorkbookChe
 
 export async function restoreWorkbookCheckpoint(root: string, name: string): Promise<WorkbookSpec> {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(name) || name.includes('..')) {
-    throw new Error('nama checkpoint tidak valid');
+    throw new Error('invalid checkpoint name');
   }
   let raw: string;
   try {
     raw = (await readConfinedFile(root, join('.daedalus', 'workbook-history', name))).toString('utf8');
   } catch {
-    throw new Error('checkpoint tidak ditemukan');
+    throw new Error('checkpoint not found');
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error('checkpoint rusak (bukan JSON valid)');
+    throw new Error('checkpoint is corrupt (not valid JSON)');
   }
   if (!isWorkbookShape(parsed)) {
-    throw new Error('checkpoint bukan workbook yang valid');
+    throw new Error('checkpoint is not a valid workbook');
   }
   // writeWorkbook snapshots the current state first — restoring is
   // never destructive: the pre-restore workbook stays in history.

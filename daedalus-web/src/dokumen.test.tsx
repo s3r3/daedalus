@@ -319,13 +319,13 @@ describe('dokumen pratinjau (Tulis | Pratinjau)', () => {
       kind: 'style',
       key: null,
       pages: 0,
-      error: 'belum ada DOCX hasil tata ulang — tekan Terapkan dulu sebelum pratinjau.',
+      error: 'no restyled DOCX yet — press Apply first before previewing.',
     })
     render(<DokumenStage />)
     expect(await screen.findByTestId('dokumen-style-view')).toBeTruthy()
     fireEvent.click(screen.getByTestId('dokumen-view-preview'))
     expect(await screen.findByTestId('dokumen-preview-status')).toBeTruthy()
-    expect(screen.getByText(/belum ada DOCX hasil tata ulang/)).toBeTruthy()
+    expect(screen.getByText(/no restyled DOCX yet/)).toBeTruthy()
     expect(dokumenPreview).toHaveBeenCalledWith('/ws', 'style')
   })
 })

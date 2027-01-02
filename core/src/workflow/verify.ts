@@ -345,7 +345,7 @@ export function verifyComposite(parts: CompositePart[]): VerifyGateResult {
     if (!part.result.ok && part.result.failures.length === 0) {
       out.failures.push({
         check: `${part.label}/task`,
-        reason: "sub-task gagal sebelum verifikasi selesai",
+        reason: "the sub-task failed before verification finished",
       });
     }
   }

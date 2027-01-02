@@ -116,7 +116,7 @@ beforeEach(() => {
     templates: [
       {
         id: 'galeri',
-        name: 'Galeri Mono',
+        name: 'Mono Gallery',
         description: 'Hitam-putih tegas, bingkai emas tipis.',
         skinId: 'mono-luxe',
         theme: { background: '#101014', accent: '#d4af37', text: '#f4f1ea', headingFont: 'Georgia', bodyFont: 'Arial' },
@@ -1444,7 +1444,7 @@ describe('template slides (imported PPT designs)', () => {
     const imageSlot = screen.getByTestId('template-slot-s2')
     const img = imageSlot.querySelector('img')
     expect(img?.getAttribute('src')).toBe('/tpl-assets/emerald.page-3.pic-0.png')
-    expect(screen.getByTestId('slide-renderer').textContent).toContain('Halaman template')
+    expect(screen.getByTestId('slide-renderer').textContent).toContain('Template page')
   })
 
   test('renderer paints a page background image full-bleed from the template store', () => {

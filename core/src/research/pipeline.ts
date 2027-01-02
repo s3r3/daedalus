@@ -118,7 +118,7 @@ export async function briefStage(
   signal?: AbortSignal,
 ): Promise<ResearchBrief> {
   const q = question.trim();
-  if (!q) throw new Error('riset butuh pertanyaan');
+  if (!q) throw new Error('research needs a question');
   const intent = await classifyResearchIntent(provider, q, signal);
   return { question: q, language: intent.language, intent };
 }
@@ -162,7 +162,7 @@ export async function executeStage(input: ResearchPipelineInput, plan: ResearchP
     try {
       hits = await fetch.searchWeb(sq.text, signal);
     } catch (err) {
-      throw new Error(`pencarian gagal untuk "${sq.text}": ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`search failed for "${sq.text}": ${err instanceof Error ? err.message : String(err)}`);
     }
     totalHits += hits.length;
     progress(input, 'execute', `sub-pertanyaan "${sq.id}": ${hits.length} hasil`);
@@ -200,7 +200,7 @@ export async function executeStage(input: ResearchPipelineInput, plan: ResearchP
             status: page.status,
             fetchedAt: new Date().toISOString(),
           });
-          progress(input, 'execute', `ter-fetch ${collected.length}/${plan.budget.maxSources} sumber`);
+          progress(input, 'execute', `fetched ${collected.length}/${plan.budget.maxSources} sources`);
         } else {
           sourceCount -= 1; // fetch gagal — kembalikan slot budget
         }
@@ -213,11 +213,11 @@ export async function executeStage(input: ResearchPipelineInput, plan: ResearchP
   if (collected.length === 0) {
     if (totalHits === 0) {
       throw new ResearchPipelineError(
-        'pencarian tidak mengembalikan hasil untuk semua sub-pertanyaan — ' +
+        'search returned no results for all sub-questions — ' +
         'kemungkinan DuckDuckGo diblokir/timeout dari jaringan ini; coba lagi nanti atau sederhanakan kata kunci',
       );
     }
-    throw new ResearchPipelineError('tidak ada sumber yang berhasil di-fetch — riset dibatalkan');
+    throw new ResearchPipelineError('no source could be fetched — research cancelled');
   }
   return collected;
 }
@@ -244,7 +244,7 @@ export async function evidenceStage(
           fetchFn,
         );
       } catch {
-        credibility = { tier: 'web' as const, verified: false, detail: 'penilaian kredibilitas gagal — diperlakukan sebagai web umum' };
+        credibility = { tier: 'web' as const, verified: false, detail: 'credibility assessment failed — treated as general web' };
       }
       const source: ResearchSource = {
         id: ex.id, url: ex.url, title: ex.title, fetchedAt: ex.fetchedAt, credibility,
@@ -305,7 +305,7 @@ function validateExtracted(value: unknown, knownIds: Set<string>): { ok: true; v
     }
     const ids = (raw.sourceIds as string[]).map((s) => s.trim());
     const unknown = ids.filter((id) => !knownIds.has(id.toLowerCase()));
-    if (unknown.length > 0) { issues.push(`${where}: sourceId tidak dikenal: ${unknown.join(', ')}`); continue; }
+    if (unknown.length > 0) { issues.push(`${where}: unknown sourceId: ${unknown.join(', ')}`); continue; }
     if (!Array.isArray(raw.excerpts) || raw.excerpts.length === 0 || !(raw.excerpts as unknown[]).every(isNonEmptyString)) {
       issues.push(`${where}: excerpts must be a non-empty array of verbatim quotes`); continue;
     }
@@ -399,13 +399,13 @@ function validateSynthesized(
       }
       const cids = (raw.claimIds as string[]).map((c) => c.trim());
       const unknown = cids.filter((c) => !claimIds.has(c.toLowerCase()));
-      if (unknown.length > 0) { issues.push(`${where}: claimId tidak dikenal: ${unknown.join(', ')}`); continue; }
+      if (unknown.length > 0) { issues.push(`${where}: unknown claimId: ${unknown.join(', ')}`); continue; }
       sections.push({ id, title: (raw.title as string).trim(), claimIds: cids });
     }
   }
   const covered = new Set(sections.flatMap((s) => s.claimIds.map((c) => c.toLowerCase())));
   const uncovered = [...claimIds].filter((c) => !covered.has(c));
-  if (uncovered.length > 0) issues.push(`klaim tanpa section: ${uncovered.join(', ')}`);
+  if (uncovered.length > 0) issues.push(`claims without a section: ${uncovered.join(', ')}`);
 
   const conflicts: SourceConflict[] = [];
   if (value.conflicts !== undefined) {
@@ -421,7 +421,7 @@ function validateSynthesized(
           issues.push(`${where}.positions[${j}] needs sourceId + stance`); bad = true; break;
         }
         const sid = (p.sourceId as string).trim();
-        if (!sourceIds.has(sid.toLowerCase())) { issues.push(`${where}.positions[${j}]: sourceId "${sid}" tidak dikenal`); bad = true; break; }
+        if (!sourceIds.has(sid.toLowerCase())) { issues.push(`${where}.positions[${j}]: unknown sourceId "${sid}"`); bad = true; break; }
         positions.push({ sourceId: sid, stance: (p.stance as string).trim() });
       }
       if (!bad) conflicts.push({ topic: (raw.topic as string).trim(), positions });
@@ -515,7 +515,7 @@ export async function runResearchPipeline(input: ResearchPipelineInput): Promise
     budget: plan.budget,
   });
   if (!planVerdict.ok) {
-    throw new ResearchPipelineError(`rencana riset tidak valid: ${planVerdict.issues.join('; ')}`, planVerdict.issues);
+    throw new ResearchPipelineError(`invalid research plan: ${planVerdict.issues.join('; ')}`, planVerdict.issues);
   }
 
   // execute → evidence
@@ -523,7 +523,7 @@ export async function runResearchPipeline(input: ResearchPipelineInput): Promise
   // boundary while the pause marker exists; resume continues here.
   await input.waitWhilePaused?.().catch(() => {});
   const executed = await executeStage(input, plan);
-  progress(input, 'evidence', `${executed.length} sumber ter-fetch, menilai kredibilitas…`);
+  progress(input, 'evidence', `${executed.length} sources fetched, assessing credibility…`);
   await input.waitWhilePaused?.().catch(() => {});
   const { sources, evidence } = await evidenceStage(input, executed);
 
@@ -532,7 +532,7 @@ export async function runResearchPipeline(input: ResearchPipelineInput): Promise
   let lastError = '';
   for (let attempt = 1; attempt <= MAX_STAGE_ATTEMPTS; attempt += 1) {
     try {
-      progress(input, 'verify', `ekstraksi klaim (upaya ${attempt})…`);
+      progress(input, 'verify', `extracting claims (attempt ${attempt})…`);
       await input.waitWhilePaused?.().catch(() => {});
       claims = await verifyStage(input.provider, sources, evidence, plan.language, signal);
       break;
@@ -540,10 +540,10 @@ export async function runResearchPipeline(input: ResearchPipelineInput): Promise
       lastError = err instanceof Error ? err.message : String(err);
     }
   }
-  if (!claims) throw new ResearchPipelineError(`ekstraksi klaim gagal: ${lastError}`);
+  if (!claims) throw new ResearchPipelineError(`claim extraction failed: ${lastError}`);
 
   // synthesize
-  progress(input, 'synthesize', 'menyusun laporan dari klaim terverifikasi…');
+  progress(input, 'synthesize', 'composing the report from verified claims…');
   await input.waitWhilePaused?.().catch(() => {});
   const synth = await synthesizeStage(
     input.provider,
@@ -570,11 +570,11 @@ export async function runResearchPipeline(input: ResearchPipelineInput): Promise
   const gate = runVerifyGate({ report: draft, evidence, budget: plan.budget });
   if (!gate.ok) {
     const texts = verifyIssuesText(gate);
-    throw new ResearchVerifyError(`verify gate gagal — tanpa laporan: ${texts.join('; ')}`, texts);
+    throw new ResearchVerifyError(`verify gate failed — no report: ${texts.join('; ')}`, texts);
   }
 
   // compile
-  progress(input, 'compile', 'kompilasi laporan final…');
+  progress(input, 'compile', 'compiling the final report…');
   const report: ResearchReport = {
     ...gate.report,
     verification: {

@@ -353,12 +353,12 @@ export async function extractPptxDesign(bytes: Uint8Array): Promise<ExtractedPpt
   try {
     zip = await JSZip.loadAsync(bytes);
   } catch {
-    throw new PptxTemplateError('not_a_pptx', 'berkas ini bukan PPTX yang valid (bukan arsip zip)');
+    throw new PptxTemplateError('not_a_pptx', 'this file is not a valid PPTX (not a zip archive)');
   }
   const paths = Object.keys(zip.files);
   const presentationPath = firstPart(paths, /^ppt\/presentation\.xml$/);
   if (!presentationPath) {
-    throw new PptxTemplateError('not_a_pptx', 'berkas ini bukan PPTX yang valid (ppt/presentation.xml tidak ditemukan)');
+    throw new PptxTemplateError('not_a_pptx', 'this file is not a valid PPTX (ppt/presentation.xml not found)');
   }
 
   // --- slide size -------------------------------------------------------
@@ -517,7 +517,7 @@ function templateHasSource(dir: string, id: string): boolean {
 export async function savePptxTemplate(root: string, input: { fileName: string; bytes: Uint8Array }): Promise<PptxTemplate> {
   const sourceFile = basename(input.fileName.replace(/\\+/g, '/'));
   if (!sourceFile.toLowerCase().endsWith('.pptx')) {
-    throw new PptxTemplateError('not_a_pptx', 'hanya berkas .pptx yang bisa dijadikan template');
+    throw new PptxTemplateError('not_a_pptx', 'only .pptx files can become templates');
   }
   if (input.bytes.length > MAX_PPTX_TEMPLATE_BYTES) {
     throw new PptxTemplateError('pptx_too_large', `Template PPTX terlalu besar (maks ${Math.round(MAX_PPTX_TEMPLATE_BYTES / (1024 * 1024))} MB)`);
@@ -779,7 +779,7 @@ export async function readPptxTemplateAsset(root: string, id: string, file: stri
 export async function applyPptxTemplateTheme(root: string, id: string): Promise<{ template: PptxTemplate; theme: DeckTheme }> {
   const template = await getPptxTemplate(root, id);
   if (!template) {
-    throw new PptxTemplateError('ppt_template_not_found', `template PPT "${id}" tidak ditemukan di workspace ini`);
+    throw new PptxTemplateError('ppt_template_not_found', `PPT template "${id}" not found in this workspace`);
   }
   let backgroundImage: string | undefined;
   if (template.backgroundImageFile) {

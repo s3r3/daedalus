@@ -78,7 +78,7 @@ type StageStep = { id: string; intent: string };
 
 const GENERATION_STEPS: StageStep[] = [
   { id: 'outline', intent: 'Generate the deck outline with the slide pipeline (skeleton deck persisted)' },
-  { id: 'checkpoint', intent: 'Stage the outline in the Outline panel — the Buat button there starts generation' },
+  { id: 'checkpoint', intent: 'Stage the outline in the Outline panel — the Generate button there starts generation' },
   { id: 'fill', intent: 'Fill every slide with the pipeline (resumable per slide)' },
   { id: 'validate', intent: 'Validate the deck' },
   { id: 'export', intent: 'Export the .pptx' },
@@ -341,21 +341,21 @@ export class SlideEngine {
       if (error instanceof EngineAborted || this.#abort.signal.aborted || this.#deps.store.isStopRequested(spec.id)) {
         save({ status: 'failed', last_error: 'aborted', last_observation: 'Berhenti sebelum selesai: tugas dihentikan.' });
         this.#emit('TASK_COMPLETED', { state, outcome: 'failed', reason: 'aborted' });
-        return { state, outcome: 'failed', summary: 'Berhenti sebelum selesai: tugas dihentikan.' };
+        return { state, outcome: 'failed', summary: 'Stopped before finishing: the task was stopped.' };
       }
       // Token budget exhausted: the normal partial-completion path —
       // deck.json already holds every finished unit of work, so the run
       // ends partial with honest evidence instead of failing.
       if (isTokenBudgetExhausted(error)) {
-        const summary = `${error.message} Deck parsial tersimpan di deck/deck.json — kirim prompt lanjutan untuk melanjutkan pengisian.`;
+        const summary = `${error.message} The partial deck is saved in deck/deck.json — send a follow-up prompt to continue filling it.`;
         save({ status: 'failed', last_error: 'budget_exhausted', last_observation: summary });
         this.#emit('TASK_COMPLETED', { state, outcome: 'partial', reason: 'budget_exhausted' });
         return { state, outcome: 'partial', summary };
       }
       const message = errorText(error);
-      save({ status: 'failed', last_error: message, last_observation: `Gagal: ${message}` });
+      save({ status: 'failed', last_error: message, last_observation: `Failed: ${message}` });
       this.#emit('TASK_COMPLETED', { state, outcome: 'failed', reason: 'slide_engine_error' });
-      return { state, outcome: 'failed', summary: `Gagal: ${message}` };
+      return { state, outcome: 'failed', summary: `Failed: ${message}` };
     }
   }
 
@@ -398,7 +398,7 @@ export class SlideEngine {
       // surfaces re-read and the Outline panel can offer Buat.
       await this.#emitDeckChanged(root, deckTextBeforeOutline);
       this.#emit('THOUGHT', {
-        text: `Outline tersusun (${outline.length} slide) dan tersimpan sebagai deck kerangka:\n${outline.map((item, i) => `${i + 1}. [${item.layoutId}] ${item.title}`).join('\n')}`,
+        text: `Outline built (${outline.length} slides) and saved as the skeleton deck:\n${outline.map((item, i) => `${i + 1}. [${item.layoutId}] ${item.title}`).join('\n')}`,
       });
       this.#throwIfAborted();
       await this.#waitIfPaused();
@@ -412,11 +412,11 @@ export class SlideEngine {
         // button releases it with the template settled in the panel.
         ctx.setStep('checkpoint', 'active');
         this.#emit('THOUGHT', {
-          text: `Outline selesai dan tersimpan sebagai kerangka deck (${outline.length} slide) — sudah tampil di panel Outline. Periksa judul, layout, dan urutannya, atur warna & font di panel Warna & Font bila perlu, lalu tekan tombol Buat di panel Outline untuk mulai mengisi slide dan export .pptx.`,
+          text: `The outline is done and saved as the deck skeleton (${outline.length} slides) — it is showing in the Outline panel. Check the titles, layouts, and order, adjust colors & fonts in the Colors & Fonts panel if needed, then press Generate in the Outline panel to fill the slides and export the .pptx.`,
         });
         const decision = await decisionPromise!;
         if (decision.kind === 'superseded') {
-          const summary = 'Outline ini tidak jadi dibuat: prompt baru menggantikannya sebelum tombol Buat ditekan. Yang berlaku sekarang adalah kerangka deck terbaru di panel Outline.';
+          const summary = 'This outline was not generated: a newer prompt replaced it before Generate was pressed. The current skeleton deck in the Outline panel is the one that applies.';
           this.#emit('THOUGHT', { text: summary });
           return { state: { status: 'failed', last_error: 'staged_superseded' }, outcome: 'failed', reason: 'staged_superseded', summary };
         }
@@ -433,7 +433,7 @@ export class SlideEngine {
       ctx.setStep('checkpoint', 'done');
       const deck = await readDeck(root);
       this.#emit('THOUGHT', {
-        text: `Deck sebelumnya ditemukan (${deck?.slides.length ?? 0} slide, sebagian masih kerangka) — pengisian dilanjutkan dari slide yang belum terisi; slide yang sudah diedit tidak ditimpa.`,
+        text: `A previous deck was found (${deck?.slides.length ?? 0} slides, some still skeletons) — filling resumes from the unfilled slides; edited slides are not overwritten.`,
       });
     }
 
@@ -459,7 +459,7 @@ export class SlideEngine {
         } else if (event.type === 'slide-done') {
           this.#emit('THOUGHT', { text: `${where} selesai: "${event.title}".` });
         } else {
-          this.#emit('THOUGHT', { text: `${where} gagal setelah ${MAX_STAGE_ATTEMPTS} percobaan: ${event.issues.join('; ')}` });
+          this.#emit('THOUGHT', { text: `${where} failed after ${MAX_STAGE_ATTEMPTS} attempts: ${event.issues.join('; ')}` });
         }
       },
     });
@@ -475,12 +475,12 @@ export class SlideEngine {
 
     if (fill.exported) {
       ctx.setStep('export', 'done');
-      const summary = `done: ${fill.exported.slides} slide selesai dan ter-export ke ${fill.exported.path} (${Math.round(fill.exported.bytes / 1024)} KB) — deck valid, file .pptx bisa diunduh dari deck workspace.${fill.exported.note ? ` ${fill.exported.note}` : ''}`;
+      const summary = `done: ${fill.exported.slides} slides finished and exported to ${fill.exported.path} (${Math.round(fill.exported.bytes / 1024)} KB) — deck valid, the .pptx file can be downloaded from the deck workspace.${fill.exported.note ? ` ${fill.exported.note}` : ''}`;
       this.#emit('THOUGHT', { text: summary });
       return { state: { status: 'done' }, outcome: 'success', reason: 'completed', summary, validation, exported: fill.exported };
     }
     if (fill.exportError) {
-      const summary = `Deck valid tapi export gagal: ${fill.exportError}. Deck tersimpan di deck/deck.json — jalankan export lagi dari panel deck.`;
+      const summary = `The deck is valid but export failed: ${fill.exportError}. The deck is saved in deck/deck.json — run export again from the deck panel.`;
       return { state: { status: 'failed', last_error: 'export_failed' }, outcome: 'failed', reason: 'export_failed', summary, validation };
     }
     const failedList = fill.failures.map((f) => `- ${f.slideId} [${f.layout}] "${f.title}": ${f.issues.join('; ')}`).join('\n');

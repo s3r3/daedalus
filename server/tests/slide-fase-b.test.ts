@@ -131,7 +131,7 @@ describe('Fase B slide endpoints', () => {
     expect(res.status).toBe(200)
     const body = (await res.json()) as { template_id: string; name: string; reason: string }
     expect(body.template_id).toBe('cendekia')
-    expect(body.name).toBe('Naskah Cendekia')
+    expect(body.name).toBe('Scholarly Manuscript')
     expect(body.reason).toContain('sidang')
   })
 
