@@ -71,7 +71,7 @@ export function useDeck(): UseDeckResult {
         const raw = (file as { content?: unknown }).content
         if (typeof raw !== 'string' || raw.trim() === '') {
           setDeck(null)
-          setError('deck/deck.json tidak berisi teks JSON.')
+          setError('deck/deck.json does not contain JSON text.')
           return
         }
         let parsed: unknown
@@ -79,12 +79,12 @@ export function useDeck(): UseDeckResult {
           parsed = JSON.parse(raw)
         } catch (parseError) {
           setDeck(null)
-          setError(`deck/deck.json tidak bisa dibaca: ${messageOf(parseError)}`)
+          setError(`deck/deck.json could not be parsed: ${messageOf(parseError)}`)
           return
         }
         if (!isDeckSpec(parsed)) {
           setDeck(null)
-          setError('deck/deck.json tidak valid: butuh {version:1, title, slides[]}.')
+          setError('deck/deck.json is invalid: expected {version:1, title, slides[]}.')
           return
         }
         setDeck(parsed)
@@ -101,7 +101,7 @@ export function useDeck(): UseDeckResult {
         setError(
           /ENOENT|no such file|not[_ ]found/i.test(message)
             ? 'This workspace has no deck yet — ask the agent to create one via the chat.'
-            : `Belum bisa membaca deck/deck.json: ${message}`,
+            : `Could not read deck/deck.json yet: ${message}`,
         )
       })
       .finally(() => {

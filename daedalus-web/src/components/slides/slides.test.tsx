@@ -1284,7 +1284,7 @@ describe('Slide image upload (clickable placeholders)', () => {
     await pickAndUpload(user, 'slide-image-upload-image')
 
     const error = await screen.findByTestId('slide-upload-error')
-    expect(error.textContent).toContain('Upload gambar gagal')
+    expect(error.textContent).toContain('Image upload failed')
     expect(deckUpdateSlideMock).not.toHaveBeenCalled()
   })
 })

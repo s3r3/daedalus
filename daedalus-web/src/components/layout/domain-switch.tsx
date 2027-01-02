@@ -49,7 +49,7 @@ export function DomainSwitch() {
             onClick={() => choose(value)}
             className={cn(
               'inline-flex h-6 items-center gap-1 rounded px-2 text-xs font-semibold transition-colors',
-              active ? 'bg-primary text-on-primary' : 'text-muted hover:text-foreground',
+              active ? 'bg-primary text-on-primary' : 'text-foreground-subtle hover:text-foreground',
             )}
           >
             <Icon className="size-3.5" aria-hidden />

@@ -8,11 +8,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-surface-base hover:opacity-90',
+        default: 'border-transparent bg-primary text-on-primary hover:opacity-90',
         outline: 'border-line bg-surface text-foreground hover:border-primary',
         ghost: 'border-transparent bg-transparent text-muted hover:text-foreground',
         success: 'border-transparent bg-success text-surface-base hover:opacity-90',
-        danger: 'border-transparent bg-error text-surface-base hover:opacity-90',
+        danger: 'border-transparent bg-[color-mix(in_oklab,var(--error)_82%,var(--fg-base))] text-surface-base hover:opacity-90',
         warning: 'border-transparent bg-warning text-surface-base hover:opacity-90',
       },
       size: {

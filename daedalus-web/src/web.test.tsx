@@ -91,7 +91,7 @@ describe('token-driven primitives', () => {
 
   test('Button renders a token variant', () => {
     render(<Button variant="danger">deny</Button>)
-    expect(screen.getByText('deny').className).toContain('bg-error')
+    expect(screen.getByText('deny').className).toContain('var(--error)')
   })
 
   test('Spinner is one shared glyph cycle', () => {

@@ -202,11 +202,14 @@ export function TopBar() {
         {MODE_LABELS[composer.mode]}
       </span>
 
-      <span className="hidden max-w-[260px] truncate text-xs text-muted xl:inline" data-testid="topbar-model-summary">
-        {composer.providerId || composer.model ? `${composer.providerId ? `${composer.providerId}/` : ''}${composer.model || 'default model'}` : 'default provider/model'}
-        {composer.autoApprove ? ' · auto-approve' : ''}
-        {` · thinking ${thinkingLevelLabel}`}
-      </span>
+      {(() => {
+        const summary = `${composer.providerId || composer.model ? `${composer.providerId ? `${composer.providerId}/` : ''}${composer.model || 'default model'}` : 'default provider/model'}${composer.autoApprove ? ' · auto-approve' : ''} · thinking ${thinkingLevelLabel}`
+        return (
+          <span className="hidden max-w-[260px] truncate text-xs text-muted xl:inline" data-testid="topbar-model-summary" title={summary}>
+            {summary}
+          </span>
+        )
+      })()}
 
       {typeof contextPercent === 'number' ? (
         <Badge
