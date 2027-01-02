@@ -325,7 +325,7 @@ describe('dokumen pratinjau (Tulis | Pratinjau)', () => {
     expect(await screen.findByTestId('dokumen-style-view')).toBeTruthy()
     fireEvent.click(screen.getByTestId('dokumen-view-preview'))
     expect(await screen.findByTestId('dokumen-preview-status')).toBeTruthy()
-    expect(screen.getByText(/belum ada DOCX hasil tata ulang/)).toBeTruthy()
+    expect(screen.getByText(/no restyled DOCX yet/)).toBeTruthy()
     expect(dokumenPreview).toHaveBeenCalledWith('/ws', 'style')
   })
 })
