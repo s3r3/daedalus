@@ -24,7 +24,7 @@ const CHARMTONE = {
 
   fgBase: '#ecebf0', // sash
   fgSubtle: '#bfbcc8', // smoke
-  fgMoreSubtle: '#858392', // squid
+  fgMoreSubtle: '#a6a4b3', // squid lightened for WCAG AA (UAT G30 deviation from published hex)
   fgMostSubtle: '#605f6b', // oyster
   onPrimary: '#fffaf1', // butter
 
@@ -166,3 +166,4 @@ describe('palette lookup', () => {
     expect(ansi.every((hex) => /^#[0-9a-f]{6}$/.test(hex))).toBe(true)
   })
 })
+

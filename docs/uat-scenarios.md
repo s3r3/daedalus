@@ -91,7 +91,7 @@ screenshots) lives in the UAT report package, not in this repo.
 | 27 | Two concurrent tasks, no mixing | PASS |
 | 28 | One UI language everywhere | FAIL → fixed (English decided: web strings, Slide built-in template names/descriptions + layout sample defaults, and server/core user-facing error messages translated; regression `core/tests/language-english.test.ts`. Deferred: code comments, model prompts/persona, and Indonesian-locale generated content when the user asks in Indonesian) |
 | 29 | Keyboard navigation, focus visible, approval/settings focus | FAIL → PASS after fix (approval autofocus, settings focus trap) |
-| 30 | Contrast + no clipped text 1440/1280/390 | FAIL → PASS after fix for sampled elements (palette-level muted text deferred) |
+| 30 | Contrast + no clipped text 1440/1280/390 | FAIL → PASS after fix for sampled elements; palette-level muted text fixed after UAT (dark fgMoreSubtle #a6a4b3: 6.68/5.63/4.65:1 on base/surface/raised; light #595863: 6.76/6.22/5.69/4.74:1 on base/surface/raised/overlay — WCAG 2.x relative-luminance formula, regression core/tests/palette-contrast.test.ts; dark overlay surface 3.45:1 remains below AA for muted text) |
 | 31 | Load + click response, repeated | PASS with method note (Vite dev server in VM, not production build) |
 | 32 | Nielsen heuristic findings ranked, fixed vs deferred | Done (11 small fixes in PR #214, rest deferred explicitly) |
 

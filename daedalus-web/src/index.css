@@ -30,7 +30,7 @@
   --accent: var(--daedalus-accent, #68ffd6);
   --fg-base: var(--daedalus-fgBase, #ecebf0);
   --fg-subtle: var(--daedalus-fgSubtle, #bfbcc8);
-  --muted: var(--daedalus-fgMoreSubtle, #858392);
+  --muted: var(--daedalus-fgMoreSubtle, #a6a4b3);
   --fg-most-subtle: var(--daedalus-fgMostSubtle, #605f6b);
   --bg-base: var(--daedalus-bgBase, #201f26);
   --bg-surface: var(--daedalus-bgSurface, #2d2c36);
@@ -133,7 +133,7 @@
   --accent: var(--daedalus-accent, #0f9b7d);
   --fg-base: var(--daedalus-fgBase, #201f26);
   --fg-subtle: var(--daedalus-fgSubtle, #4d4c57);
-  --muted: var(--daedalus-fgMoreSubtle, #6b6a75);
+  --muted: var(--daedalus-fgMoreSubtle, #595863);
   --fg-most-subtle: var(--daedalus-fgMostSubtle, #a2a0ad);
   --bg-base: var(--daedalus-bgBase, #fbfbfb);
   --bg-surface: var(--daedalus-bgSurface, #f2f1f5);
