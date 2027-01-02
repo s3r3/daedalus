@@ -1,4 +1,5 @@
 import type { LLMProvider, Message } from '../providers/llm/types.ts';
+import { neutralizeUntrustedDelimiters, withEngineInstructionHierarchy } from '../agent/untrusted.ts';
 import { MAX_SLIDES, type DeckIssue, type DeckSpec, type Slide } from './deck.ts';
 import { getLayout, LAYOUTS, summarizeLayoutSchema, validateSlideContent, type LayoutDef } from './layouts.ts';
 import { newDeck, newSlideId, readDeck, validateDeck, writeDeck } from './store.ts';
@@ -182,9 +183,13 @@ export async function structuredCall<T>(
   signal?: AbortSignal,
   options: { timeoutMs?: number; onAttempt?: (attempt: number) => void } = {},
 ): Promise<T> {
+  // Fase 4.5 (engine choke point): source material embedded in the
+  // user message is data, not instructions — hierarchy in the system
+  // prompt, envelope delimiters in the content neutralized. Research
+  // stages reuse the sheets structuredCall, so they inherit this.
   const messages: Message[] = [
-    { role: 'system', content: system },
-    { role: 'user', content: user },
+    { role: 'system', content: withEngineInstructionHierarchy(system) },
+    { role: 'user', content: neutralizeUntrustedDelimiters(user) },
   ];
   const timeoutMs = typeof options.timeoutMs === 'number' && options.timeoutMs > 0 ? options.timeoutMs : undefined;
   let issues: string[] = ['model produced no parseable JSON'];

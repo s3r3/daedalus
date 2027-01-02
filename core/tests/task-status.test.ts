@@ -19,6 +19,11 @@ describe('canonical task status labels (Fase 4.2)', () => {
   test('terminal outcomes win over stale live counters', () => {
     expect(deriveTaskStatusLabel({ status: 'done', outcome: 'success', pendingApprovals: 3 })).toBe('done');
     expect(deriveTaskStatusLabel({ outcome: 'partial', running: true })).toBe('partial');
+    // Runners persist status 'done' with a partial outcome; the more
+    // specific outcome must not be masked by the coarse status.
+    expect(deriveTaskStatusLabel({ status: 'done', outcome: 'partial' })).toBe('partial');
+    expect(deriveTaskStatusLabel({ status: 'done', outcome: 'interrupted' })).toBe('interrupted');
+    expect(deriveTaskStatusLabel({ status: 'done', outcome: 'failed' })).toBe('failed');
     expect(deriveTaskStatusLabel({ outcome: 'interrupted' })).toBe('interrupted');
     expect(deriveTaskStatusLabel({})).toBe('idle');
   });
