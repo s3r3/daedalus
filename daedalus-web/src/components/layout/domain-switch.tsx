@@ -14,7 +14,7 @@ import { cn } from '../../lib/utils'
 const OPTIONS: Array<{ domain: WebDomain; label: string; Icon: typeof Code2 }> = [
   { domain: 'coding', label: 'Coding', Icon: Code2 },
   { domain: 'slide', label: 'Slide', Icon: Presentation },
-  { domain: 'dokumen', label: 'Dokumen', Icon: FileText },
+  { domain: 'dokumen', label: 'Document', Icon: FileText },
   { domain: 'spreadsheet', label: 'Spreadsheet', Icon: Sheet },
   { domain: 'research', label: 'Research', Icon: Telescope },
 ]

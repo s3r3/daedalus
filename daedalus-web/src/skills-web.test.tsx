@@ -81,6 +81,8 @@ afterEach(() => {
 describe('ExtensionsPanel skills inventory', () => {
   test('renders origin groups with badges, shadowed-by marks, and per-skill toggles wired to the API', async () => {
     render(<ExtensionsPanel />)
+    // Skills/MCP fold into a summary by default (approved layout); expand for the inventory.
+    fireEvent.click(await screen.findByTestId('extensions-toggle'))
     const groups = await screen.findAllByTestId('extension-skill-group')
     expect(groups.map((group) => group.getAttribute('data-origin'))).toEqual(['workspace', 'global', 'claude', 'codex'])
 
@@ -105,6 +107,8 @@ describe('ExtensionsPanel skills inventory', () => {
 
   test('search filters skills by name and description, and the list lives in its own scroll region', async () => {
     render(<ExtensionsPanel />)
+    // Skills/MCP fold into a summary by default (approved layout); expand for the inventory.
+    fireEvent.click(await screen.findByTestId('extensions-toggle'))
     await screen.findAllByTestId('extension-skill-group')
     expect(screen.getByTestId('extension-skills-scroll')).toBeTruthy()
     expect(textOf(screen.getByTestId('extension-skills-count'))).toContain('4 found')
@@ -134,6 +138,8 @@ describe('ExtensionsPanel skills inventory', () => {
     }))
     extensionsStatus.mockResolvedValue({ ...greeterStatus, skills: many })
     render(<ExtensionsPanel />)
+    // Skills/MCP fold into a summary by default (approved layout); expand for the inventory.
+    fireEvent.click(await screen.findByTestId('extensions-toggle'))
     const note = await screen.findByTestId('extension-skills-overflow')
     expect(textOf(note)).toContain('1 more skill not shown to the model')
     expect(textOf(note)).toContain('caps at 40')

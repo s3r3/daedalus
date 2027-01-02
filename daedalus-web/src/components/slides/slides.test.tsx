@@ -454,7 +454,7 @@ describe('SlideRenderer 50-expansion layouts', () => {
       ],
     })
     expect(screen.getByText('Rp149rb')).toBeTruthy()
-    expect(screen.getByText('Paling dipilih')).toBeTruthy()
+    expect(screen.getByText('Most popular')).toBeTruthy()
     expect(screen.getByText('Lengkap')).toBeTruthy()
   })
 
@@ -680,7 +680,7 @@ describe('DeckOutlinePanel Buat (staged outline-first generate)', () => {
     fileMock.mockResolvedValue(deckFile(stagedDeck))
     render(<DeckOutlinePanel />)
     const button = await screen.findByTestId('deck-generate')
-    expect(button.textContent).toContain('Buat')
+    expect(button.textContent).toContain('Generate')
     expect(screen.getByTestId('deck-outline-item-1').textContent).toContain('Isi Kerangka')
   })
 
@@ -735,7 +735,7 @@ describe('DeckOutlinePanel staged refresh (2026-10-09 hang regression)', () => {
 
     // The incident state: the pre-run read failed and latched — no
     // outline, no Buat, the staged run waits unreachable.
-    expect(await screen.findByText(/Tidak ada deck/)).toBeTruthy()
+    expect(await screen.findByText(/No deck/)).toBeTruthy()
     expect(screen.queryByTestId('deck-generate')).toBeNull()
 
     // The engine announces the staged deck write (FILE_CHANGED); the
@@ -752,7 +752,7 @@ describe('DeckOutlinePanel staged refresh (2026-10-09 hang regression)', () => {
     })
 
     const button = await screen.findByTestId('deck-generate')
-    expect(button.textContent).toContain('Buat')
+    expect(button.textContent).toContain('Generate')
     expect(screen.getByTestId('deck-outline-item-1').textContent).toContain('Isi Kerangka')
   })
 
@@ -761,7 +761,7 @@ describe('DeckOutlinePanel staged refresh (2026-10-09 hang regression)', () => {
     fileMock.mockResolvedValue(deckFile(stagedDeck))
     useDaedalusStore.getState().setWorkspace({ root: '/ws' })
     render(<DeckOutlinePanel />)
-    expect(await screen.findByText(/Tidak ada deck/)).toBeTruthy()
+    expect(await screen.findByText(/No deck/)).toBeTruthy()
     expect(screen.queryByTestId('deck-generate')).toBeNull()
 
     // A plain progress event (no FILE_CHANGED): task activity alone
@@ -837,13 +837,13 @@ describe('SlideStage', () => {
     render(<SlideStage />)
 
     const empty = await screen.findByTestId('slide-empty')
-    expect(empty.textContent).toContain('Belum ada deck (deck/deck.json)')
+    expect(empty.textContent).toContain('No deck (deck/deck.json)')
     expect(screen.getByTestId('slide-refresh')).toBeTruthy()
   })
 
   test('without a workspace the stage explains itself instead of fetching', () => {
     render(<SlideStage />)
-    expect(screen.getByTestId('slide-stage').textContent).toContain('Buka workspace dulu')
+    expect(screen.getByTestId('slide-stage').textContent).toContain('Open a workspace first')
     expect(fileMock).not.toHaveBeenCalled()
   })
 })
@@ -860,7 +860,7 @@ describe('SlideStage Pratinjau Asli', () => {
     await user.click(screen.getByTestId('slide-view-preview'))
 
     const unavailable = await screen.findByTestId('slide-preview-unavailable')
-    expect(unavailable.textContent).toContain('LibreOffice atau PowerPoint')
+    expect(unavailable.textContent).toContain('True preview needs LibreOffice or PowerPoint')
     expect(deckPreviewMock).toHaveBeenCalledWith('/ws')
     // The editable canvas and its edit affordances leave the stage.
     expect(screen.queryByTestId('slide-preview')).toBeNull()
@@ -891,7 +891,7 @@ describe('SlideStage Pratinjau Asli', () => {
     expect(switched.getAttribute('src')).toContain('page=3')
 
     const renderButton = screen.getByTestId('slide-preview-render')
-    expect(renderButton.textContent).toContain('Perbarui pratinjau')
+    expect(renderButton.textContent).toContain('Refresh preview')
     await user.click(renderButton)
     expect(deckPreviewRenderMock).toHaveBeenCalledWith('/ws')
 
@@ -912,7 +912,7 @@ describe('SlideStage Pratinjau Asli', () => {
     await user.click(screen.getByTestId('slide-view-preview'))
 
     expect(await screen.findByTestId('slide-preview-image')).toBeTruthy()
-    expect(screen.getByTestId('slide-preview-caption').textContent).toContain('dirender PowerPoint dari berkas .pptx')
+    expect(screen.getByTestId('slide-preview-caption').textContent).toContain('rendered by PowerPoint from the exported .pptx')
   })
 
   test('an idle preview offers Buat pratinjau and starts the render from the button only', async () => {
@@ -925,7 +925,7 @@ describe('SlideStage Pratinjau Asli', () => {
     await user.click(screen.getByTestId('slide-view-preview'))
 
     const button = await screen.findByTestId('slide-preview-render')
-    expect(button.textContent).toContain('Buat pratinjau')
+    expect(button.textContent).toContain('Create preview')
     expect(deckPreviewRenderMock).not.toHaveBeenCalled()
     await user.click(button)
     expect(deckPreviewRenderMock).toHaveBeenCalledWith('/ws')
@@ -939,7 +939,7 @@ describe('SlideTemplatesPanel', () => {
     useDaedalusStore.getState().setWorkspace({ root: '/ws' })
     render(<SlideTemplatesPanel />)
 
-    expect(screen.getByText('Warna & Font')).toBeTruthy()
+    expect(screen.getByText('Color & Font')).toBeTruthy()
     const ocean = await screen.findByTestId('slide-template-ocean')
     expect(screen.getByTestId('slide-template-general')).toBeTruthy()
     await user.click(ocean)
@@ -1151,7 +1151,7 @@ describe('SlideStage editing', () => {
 
     const note = await screen.findByTestId('slide-exported')
     expect(deckExportMock).toHaveBeenCalledWith('/ws')
-    expect(note.textContent).toContain('deck/deck-uji.pptx')
+    expect(note.textContent).toContain('deck-uji.pptx')
   })
 
   test('export picker exports through a picked built-in design without touching the plain button contract', async () => {
@@ -1382,7 +1382,7 @@ describe('SlideWorkspacePanel', () => {
 
   test('without a workspace the panel explains itself and lists nothing', () => {
     render(<SlideWorkspacePanel />)
-    expect(screen.getByTestId('slide-workspace').textContent).toContain('Buka workspace dulu')
+    expect(screen.getByTestId('slide-workspace').textContent).toContain('Open a workspace first')
     expect(listMock).not.toHaveBeenCalled()
   })
 })
@@ -1479,7 +1479,7 @@ describe('template slides (imported PPT designs)', () => {
     render(<SlideRenderer slide={templateSlide} theme={templateDeck.theme} />)
     const fallback = screen.getByTestId('template-slide-fallback')
     expect(fallback.textContent).toContain('Keluarga Virus')
-    expect(fallback.textContent).toContain('Desain template tidak terbaca')
+    expect(fallback.textContent).toContain('Template design could not be read')
   })
 
   test('group-origin slots and decor render at their transformed slide rects', () => {

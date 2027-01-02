@@ -69,13 +69,13 @@ function WorkbookHistory() {
         className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
       >
         <History className="size-3.5 text-muted" aria-hidden />
-        Riwayat workbook
+        Workbook history
         <span className="text-xs font-normal text-muted">{open ? '▾' : '▸'}</span>
       </button>
       {open ? (
         <div className="mt-1">
           {checkpoints.length === 0 ? (
-            <p className="text-xs text-muted">Belum ada checkpoint — setiap penyimpanan workbook otomatis meninggalkan versi sebelumnya di sini.</p>
+            <p className="text-xs text-muted">No checkpoints yet — every workbook save automatically leaves the previous version here.</p>
           ) : (
             <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto" data-testid="sheet-history-list">
               {checkpoints.map((checkpoint) => (
@@ -102,14 +102,14 @@ function WorkbookHistory() {
                         : 'border-line text-muted hover:border-primary hover:text-foreground',
                     )}
                   >
-                    {confirmName === checkpoint.name ? 'Klik lagi: pulihkan?' : 'Pulihkan'}
+                    {confirmName === checkpoint.name ? 'Click again: restore?' : 'Restore'}
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {historyError ? <p className="mt-1 text-xs text-red-300">Gagal memulihkan: {historyError}</p> : null}
-          <p className="mt-1 text-[9px] text-muted">Pemulihan tidak menghapus apa pun: state saat ini ikut tersimpan sebagai checkpoint.</p>
+          {historyError ? <p className="mt-1 text-xs text-red-300">Restore failed: {historyError}</p> : null}
+          <p className="mt-1 text-[9px] text-muted">Restoring deletes nothing: the current state is saved as a checkpoint too.</p>
         </div>
       ) : null}
     </div>
@@ -146,12 +146,12 @@ function AnalysisInsightView({
           <ClipboardCheck className="size-3.5 text-muted" aria-hidden />
           Verify gate
           <span className="rounded border border-red-500/40 px-1 py-0.5 text-[9px] uppercase tracking-wide text-red-300">
-            gagal
+            failed
           </span>
         </p>
         <p className="text-xs text-muted">
-          Gerbang Verify menolak angka-angka analisis — laporan tidak ditulis agar tidak ada angka tak terverifikasi
-          yang dinarasikan. Perbaiki datanya, lalu jalankan ulang dari Panel Blueprint.
+          The Verify gate rejected the analysis numbers — no report was written, so no unverified number gets
+          narrated. Fix the data, then run again from the Blueprint panel.
         </p>
         {runError.issues && runError.issues.length > 0 ? (
           <ul className="flex flex-col gap-0.5" data-testid="sheet-report-analisis-issues">
@@ -171,10 +171,10 @@ function AnalysisInsightView({
   if (runError?.code === 'plan_expired') {
     return (
       <div className="flex flex-col gap-1.5 px-1 py-1" data-testid="sheet-report-analisis-expired">
-        <p className="text-xs font-semibold text-foreground">Rencana kedaluwarsa</p>
+        <p className="text-xs font-semibold text-foreground">Plan expired</p>
         <p className="text-xs text-muted">
-          Rencana analisis ini sudah tidak ada di server — buat ulang dari composer (pilih dataset, tulis pertanyaan,
-          Buat rencana).
+          This analysis plan no longer exists on the server — recreate it from the composer (pick a dataset, write the question,
+          Create plan).
         </p>
       </div>
     )
@@ -183,7 +183,7 @@ function AnalysisInsightView({
   if (runError) {
     return (
       <div className="flex flex-col gap-1.5 px-1 py-1" data-testid="sheet-report-analisis-error">
-        <p className="text-xs font-semibold text-foreground">Analisis gagal</p>
+        <p className="text-xs font-semibold text-foreground">Analysis failed</p>
         <p className="text-xs text-red-300">{runError.message}</p>
       </div>
     )
@@ -193,8 +193,8 @@ function AnalysisInsightView({
     return (
       <p className="px-1 py-1 text-xs text-muted" data-testid="sheet-report-analisis-empty">
         {running
-          ? 'Menjalankan analisis — compute → verify → laporan…'
-          : 'Belum ada hasil analisis. Buat rencana di Panel Blueprint, review, lalu tekan Jalankan analisis.'}
+          ? 'Running analysis — compute → verify → report…'
+          : 'No analysis result yet. Create a plan in the Blueprint panel, review it, then press Run analysis.'}
       </p>
     )
   }
@@ -215,14 +215,14 @@ function AnalysisInsightView({
               verify.ok ? 'border-emerald-500/40 text-emerald-300' : 'border-red-500/40 text-red-300',
             )}
           >
-            {verify.ok ? 'lulus' : `${verify.errors.length} error`}
+            {verify.ok ? 'passed' : `${verify.errors.length} errors`}
           </span>
         </p>
         <p className="mt-1 text-xs text-muted">{verify.summary}</p>
       </div>
       {report.findings.length > 0 ? (
         <div data-testid="sheet-report-analisis-findings">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Temuan</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Findings</p>
           <ul className="mt-0.5 flex flex-col gap-1.5">
             {report.findings.map((finding, index) => (
               <li key={index} className="rounded border border-line bg-surface px-2 py-1.5">
@@ -243,7 +243,7 @@ function AnalysisInsightView({
       ) : null}
       {report.recommendations.length > 0 ? (
         <div data-testid="sheet-report-analisis-recommendations">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Rekomendasi</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Recommendations</p>
           <ul className="mt-0.5 flex list-disc flex-col gap-0.5 pl-4">
             {report.recommendations.map((recommendation, index) => (
               <li key={index} className="text-xs text-foreground">{recommendation}</li>
@@ -252,7 +252,7 @@ function AnalysisInsightView({
         </div>
       ) : null}
       {report.verifiedAt ? (
-        <p className="text-[9px] text-muted">Terverifikasi: {new Date(report.verifiedAt).toLocaleString()}</p>
+        <p className="text-[9px] text-muted">Verified: {new Date(report.verifiedAt).toLocaleString()}</p>
       ) : null}
     </div>
   )
@@ -267,16 +267,16 @@ export function SheetReportPanel() {
 
   if (mode === 'analis') {
     return (
-      <Panel title="Laporan" data-testid="sheet-report">
+      <Panel title="Report" data-testid="sheet-report">
         <AnalysisInsightView result={result} runError={runError} running={running} />
       </Panel>
     )
   }
 
   return (
-    <Panel title="Laporan" data-testid="sheet-report">
+    <Panel title="Report" data-testid="sheet-report">
       {!workbook ? (
-        <p className="px-1 py-1 text-xs text-muted">Belum ada laporan — workbook belum dibuat.</p>
+        <p className="px-1 py-1 text-xs text-muted">No report yet — the workbook has not been built.</p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           <div data-testid="sheet-report-verify">
@@ -290,7 +290,7 @@ export function SheetReportPanel() {
                     verify.ok ? 'border-emerald-500/40 text-emerald-300' : 'border-red-500/40 text-red-300',
                   )}
                 >
-                  {verify.ok ? 'lulus' : `${verify.errors.length} error`}
+                  {verify.ok ? 'passed' : `${verify.errors.length} errors`}
                 </span>
               ) : null}
             </p>
@@ -298,8 +298,8 @@ export function SheetReportPanel() {
               <>
                 <p className="mt-1 text-xs text-muted">
                   Path: <span className="text-foreground">{verify.path}</span>
-                  {verify.path === 'partial' ? ' — sebagian formula di luar subset evaluator; tidak diklaim terverifikasi penuh' : ''}
-                  {verify.path === 'core' ? ' — LibreOffice tidak terdeteksi, hanya evaluator core' : ''}
+                  {verify.path === 'partial' ? ' — some formulas are outside the evaluator subset; not claimed fully verified' : ''}
+                  {verify.path === 'core' ? ' — LibreOffice not detected, core evaluator only' : ''}
                   {' · '}
                   {new Date(verify.at).toLocaleString()}
                 </p>
@@ -325,7 +325,7 @@ export function SheetReportPanel() {
               </>
             ) : (
               <p className="mt-1 text-xs text-muted">
-                Verify belum jalan. Ia wajib sebelum klaim selesai: picu lewat tombol Verify di toolbar kanvas, Buat, ekspor, atau minta “audit workbook ini” di chat.
+                Verify has not run yet. It is required before any done claim: trigger it via the Verify button in the canvas toolbar, Build, export, or ask to “audit this workbook” in the chat.
               </p>
             )}
           </div>
@@ -333,9 +333,9 @@ export function SheetReportPanel() {
           <WorkbookHistory />
 
           <div data-testid="sheet-report-exports">
-            <p className="text-xs font-semibold text-foreground">File ekspor</p>
+            <p className="text-xs font-semibold text-foreground">Export files</p>
             {exportsList.length === 0 ? (
-              <p className="mt-1 text-xs text-muted">Belum ada ekspor. Tombol Ekspor XLSX/CSV ada di toolbar Kanvas Grid.</p>
+              <p className="mt-1 text-xs text-muted">No exports yet. The Export XLSX/CSV buttons are in the Grid canvas toolbar.</p>
             ) : (
               <ul className="mt-1 flex flex-col gap-1">
                 {exportsList.map((record, i) => {
@@ -357,7 +357,7 @@ export function SheetReportPanel() {
                       </p>
                       {record.dashboard ? (
                         <p className="mt-0.5 text-muted" data-testid="sheet-report-dashboard">
-                          Dashboard “{record.dashboard.sheet}” terkomposisi dalam ekspor: {record.dashboard.tiles} kartu KPI · {record.dashboard.charts} chart · {record.dashboard.slicers} slicer
+                          Dashboard “{record.dashboard.sheet}” composed in the export: {record.dashboard.tiles} KPI cards · {record.dashboard.charts} charts · {record.dashboard.slicers} slicers
                         </p>
                       ) : null}
                       {record.note ? <p className="mt-0.5 text-muted">{record.note}</p> : null}

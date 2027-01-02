@@ -86,7 +86,7 @@ describe('Composer placeholder follows the domain', () => {
     useDaedalusStore.setState({ domain: 'research' })
     render(<Composer />)
     expect(screen.getByTestId('composer-input').getAttribute('placeholder')).toBe(
-      'Tulis pertanyaan riset… mis. "bandingkan framework AI agent terpopuler 2026"',
+      'Write the research question… e.g. "compare the most popular AI agent frameworks of 2026"',
     )
   })
 })

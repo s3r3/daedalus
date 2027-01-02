@@ -34,7 +34,7 @@ export function SheetDataPanel() {
   if (!workbook) {
     return (
       <Panel title="Data" data-testid="sheet-data">
-        <p className="px-1 py-1 text-xs text-muted">Belum ada workbook di workspace ini.</p>
+        <p className="px-1 py-1 text-xs text-muted">No workbook in this workspace yet.</p>
       </Panel>
     )
   }
@@ -67,7 +67,7 @@ export function SheetDataPanel() {
               <li key={sheet.id} className="flex items-baseline justify-between rounded border border-line bg-surface px-2 py-1 text-xs">
                 <span className="mr-1 font-semibold text-foreground">{sheet.name}</span>
                 <span className="text-muted">
-                  {maxRow} baris × {maxCol} kolom · {formulas} formula · {Object.keys(sheet.cells).length - formulas} nilai
+                  {maxRow} rows × {maxCol} columns · {formulas} formulas · {Object.keys(sheet.cells).length - formulas} values
                 </span>
               </li>
             )
@@ -75,10 +75,10 @@ export function SheetDataPanel() {
         </ul>
         <p className="text-xs text-muted" data-testid="sheet-data-sidecar">
           {sidecar === null
-            ? 'Sidecar Go: memeriksa…'
+            ? 'Go sidecar: checking…'
             : sidecar.available
-              ? `Sidecar Go: tersedia${sidecar.version ? ` (${sidecar.version})` : ''} — chart/pivot native disuntikkan saat ekspor.`
-              : 'Sidecar Go: tidak terdeteksi — ekspor lanjut tanpa chart/pivot native (dicatat jujur di file ekspor + ringkasan formula).'}
+              ? `Go sidecar: available${sidecar.version ? ` (${sidecar.version})` : ''} — native charts/pivots are injected on export.`
+              : 'Go sidecar: not detected — export continues without native charts/pivots (recorded honestly in the export file + formula summary).'}
         </p>
       </div>
     </Panel>

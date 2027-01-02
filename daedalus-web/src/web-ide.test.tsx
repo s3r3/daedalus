@@ -107,6 +107,8 @@ describe('ExtensionsPanel', () => {
   test('renders MCP, Skills, and LSP status for the shared workspace', async () => {
     useDaedalusStore.getState().setWorkspace({ root: '/workspace' })
     render(<ExtensionsPanel />)
+    // Skills/MCP fold into a summary by default (approved layout); expand for the inventory.
+    fireEvent.click(await screen.findByTestId('extensions-toggle'))
     expect(await screen.findByTestId('extension-mcp-entry')).toBeTruthy()
     expect(screen.getByTestId('extensions-panel').textContent).toContain('demo')
     expect(screen.getByTestId('extensions-panel').textContent).toContain('3 tools')

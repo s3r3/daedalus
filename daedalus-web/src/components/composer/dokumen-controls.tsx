@@ -31,9 +31,9 @@ export function DokumenComposerControls() {
         className="inline-flex items-center rounded border border-primary px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary"
         data-testid="dokumen-mode-badge"
       >
-        Dokumen
+        Document
       </span>
-      <div className="flex overflow-hidden rounded border border-line" role="group" aria-label="sub-mode dokumen">
+      <div className="flex overflow-hidden rounded border border-line" role="group" aria-label="document sub-mode">
         {(['ekstrak', 'susun'] as const).map((subMode) => (
           <button
             key={subMode}
@@ -49,7 +49,7 @@ export function DokumenComposerControls() {
               dokumenOptions.subMode === subMode ? 'bg-primary text-on-primary' : 'text-muted hover:text-foreground',
             )}
           >
-            {subMode}
+            {subMode === 'ekstrak' ? 'extract' : 'compose'}
           </button>
         ))}
         <button
@@ -57,25 +57,25 @@ export function DokumenComposerControls() {
           data-testid="dokumen-submode-tata-ulang"
           aria-pressed={dokumenOptions.docxPath !== null}
           onClick={pickTataUlangTarget}
-          title={dokumenOptions.docxPath ? `Target tata ulang: ${dokumenOptions.docxPath}` : 'Pilih file .docx dari panel Workspace sebagai target tata ulang'}
+          title={dokumenOptions.docxPath ? `Restyle target: ${dokumenOptions.docxPath.split('/').pop()}` : 'Pick a .docx file from the Workspace panel as the restyle target'}
           className={cn(
             'px-2 py-0.5 text-xs font-semibold capitalize transition-colors',
             dokumenOptions.docxPath !== null ? 'bg-primary text-on-primary' : 'text-muted hover:text-foreground',
           )}
         >
-          tata ulang
+          restyle
         </button>
       </div>
       {tataUlangHint && !dokumenOptions.docxPath ? (
         <span className="text-xs text-muted" data-testid="dokumen-tata-ulang-hint">
-          Pilih file .docx di panel Workspace lalu tekan tombol <strong>Tata ulang</strong> pada file itu — lalu tulis instruksinya di sini.
+          Pick a .docx file in the Workspace panel, press its <strong>Restyle</strong> button, then write the instructions here.
         </span>
       ) : null}
       {dokumenOptions.docxPath ? (
         <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="dokumen-docx-target">
           <FileText className="size-3" aria-hidden />
-          Tata ulang: <span className="font-medium">{dokumenOptions.docxPath}</span>
-          <button type="button" aria-label="Batalkan tata ulang" onClick={() => setDokumenOptions({ docxPath: null })} className="text-muted hover:text-foreground">
+          Restyle: <span className="font-medium">{dokumenOptions.docxPath}</span>
+          <button type="button" aria-label="Cancel restyle" onClick={() => setDokumenOptions({ docxPath: null })} className="text-muted hover:text-foreground">
             <X className="size-3" aria-hidden />
           </button>
         </span>
@@ -84,17 +84,17 @@ export function DokumenComposerControls() {
         <span key={path} className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="dokumen-source-chip">
           <FileText className="size-3" aria-hidden />
           {path.split('/').pop()}
-          <button type="button" aria-label={`Lepas ${path}`} onClick={() => removeSource(path)} className="text-muted hover:text-foreground">
+          <button type="button" aria-label={`Remove ${path.split('/').pop()}`} onClick={() => removeSource(path)} className="text-muted hover:text-foreground">
             <X className="size-3" aria-hidden />
           </button>
         </span>
       ))}
       <span className="text-xs text-muted">
         {dokumenOptions.subMode === 'ekstrak'
-          ? 'Pilih berkas dari panel Workspace, lalu tulis tujuannya — skema diusulkan dulu, ekstraksi mulai dari tombol Ekstrak di Panel Skema.'
+          ? 'Pick files from the Workspace panel, then write the goal — a schema is proposed first, extraction starts from the Extract button in the Schema panel.'
           : dokumenOptions.docxPath
-            ? 'Tulis instruksi tata ulangnya (margin, font, spasi) — perubahan diusulkan dulu, diterapkan dari tombol Terapkan.'
-            : 'Tulis topik/tujuan dokumen — kerangka diusulkan dulu, penulisan mulai dari tombol Susun di Panel Outline.'}
+            ? 'Write the restyle instructions (margins, font, spacing) — changes are proposed first, applied from the Apply button.'
+            : 'Write the document topic/goal — an outline is proposed first, writing starts from the Compose button in the Outline panel.'}
       </span>
     </>
   )

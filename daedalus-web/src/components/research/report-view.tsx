@@ -5,9 +5,9 @@ import type { ResearchClaimView, ResearchSourceView } from '../../api/client'
 import { cn } from '../../lib/utils'
 
 const CONFIDENCE_LABEL: Record<string, string> = {
-  high: 'Tinggi',
-  moderate: 'Sedang',
-  low: 'Rendah',
+  high: 'High',
+  moderate: 'Moderate',
+  low: 'Low',
 }
 
 function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: ResearchSourceView[] }) {
@@ -35,7 +35,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
         data-testid="research-claim-trace"
         onClick={toggleTrace}
         className="w-full text-left"
-        title="Klik untuk menyalakan sumber pendukung di panel kanan"
+        title="Click to highlight supporting sources in the right panel"
       >
         <span>{claim.text}</span>
         <span
@@ -60,7 +60,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
               onClick={() => setPreviewSourceId(sid)}
               data-testid="research-claim-source-link"
               className="text-xs text-primary underline underline-offset-2 hover:opacity-80"
-              title={`${src?.title ?? sid} — klik untuk preview di panel tengah`}
+              title={`${src?.title ?? sid} — click to preview in the center panel`}
             >
               [{sid}]
             </button>
@@ -103,28 +103,28 @@ export function ResearchReportView() {
     <section
       className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-md border border-line bg-surface-base p-3"
       data-testid="research-report-view"
-      aria-label="Laporan riset"
+      aria-label="Research report"
     >
       {!report && !running ? (
         <div className="flex flex-1 items-center justify-center" data-testid="research-report-empty">
           <p className="max-w-md text-center text-[12px] text-muted">
-            Laporan riset akan tumbuh di sini, section per section — setiap klaim menempel ke sumber aslinya
-            yang bisa diklik. Mulai dengan "Buat rencana riset", review di panel kiri, lalu "Jalankan riset".
+            The research report grows here, section by section — every claim stays attached to its original,
+            clickable source. Start with "Create research plan", review it in the left panel, then "Run research".
           </p>
         </div>
       ) : null}
       {running && !report ? (
         <div className="flex flex-1 items-center justify-center" data-testid="research-report-loading">
-          <p className="text-[12px] text-muted">Riset berjalan — laporan disusun dari klaim terverifikasi…</p>
+          <p className="text-[12px] text-muted">Research running — the report is assembled from verified claims…</p>
         </div>
       ) : null}
       {report ? (
         <article data-testid="research-report">
           <h2 className="mb-1 text-[15px] font-semibold" data-testid="research-report-question">{report.question}</h2>
           <p className="mb-3 text-xs text-muted" data-testid="research-report-badges">
-            <span className="mr-2 rounded border border-green-500/50 px-1 text-green-400">Verify LULUS</span>
-            {report.claims.length} klaim · {report.sources.length} sumber
-            {report.verification.claimsDropped > 0 ? ` · ${report.verification.claimsDropped} klaim di-drop` : null}
+            <span className="mr-2 rounded border border-green-500/50 px-1 text-green-400">Verify PASSED</span>
+            {report.claims.length} claims · {report.sources.length} sources
+            {report.verification.claimsDropped > 0 ? ` · ${report.verification.claimsDropped} claims dropped` : null}
           </p>
           {report.sections.map((section) => (
             <section key={section.id} className="mb-4" data-testid="research-report-section">
@@ -140,7 +140,7 @@ export function ResearchReportView() {
           ))}
           {report.conflicts.length > 0 ? (
             <section className="mb-4" data-testid="research-report-conflicts">
-              <h3 className="mb-2 text-[13px] font-semibold">Sumber yang beda pendapat</h3>
+              <h3 className="mb-2 text-[13px] font-semibold">Sources that disagree</h3>
               {report.conflicts.map((conflict, i) => (
                 <div key={i} className="mb-2 rounded border border-yellow-500/40 bg-yellow-500/5 p-2 text-[12px]">
                   <p className="font-medium">{conflict.topic}</p>
@@ -156,7 +156,7 @@ export function ResearchReportView() {
             </section>
           ) : null}
           <section className="mb-2" data-testid="research-report-limitations">
-            <h3 className="mb-1 text-[13px] font-semibold">Keterbatasan</h3>
+            <h3 className="mb-1 text-[13px] font-semibold">Limitations</h3>
             <ul className="list-disc pl-4 text-xs text-muted">
               {report.limitations.map((lim, i) => (
                 <li key={i}>{lim}</li>

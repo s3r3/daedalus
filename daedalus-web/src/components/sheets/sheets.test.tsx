@@ -180,7 +180,7 @@ describe('SheetDataPanel (dedup)', () => {
     expect(screen.getByTestId('sheet-data').textContent).not.toContain('Sumber:')
     // What stays: per-sheet sizes and the honest sidecar line.
     expect(screen.getByTestId('sheet-data-sheets').textContent).toContain('Data')
-    expect(screen.getByTestId('sheet-data-sidecar').textContent).toContain('Sidecar Go')
+    expect(screen.getByTestId('sheet-data-sidecar').textContent).toContain('Go sidecar')
   })
 })
 
@@ -284,7 +284,7 @@ describe('SheetReportPanel', () => {
     await waitFor(() => expect(screen.getByTestId('sheet-report-errors')).toBeTruthy())
     expect(screen.getByTestId('sheet-report-errors').textContent).toContain('Data!D2')
     expect(screen.getByTestId('sheet-report-warnings').textContent).toContain('Data!C3')
-    expect(screen.getByText(/tidak diklaim terverifikasi penuh/)).toBeTruthy()
+    expect(screen.getByText(/not claimed fully verified/)).toBeTruthy()
     expect(screen.getByText(/tidak disuntikkan/)).toBeTruthy()
     const link = screen.getByTestId('sheet-report-download') as HTMLAnchorElement
     expect(link.getAttribute('href')).toContain('/sheets/workbook/download')
@@ -307,7 +307,7 @@ describe('SheetReportPanel', () => {
     // First click arms, second click restores.
     const restoreBtn = screen.getByTestId('sheet-history-restore-cp-1.json')
     fireEvent.click(restoreBtn)
-    expect(restoreBtn.textContent).toContain('Klik lagi')
+    expect(restoreBtn.textContent).toContain('Click again')
     expect(workbookRestoreMock).not.toHaveBeenCalled()
     fireEvent.click(restoreBtn)
     await waitFor(() => expect(workbookRestoreMock).toHaveBeenCalledWith('/ws', 'cp-1.json'))
@@ -319,7 +319,7 @@ describe('SheetReportPanel', () => {
     fireEvent.click(await screen.findByTestId('sheet-history-toggle'))
     await waitFor(() => expect(screen.getByTestId('sheet-history-toggle')).toBeTruthy())
     await waitFor(() => expect(workbookCheckpointsMock).toHaveBeenCalled())
-    expect(screen.getByText(/setiap penyimpanan workbook otomatis/)).toBeTruthy()
+    expect(screen.getByText(/every workbook save automatically/)).toBeTruthy()
   })
 })
 
@@ -378,7 +378,7 @@ describe('Dashboard canvas (Kanvas Grid, dashboard sheet)', () => {
     expect(screen.getByTestId('sheet-tile-value-tile-total').textContent).toContain('300')
     expect(screen.getByTestId('sheet-tile-tile-total').textContent).toContain('=SUM(Data!C2:C3)')
     // Chart is named as an export-rendered native, never drawn on canvas.
-    expect(screen.getByTestId('sheet-chart-chart-region').textContent).toContain('Dirender sebagai chart native di file .xlsx')
+    expect(screen.getByTestId('sheet-chart-chart-region').textContent).toContain('Rendered as a native chart in the exported .xlsx')
     expect(screen.getByTestId('sheet-slicer-slicer-region').textContent).toContain('Region')
     expect(screen.getByTestId('sheet-dash-pivots').textContent).toContain('_PivotData')
     // Grid remains reachable for raw cell edits.
@@ -415,7 +415,7 @@ describe('Dashboard in Panel Blueprint + Laporan', () => {
     workbookMock.mockResolvedValue({ root: '/ws', workbook: dashboardWorkbookFixture })
     render(<SheetReportPanel />)
     await waitFor(() => expect(screen.getByTestId('sheet-report-dashboard')).toBeTruthy())
-    expect(screen.getByTestId('sheet-report-dashboard').textContent).toContain('1 kartu KPI · 1 chart · 1 slicer')
+    expect(screen.getByTestId('sheet-report-dashboard').textContent).toContain('1 KPI cards · 1 charts · 1 slicers')
   })
 })
 
@@ -466,10 +466,10 @@ describe('SheetStage Pratinjau (engine-named workbook preview)', () => {
     await waitFor(() => expect(screen.getByTestId('sheet-stage-title')).toBeTruthy())
     fireEvent.click(screen.getByTestId('sheet-view-preview'))
     await waitFor(() => expect(screen.getByTestId('sheet-preview-image')).toBeTruthy())
-    expect(screen.getByTestId('sheet-preview-title').textContent).toBe('Pratinjau · LibreOffice')
+    expect(screen.getByTestId('sheet-preview-title').textContent).toBe('Preview · LibreOffice')
     expect(screen.getByTestId('sheet-preview').getAttribute('data-engine')).toBe('libreoffice')
     expect(screen.getByTestId('sheet-preview-thumb-1')).toBeTruthy()
-    expect(screen.getByTestId('sheet-preview-thumb-1').textContent).toContain('halaman 2')
+    expect(screen.getByTestId('sheet-preview-thumb-1').textContent).toContain('page 2')
     expect(screen.getByTestId('sheet-preview-caption').textContent).toContain('Slicer')
     expect(screen.queryByTestId('sheet-cell-A1')).toBeNull()
     fireEvent.click(screen.getByTestId('sheet-view-edit'))
@@ -485,7 +485,7 @@ describe('SheetStage Pratinjau (engine-named workbook preview)', () => {
     await waitFor(() => expect(screen.getByTestId('sheet-stage-title')).toBeTruthy())
     fireEvent.click(screen.getByTestId('sheet-view-preview'))
     await waitFor(() => expect(screen.getByTestId('sheet-preview-image')).toBeTruthy())
-    expect(screen.getByTestId('sheet-preview-title').textContent).toBe('Pratinjau · Excel')
+    expect(screen.getByTestId('sheet-preview-title').textContent).toBe('Preview · Excel')
     expect(screen.getByTestId('sheet-preview').getAttribute('data-engine')).toBe('excel')
   })
 
@@ -573,7 +573,7 @@ describe('SheetComposerControls (Susun/Analis toggle)', () => {
     fireEvent.click(screen.getByTestId('sheet-mode-analis'))
     fireEvent.click(screen.getByTestId('sheet-dataset-workbook'))
     await waitFor(() => expect(screen.getByTestId('sheet-dataset-chip')).toBeTruthy())
-    expect(screen.getByTestId('sheet-dataset-chip').textContent).toContain('workbook saat ini')
+    expect(screen.getByTestId('sheet-dataset-chip').textContent).toContain('current workbook')
     expect(useDaedalusStore.getState().analysisDataset).toEqual({ kind: 'workbook', key: '/ws' })
 
     useDaedalusStore.getState().setComposer({ goal: 'ringkas penjualan' })
@@ -590,7 +590,7 @@ describe('BlueprintPanel (Analis mode)', () => {
     useDaedalusStore.getState().setSheetOptions({ mode: 'analis' })
     render(<BlueprintPanel />)
     await waitFor(() => expect(screen.getByTestId('sheet-blueprint-analisis-empty')).toBeTruthy())
-    expect(screen.getByTestId('sheet-blueprint-analisis-empty').textContent).toContain('Buat rencana')
+    expect(screen.getByTestId('sheet-blueprint-analisis-empty').textContent).toContain('Create plan')
     expect(screen.queryByTestId('sheet-blueprint-sheets')).toBeNull()
 
     cleanup()
@@ -640,7 +640,7 @@ describe('SheetReportPanel (Analis mode)', () => {
     expect(refs[0]?.textContent).toContain('Data!D5')
     expect(refs[1]?.textContent).toContain('Data!E6')
     expect(screen.getByTestId('sheet-report-analisis-recommendations').textContent).toContain('Fokuskan budget pemasaran')
-    expect(screen.getByTestId('sheet-report-analisis-verify').textContent).toContain('lulus')
+    expect(screen.getByTestId('sheet-report-analisis-verify').textContent).toContain('passed')
     expect(screen.getByTestId('sheet-report-analisis-verify').textContent).toContain('4 formula dievaluasi')
     // The Susun report sections stay out of the way in Analis mode.
     expect(screen.queryByTestId('sheet-report-verify')).toBeNull()
@@ -673,7 +673,7 @@ describe('SheetReportPanel (Analis mode)', () => {
     useDaedalusStore.getState().setAnalysisRunError({ code: 'plan_expired', message: 'plan kedaluwarsa' })
     render(<SheetReportPanel />)
     await waitFor(() => expect(screen.getByTestId('sheet-report-analisis-expired')).toBeTruthy())
-    expect(screen.getByTestId('sheet-report-analisis-expired').textContent).toContain('buat ulang')
+    expect(screen.getByTestId('sheet-report-analisis-expired').textContent).toContain('recreate it')
     expect(screen.queryByTestId('sheet-report-analisis')).toBeNull()
   })
 
@@ -681,6 +681,6 @@ describe('SheetReportPanel (Analis mode)', () => {
     useDaedalusStore.getState().setSheetOptions({ mode: 'analis' })
     render(<SheetReportPanel />)
     await waitFor(() => expect(screen.getByTestId('sheet-report-analisis-empty')).toBeTruthy())
-    expect(screen.getByTestId('sheet-report-analisis-empty').textContent).toContain('Jalankan analisis')
+    expect(screen.getByTestId('sheet-report-analisis-empty').textContent).toContain('Run analysis')
   })
 })

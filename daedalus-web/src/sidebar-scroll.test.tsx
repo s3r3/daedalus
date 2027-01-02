@@ -137,7 +137,12 @@ describe('app shell sidebar scrolling', () => {
     expect(chatPanel).toBeTruthy()
     expect(classes(chatPanel)).toContain('shrink-0')
 
-    const scroller = right.children[1]
+    // Approved layout: chat, then the task composer inside the right
+    // column, then the report rail scroller as the last child.
+    const composer = right.querySelector(':scope > [data-testid="composer"]')
+    expect(composer).toBeTruthy()
+    expect(right.querySelector('[data-testid="composer-input"]')).toBeTruthy()
+    const scroller = right.children[right.children.length - 1]
     expect(scroller).toBeTruthy()
     expect(classes(scroller)).toEqual(expect.arrayContaining(['lg:min-h-0', 'lg:flex-1']))
 

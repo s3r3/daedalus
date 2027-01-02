@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import type { WorkspaceEntry } from '../../api/types'
 import { useDaedalusStore } from '../../state/taskStore'
 import { cn } from '../../lib/utils'
+import { workspaceDisplayName } from '../../lib/display-path'
 
 const SUPPORTED = ['.pdf', '.docx', '.eml', '.txt', '.md']
 
@@ -91,18 +92,18 @@ export function DokumenWorkspacePanel({ className, style }: { className?: string
     <section data-testid="dokumen-workspace" className={cn('flex min-h-0 flex-col rounded-md border border-line bg-surface-base', className)} style={style}>
       <header className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FolderOpen className="size-3.5 text-primary" aria-hidden />
-        <strong className="text-xs uppercase tracking-wide text-muted">Workspace dokumen</strong>
+        <strong className="text-xs uppercase tracking-wide text-muted">Document workspace</strong>
         <Button type="button" variant="ghost" size="sm" onClick={bumpWorkspaceRevision} disabled={!root} className="ml-auto" aria-label="refresh workspace">
           <RefreshCw /> refresh
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!root ? (
-          <p className="px-1 py-1 text-xs text-muted">Buka workspace dulu…</p>
+          <p className="px-1 py-1 text-xs text-muted">Open a workspace first…</p>
         ) : error ? (
           <p className="px-1 py-1 text-xs text-muted">{error}</p>
         ) : items.length === 0 ? (
-          <p className="px-1 py-1 text-xs text-muted">Workspace kosong.</p>
+          <p className="px-1 py-1 text-xs text-muted">Workspace is empty.</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {items.map((entry) => (
@@ -112,9 +113,7 @@ export function DokumenWorkspacePanel({ className, style }: { className?: string
         )}
       </div>
       {root ? (
-        <p className="truncate border-t border-line px-3 py-1.5 text-xs text-muted" title={root}>
-          {root}
-        </p>
+        <p className="truncate border-t border-line px-3 py-1.5 text-xs text-muted">{workspaceDisplayName(root)}</p>
       ) : null}
     </section>
   )
@@ -181,7 +180,7 @@ function DokumenTreeRow({
         data-path={entry.path}
         className="flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-xs hover:bg-surface-raised"
         style={padding}
-        title={supported ? entry.path : 'Hanya terdaftar di sini — berkas ini dibuka di domain Coding'}
+        title={supported ? entry.name : 'Listed here only — this file opens in the Coding domain'}
       >
         <FileIcon className={cn('size-3.5 shrink-0', supported ? 'text-primary' : 'text-muted')} aria-hidden />
         <span className={cn('min-w-0 flex-1 truncate', supported ? '' : 'text-muted')}>{entry.name}</span>
@@ -198,7 +197,7 @@ function DokumenTreeRow({
               })
             }
           >
-            <FilePlus2 className="size-3" aria-hidden /> {picked ? 'Sumber ✓' : 'Sumber'}
+            <FilePlus2 className="size-3" aria-hidden /> {picked ? 'Source ✓' : 'Source'}
           </button>
         ) : null}
         {isDocx ? (
@@ -207,9 +206,9 @@ function DokumenTreeRow({
             data-testid="dokumen-ws-relayout"
             className={cn('inline-flex shrink-0 items-center gap-0.5 rounded border px-1 py-0.5 text-[9px] font-semibold', isRelayoutTarget ? 'border-primary text-primary' : 'border-line text-muted hover:text-foreground')}
             onClick={() => setDokumenOptions({ docxPath: isRelayoutTarget ? null : entry.path, subMode: 'susun' })}
-            title="Jadikan target tata ulang (sub-mode Susun)"
+            title="Make this the restyle target (Compose sub-mode)"
           >
-            <Paintbrush className="size-3" aria-hidden /> Tata ulang
+            <Paintbrush className="size-3" aria-hidden /> Restyle
           </button>
         ) : null}
       </div>

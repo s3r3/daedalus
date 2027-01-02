@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useDaedalusStore } from './state/taskStore'
 import { Composer } from './components/composer/composer'
@@ -64,6 +64,8 @@ describe('ExtensionsPanel subagents', () => {
   test('renders defined subagents with mode, model, and tools', async () => {
     useDaedalusStore.getState().setWorkspace({ root: '/workspace' })
     render(<ExtensionsPanel />)
+    // Skills/MCP fold into a summary by default (approved layout); expand for the inventory.
+    fireEvent.click(await screen.findByTestId('extensions-toggle'))
     const section = await screen.findByTestId('extensions-agents')
     expect(textOf(section)).toContain('Subagents')
     const entry = await screen.findByTestId('extension-agent-entry')
@@ -78,6 +80,8 @@ describe('ExtensionsPanel subagents', () => {
     extensionsStatus.mockResolvedValue({ ...STATUS, agents: [] })
     useDaedalusStore.getState().setWorkspace({ root: '/workspace' })
     render(<ExtensionsPanel />)
+    // Skills/MCP fold into a summary by default (approved layout); expand for the inventory.
+    fireEvent.click(await screen.findByTestId('extensions-toggle'))
     const section = await screen.findByTestId('extensions-agents')
     expect(textOf(section)).toContain('none defined (.daedalus/agents)')
   })
@@ -101,7 +105,7 @@ describe('Composer /agents and /review', () => {
     useDaedalusStore.getState().setComposer({ goal: '/agents' })
     render(<Composer />)
     await userEvent.click(screen.getByTestId('composer-submit'))
-    expect(textOf(await screen.findByTestId('slash-output'))).toContain('No subagents defined under /workspace/.daedalus/agents')
+    expect(textOf(await screen.findByTestId('slash-output'))).toContain('No subagents defined under .daedalus/agents in this workspace')
   })
 
   test('/review calls the review endpoint for the workspace and prints findings', async () => {

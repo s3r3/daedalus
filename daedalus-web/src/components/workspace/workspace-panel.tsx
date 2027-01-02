@@ -7,6 +7,7 @@ import { ErrorState, LoadingState, Panel } from '../common/panel'
 import { api } from '../../api/client'
 import type { WorkspaceEntry, WorkspaceRoot, WorkspaceTreeNode } from '../../api/types'
 import { useDaedalusStore } from '../../state/taskStore'
+import { workspaceDisplayName } from '../../lib/display-path'
 
 /**
  * Workspace surface: pick the target repository, then browse it. Directories
@@ -321,10 +322,10 @@ export function WorkspacePanel({ className, style }: { className?: string; style
       style={style}
       action={
         root.length > 0 ? (
-          <span className="flex min-w-0 items-center gap-1" title={root}>
+          <span className="flex min-w-0 items-center gap-1">
             {/* Badge is uppercase by default; a filesystem path must render verbatim. */}
-            <Badge tone="primary" className="max-w-[220px] truncate normal-case">
-              {root}
+            <Badge tone="primary" className="max-w-[220px] truncate normal-case" data-testid="workspace-name">
+              {workspaceDisplayName(root)}
             </Badge>
             <button
               type="button"
@@ -349,7 +350,6 @@ export function WorkspacePanel({ className, style }: { className?: string; style
         <select
           aria-label="workspace root"
           data-testid="workspace-root"
-          title={root || undefined}
           className="h-7 w-full rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
           value={workspace.root}
           onChange={(event) => {
@@ -362,10 +362,10 @@ export function WorkspacePanel({ className, style }: { className?: string; style
               .catch((error: unknown) => setMutationError(error instanceof Error ? error.message : String(error)))
           }}
         >
-          {roots_.length === 0 ? <option value="">{root || 'loading…'}</option> : null}
+          {roots_.length === 0 ? <option value="">{root ? workspaceDisplayName(root) : 'loading…'}</option> : null}
           {roots_.map((candidate) => (
             <option key={candidate.path} value={candidate.path}>
-              {candidate.name} — {candidate.path}
+              {candidate.name}
             </option>
           ))}
         </select>

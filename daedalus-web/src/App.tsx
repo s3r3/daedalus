@@ -263,8 +263,6 @@ export function App() {
   return (
     <div className="flex h-full flex-col bg-surface-base text-foreground" data-testid="app-shell" data-theme={theme}>
       <TopBar />
-      <Composer />
-      <PlanChipsBar />
 
       <main
         className="relative grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-auto p-2 lg:grid-cols-[var(--daedalus-col-left)_minmax(0,1fr)_var(--daedalus-col-right)] lg:overflow-hidden"
@@ -306,7 +304,7 @@ export function App() {
             the scroll stack takes the rest; each is bounded by the column
             and scrolls internally — the workspace panel used to sit at its
             natural (content) height and push this scroll region to zero. */}
-        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-hidden">
+        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-hidden" data-testid="left-column">
           {domain === 'dokumen' ? (
             <DokumenWorkspacePanel
               className={workspacePanelHeight > 0 ? 'min-h-0 shrink-0' : 'min-h-0 lg:flex-1'}
@@ -369,7 +367,7 @@ export function App() {
         </aside>
 
         {/* Center: code surface + terminal, or the slide canvas in Slide domain */}
-        <section className="flex min-h-[420px] min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-base lg:min-h-0">
+        <section className="flex min-h-[420px] min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-base lg:min-h-0" data-testid="center-column">
           {domain === 'slide' ? (
             <SlideStage />
           ) : domain === 'dokumen' ? (
@@ -400,9 +398,12 @@ export function App() {
           )}
         </section>
 
-        {/* Right: conversation + changes + final result */}
-        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-hidden">
+        {/* Right: agent chat + task input (approved layout), then changes
+            and the final result below in their own scroll region. */}
+        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-hidden" data-testid="right-column">
           <ChatPanel />
+          <PlanChipsBar />
+          <Composer />
           <ScrollArea className="min-h-[320px] lg:min-h-0 lg:flex-1">
             <div className="flex flex-col gap-2 pr-1">
               {domain === 'dokumen' ? <DokumenReportPanel /> : null}

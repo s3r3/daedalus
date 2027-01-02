@@ -18,11 +18,11 @@ function formatMb(bytes: number): string {
 }
 
 const PAGE_KIND_LABEL: Record<PptTemplatePageInfo['kind'], string> = {
-  cover: 'sampul',
-  toc: 'daftar isi',
-  section: 'pemisah',
-  content: 'isi',
-  closing: 'penutup',
+  cover: 'cover',
+  toc: 'contents',
+  section: 'divider',
+  content: 'content',
+  closing: 'closing',
 }
 
 /** "6 halaman: sampul · daftar isi · pemisah · isi ×2 · penutup" — what designs one click will pour words into. */
@@ -36,7 +36,7 @@ function pageSummary(template: PptTemplateInfo): string | null {
       const count = counts.get(kind)!
       return count > 1 ? `${PAGE_KIND_LABEL[kind]} ×${count}` : PAGE_KIND_LABEL[kind]
     })
-  return `${template.pages.length} halaman: ${parts.join(' · ')}`
+  return `${template.pages.length} pages: ${parts.join(' · ')}`
 }
 
 /**
@@ -91,7 +91,7 @@ export function SlidePptTemplatesPanel() {
     if (!file || !root) return
     if (file.size > MAX_PPT_TEMPLATE_BYTES) {
       setNote(null)
-      setError(`Berkas ${formatMb(file.size)} MB — melebihi batas ${Math.round(MAX_PPT_TEMPLATE_BYTES / (1024 * 1024))} MB`)
+      setError(`File is ${formatMb(file.size)} MB — over the ${Math.round(MAX_PPT_TEMPLATE_BYTES / (1024 * 1024))} MB limit`)
       if (fileRef.current) fileRef.current.value = ''
       return
     }
@@ -104,8 +104,8 @@ export function SlidePptTemplatesPanel() {
       const pages = template.pages?.length ?? 0
       setNote(
         pages > 0
-          ? `Template "${template.name}" tersimpan (${pages} desain halaman terbaca) — klik untuk memakainya.`
-          : `Template "${template.name}" tersimpan — klik untuk menerapkannya ke deck.`,
+          ? `Template "${template.name}" saved (${pages} page designs read) — click to use it.`
+          : `Template "${template.name}" saved — click to apply it to the deck.`,
       )
     } catch (uploadError: unknown) {
       setError(messageOf(uploadError))
@@ -124,8 +124,8 @@ export function SlidePptTemplatesPanel() {
     if (!deck || !root) {
       setNote(
         template.pages && template.pages.length > 0
-          ? `Template "${template.name}" dipilih untuk deck berikutnya — tulis prompt: font, warna, dan layout halaman dari template; AI hanya mengganti kata-katanya.`
-          : `Template "${template.name}" dipilih untuk deck berikutnya — palet dan font-nya dipakai; impor ulang berkasnya agar desain halamannya ikut terbaca.`,
+          ? `Template "${template.name}" selected for the next deck — write the prompt: font, color, and page layouts come from the template; the AI only changes the words.`
+          : `Template "${template.name}" selected for the next deck — its palette and fonts are used; re-import the file so its page designs are read too.`,
       )
       return
     }
@@ -149,7 +149,7 @@ export function SlidePptTemplatesPanel() {
       await api.pptTemplateDelete(root, template.id)
       if (pendingCustomId === template.id) setSlideOptions({ customTemplateId: null })
       await load()
-      setNote(`Template "${template.name}" dihapus. Deck yang sudah memakai desainnya tidak berubah.`)
+      setNote(`Template "${template.name}" deleted. Decks already using its design are unchanged.`)
     } catch (deleteError: unknown) {
       setError(messageOf(deleteError))
     } finally {
@@ -161,7 +161,7 @@ export function SlidePptTemplatesPanel() {
 
   return (
     <Panel
-      title="Template impor"
+      title="Imported templates"
       data-testid="slide-ppt-templates"
       action={
         <>
@@ -181,7 +181,7 @@ export function SlidePptTemplatesPanel() {
             className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-muted transition-colors hover:border-primary hover:text-foreground disabled:opacity-50"
           >
             <Upload className="size-3" aria-hidden />
-            {uploading ? 'Mengunggah…' : 'Unggah .pptx'}
+            {uploading ? 'Uploading…' : 'Upload .pptx'}
           </button>
         </>
       }
@@ -194,7 +194,7 @@ export function SlidePptTemplatesPanel() {
       ) : null}
       {templates.length === 0 && !error ? (
         <p className="px-1 py-1 text-xs text-muted">
-          Belum ada template impor. Unggah berkas .pptx — desain halamannya (sampul, isi, penutup) menjadi template: generate berikutnya menuangkan kata-kata ke desain itu.
+          No imported templates yet. Upload a .pptx file — its page designs (cover, content, closing) become the template: the next generation pours words into that design.
         </p>
       ) : null}
       <div className="flex flex-col gap-1.5">
@@ -238,18 +238,18 @@ export function SlidePptTemplatesPanel() {
                   <span className="block truncate text-xs text-muted">
                     {template.theme.headingFont ?? 'Arial'} / {template.theme.bodyFont ?? 'Arial'}
                     {template.slideSize ? ` · ${template.slideSize.label}` : ''}
-                    {template.backgroundImageFile ? ' · latar gambar' : ''}
+                    {template.backgroundImageFile ? ' · image background' : ''}
                   </span>
                   {pageSummary(template) ? (
                     <span className="block text-xs text-muted" data-testid={`slide-ppt-template-pages-${template.id}`}>
                       {pageSummary(template)}
                     </span>
                   ) : (
-                    <span className="block text-xs text-muted">Impor ulang untuk memakai desain halamannya</span>
+                    <span className="block text-xs text-muted">Re-import to use its page designs</span>
                   )}
                   {template.pages && template.pages.length > 0 && template.hasSource === false ? (
                     <span className="block text-xs font-medium text-warning" data-testid={`slide-ppt-template-legacy-${template.id}`}>
-                      versi lama — impor ulang untuk desain penuh
+                      legacy version — re-import for the full design
                     </span>
                   ) : null}
                 </span>
@@ -257,7 +257,7 @@ export function SlidePptTemplatesPanel() {
               <button
                 type="button"
                 data-testid={`slide-ppt-template-delete-${template.id}`}
-                aria-label={`Hapus template ${template.name}`}
+                aria-label={`Delete template ${template.name}`}
                 disabled={busyId !== null}
                 onClick={() => void remove(template)}
                 className="mt-0.5 shrink-0 rounded p-0.5 text-muted transition-colors hover:text-foreground disabled:opacity-50"
@@ -269,7 +269,7 @@ export function SlidePptTemplatesPanel() {
         })}
       </div>
       <p className="px-1 pt-1.5 text-xs text-muted">
-        Pakai template PPT: font, warna, dan layout halaman ikut template — AI hanya mengganti kata-katanya. Slot gambar tidak diisi AI: klik placeholder gambar di canvas (mode Edit) untuk menggantinya. File .pptx hasil Export mempertahankan seluruh elemen desain template (bentuk vektor, grafik, tabel) persis seperti aslinya; tampilan canvas hanya perkiraan. Template bertanda “versi lama” diekspor dengan gambar ulang perkiraan — impor ulang berkas .pptx yang sama agar elemen desainnya utuh. Template bawaan dan Warna &amp; Font di atas tetap pilihan tanpa impor.
+        Using a PPT template: font, color, and page layouts follow the template — the AI only changes the words. Image slots are not filled by AI: click an image placeholder on the canvas (Edit mode) to replace it. The exported .pptx keeps every template design element (vector shapes, charts, tables) exactly as authored; the canvas view is only an approximation. Templates marked “legacy version” export with an approximate redraw — re-import the same .pptx so its design elements stay intact. Built-in templates and Color &amp; Font above remain options without importing.
       </p>
     </Panel>
   )

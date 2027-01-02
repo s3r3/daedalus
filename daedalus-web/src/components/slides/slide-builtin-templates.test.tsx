@@ -66,13 +66,13 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('SlideDesignPanel (merged Desain panel)', () => {
-  test('renders one panel with both sections: Desain bawaan cards and Warna & Font skins', async () => {
+  test('renders one panel with both sections: Built-in designs cards and Color & Font skins', async () => {
     render(<SlideDesignPanel />)
 
     const panel = await screen.findByTestId('slide-design-panel')
-    expect(panel.textContent).toContain('Desain')
-    expect(screen.getByText('Desain bawaan')).toBeTruthy()
-    expect(screen.getByText('Warna & Font')).toBeTruthy()
+    expect(panel.textContent).toContain('Design')
+    expect(screen.getByText('Built-in designs')).toBeTruthy()
+    expect(screen.getByText('Color & Font')).toBeTruthy()
     // The old standalone panel titles are gone: one merged panel only.
     expect(screen.queryByText('Template bawaan')).toBeNull()
     expect(screen.queryByText('Template impor')).toBeNull()

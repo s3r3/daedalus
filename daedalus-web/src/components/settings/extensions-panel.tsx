@@ -25,6 +25,9 @@ export function ExtensionsPanel() {
   const [skillToggleError, setSkillToggleError] = useState<string | null>(null)
   const [skillToggling, setSkillToggling] = useState<string | null>(null)
   const [skillQuery, setSkillQuery] = useState('')
+  // Approved layout: Skills/MCP fold into a one-line summary; the full
+  // inventory (search, toggles) opens on demand.
+  const [expanded, setExpanded] = useState(false)
 
   const load = useCallback(async (): Promise<void> => {
     if (!effectiveRoot) {
@@ -96,6 +99,24 @@ export function ExtensionsPanel() {
         </p>
       ) : null}
       {status ? (
+        <div className="flex items-center gap-2 text-xs" data-testid="extensions-summary">
+          <span className="min-w-0 flex-1 text-muted">
+            Skills {status.skills.length} ({status.skills.filter((skill) => !skill.disabled).length} enabled) · MCP{' '}
+            {status.mcp.filter((server) => server.connected).length}/{status.mcp.length} connected · LSP {status.lsp.length} ·
+            Subagents {status.agents?.length ?? 0}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+            data-testid="extensions-toggle"
+          >
+            {expanded ? 'hide' : 'details'}
+          </Button>
+        </div>
+      ) : null}
+      {status && expanded ? (
         <div className="flex flex-col gap-2 text-xs">
           <section data-testid="extensions-mcp">
             <p className="mb-1 text-xs uppercase tracking-wider text-muted">MCP servers</p>

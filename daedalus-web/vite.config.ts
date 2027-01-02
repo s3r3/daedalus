@@ -33,6 +33,7 @@ export default defineConfig({
       '/conversations': { target: gateway, changeOrigin: true },
       '/extensions': { target: gateway, changeOrigin: true },
       '/review': { target: gateway, changeOrigin: true },
+      '/kill-switch': { target: gateway, changeOrigin: true },
     },
   },
 })

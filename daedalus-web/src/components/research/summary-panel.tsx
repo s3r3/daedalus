@@ -13,9 +13,9 @@ export function ResearchSummaryPanel() {
     <section
       className="rounded-md border border-line bg-surface p-2"
       data-testid="research-summary-panel"
-      aria-label="Ringkasan"
+      aria-label="Summary"
     >
-      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Ringkasan</h3>
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Summary</h3>
       <p className="text-[12px] leading-relaxed" data-testid="research-summary-text">{report.summary}</p>
     </section>
   )

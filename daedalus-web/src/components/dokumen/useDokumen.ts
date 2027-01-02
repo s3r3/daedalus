@@ -81,7 +81,7 @@ export function fieldStatusClass(status: string): string {
 }
 
 export function decisionLabel(decision: string): string {
-  if (decision === 'auto-clear') return 'Lolos otomatis'
-  if (decision === 'flag') return 'Ditandai'
-  return 'Dinaikkan'
+  if (decision === 'auto-clear') return 'Auto-clear'
+  if (decision === 'flag') return 'Flagged'
+  return 'Escalated'
 }

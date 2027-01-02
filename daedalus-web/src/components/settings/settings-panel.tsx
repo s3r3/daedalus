@@ -45,7 +45,7 @@ const EMPTY_FORM: ProviderForm = {
 
 const THINKING_LEVELS: ThinkingLevel[] = ['off', 'low', 'medium', 'high']
 const DOMAIN_TABS: TaskDomain[] = ['coding', 'slide', 'spreadsheet', 'dokumen', 'research']
-const DOMAIN_LABELS: Record<TaskDomain, string> = { coding: 'Coding', slide: 'Slide', spreadsheet: 'Spreadsheet', dokumen: 'Dokumen', research: 'Research' }
+const DOMAIN_LABELS: Record<TaskDomain, string> = { coding: 'Coding', slide: 'Slide', spreadsheet: 'Spreadsheet', dokumen: 'Document', research: 'Research' }
 
 type SettingsTab = 'global' | TaskDomain
 
@@ -1046,7 +1046,7 @@ function DomainTab({
           />
         </label>
         <Button variant="outline" size="sm" onClick={onSave} disabled={saving} data-testid={`domain-save-${domain}`}>
-          <Save /> {saving ? 'menyimpan…' : 'simpan'}
+          <Save /> {saving ? 'saving…' : 'save'}
         </Button>
       </div>
       <p className="text-xs text-muted" data-testid={`domain-effective-${domain}`}>

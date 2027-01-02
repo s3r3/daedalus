@@ -19,10 +19,10 @@ function MiniSlide({ template, kind, label }: { template: BuiltinTemplateInfo; k
   const layout = getLayout(layoutId)
   if (!layout) return null
   const sample: Record<string, unknown> = { title: kind === 'cover' ? 'Judul Presentasi' : 'Judul Konten' }
-  if ('subtitle' in layout.defaults) sample.subtitle = 'Subjudul contoh'
-  if ('points' in layout.defaults) sample.points = ['Poin contoh pertama', 'Poin contoh kedua']
-  if ('lead' in layout.defaults) sample.lead = 'Contoh kalimat pembuka untuk slide ini.'
-  if ('text' in layout.defaults) sample.text = 'Contoh kutipan untuk pratinjau desain.'
+  if ('subtitle' in layout.defaults) sample.subtitle = 'Sample subtitle'
+  if ('points' in layout.defaults) sample.points = ['First sample point', 'Second sample point']
+  if ('lead' in layout.defaults) sample.lead = 'A sample opening line for this slide.'
+  if ('text' in layout.defaults) sample.text = 'A sample quote for the design preview.'
   const slide: Slide = {
     id: `contoh-${template.id}-${kind}`,
     layout: layoutId,
@@ -99,7 +99,7 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
   const body = (
     <>
       {error ? <p className="px-1 py-1 text-xs text-muted">{error}</p> : null}
-      {templates.length === 0 && !error ? <p className="px-1 py-1 text-xs text-muted">Memuat template bawaan…</p> : null}
+      {templates.length === 0 && !error ? <p className="px-1 py-1 text-xs text-muted">Loading built-in templates…</p> : null}
       <div className="flex max-h-96 flex-col gap-1.5 overflow-y-auto pr-0.5">
         {templates.map((template) => {
           const active = template.id === activeId
@@ -117,8 +117,8 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
               )}
             >
               <span className="flex shrink-0 gap-1.5 pt-0.5">
-                <MiniSlide template={template} kind="cover" label="sampul" />
-                <MiniSlide template={template} kind="content" label="isi" />
+                <MiniSlide template={template} kind="cover" label="cover" />
+                <MiniSlide template={template} kind="content" label="content" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 text-xs font-medium text-foreground">
@@ -142,20 +142,20 @@ export function SlideBuiltinTemplatesPanel({ bare = false }: { bare?: boolean })
   if (bare) {
     return (
       <section data-testid="slide-builtin-templates">
-        <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Desain bawaan</p>
+        <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Built-in designs</p>
         {body}
       </section>
     )
   }
 
   return (
-    <Panel title="Template bawaan" data-testid="slide-builtin-templates">
+    <Panel title="Built-in templates" data-testid="slide-builtin-templates">
       {body}
       <p className="px-1 pt-1.5 text-xs text-muted">
         {deck
-          ? 'Klik template untuk mengganti desain deck ini (layout pilihan tetap, kulit & ornamen ikut desain baru).'
-          : 'Template terpilih menjadi desain deck berikutnya: outline dituangkan ke layout, dekorasi, dan tipografinya.'}{' '}
-        Warna &amp; Font di bawah menimpa kulitnya saja; Template impor adalah sumber desain lain (tidak digabung).
+          ? 'Click a template to change this deck\'s design (chosen layouts stay; skin & ornaments follow the new design).'
+          : 'The selected template becomes the next deck\'s design: the outline is poured into its layouts, decoration, and typography.'}{' '}
+        Color &amp; Font below overrides only the skin; Imported templates are the other design source (never combined).
       </p>
     </Panel>
   )

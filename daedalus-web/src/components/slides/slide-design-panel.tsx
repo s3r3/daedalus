@@ -13,7 +13,7 @@ import { SlideTemplatesPanel } from './slide-templates'
  */
 export function SlideDesignPanel() {
   return (
-    <Panel title="Desain" data-testid="slide-design-panel">
+    <Panel title="Design" data-testid="slide-design-panel">
       <div className="flex flex-col gap-3">
         <SlideBuiltinTemplatesPanel bare />
         <SlideTemplatesPanel bare />

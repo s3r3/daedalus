@@ -70,7 +70,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
       <header className="flex items-center gap-2 border-b border-line px-2 py-1.5">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">Workspace</p>
         <span className="ml-auto">
-          <Button type="button" size="sm" variant="ghost" onClick={() => void load()} data-testid="sheet-ws-refresh" aria-label="Muat ulang daftar file">
+          <Button type="button" size="sm" variant="ghost" onClick={() => void load()} data-testid="sheet-ws-refresh" aria-label="Reload the file list">
             <RefreshCw className="size-3.5" aria-hidden />
           </Button>
         </span>
@@ -80,7 +80,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
       ) : null}
       <ul className="min-h-0 flex-1 overflow-auto px-1 py-1" data-testid="sheet-ws-list">
         {items.length === 0 ? (
-          <li className="px-2 py-1 text-xs text-muted">Workspace kosong.</li>
+          <li className="px-2 py-1 text-xs text-muted">Workspace is empty.</li>
         ) : null}
         {items.map((entry) => {
           if (entry.isDirectory && entry.name === 'workbook') {
@@ -106,20 +106,20 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
                           <FileSpreadsheet className="size-3.5 text-muted" aria-hidden />
                           <span className={cn(isExport || inner.name === 'workbook.json' ? 'text-foreground' : 'text-muted')}>{inner.name}</span>
                           {inner.name === 'workbook.json' ? (
-                            <span className="ml-auto text-[9px] uppercase tracking-wide text-muted">sumber kebenaran</span>
+                            <span className="ml-auto text-[9px] uppercase tracking-wide text-muted">source of truth</span>
                           ) : isExport ? (
                             <a
                               href={api.workbookDownloadUrl(root, rel)}
                               className="ml-auto inline-flex items-center gap-1 text-xs text-primary underline decoration-dotted"
                               data-testid="sheet-ws-download"
                             >
-                              <Download className="size-3" aria-hidden /> unduh
+                              <Download className="size-3" aria-hidden /> download
                             </a>
                           ) : null}
                         </li>
                       )
                     })}
-                    {workbookItems.length === 0 ? <li className="px-1.5 py-1 text-xs text-muted">(kosong)</li> : null}
+                    {workbookItems.length === 0 ? <li className="px-1.5 py-1 text-xs text-muted">(empty)</li> : null}
                   </ul>
                 ) : null}
               </li>
@@ -142,7 +142,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
                   data-testid="sheet-ws-open"
                   className="ml-auto rounded border border-line px-1.5 py-0.5 text-xs text-primary hover:bg-surface-base"
                 >
-                  {opening === entry.path ? 'Membuka…' : 'Buka'}
+                  {opening === entry.path ? 'Opening…' : 'Open'}
                 </button>
               ) : null}
             </li>
@@ -150,7 +150,7 @@ export function SheetWorkspacePanel({ className, style }: { className?: string; 
         })}
       </ul>
       <p className="border-t border-line px-2 py-1 text-[9px] text-muted">
-        Hanya .xlsx/.csv yang bisa dibuka di domain ini; file lain hanya terdaftar.
+        Only .xlsx/.csv files open in this domain; other files are listed only.
       </p>
     </section>
   )

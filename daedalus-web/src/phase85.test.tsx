@@ -419,7 +419,7 @@ describe('SettingsDialog and functional settings', () => {
     render(<Composer />)
     // Token budget.
     const budget = screen.getByTestId('composer-token-budget') as HTMLInputElement
-    expect(budget.placeholder).toContain('kosong = tanpa batas')
+    expect(budget.placeholder).toContain('empty = no cap')
     fireEvent.change(budget, { target: { value: '75000' } })
     // Tool rules.
     fireEvent.change(screen.getByTestId('composer-tool-rules-allow'), { target: { value: 'read_file, list_dir' } })

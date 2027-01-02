@@ -33,24 +33,24 @@ export function ResearchComposerControls() {
         data-testid="research-plan-create"
         onClick={createPlan}
         disabled={goal.trim().length === 0 || planning}
-        title="Susun rencana riset dari pertanyaan — di-review di panel kiri sebelum dijalankan"
+        title="Draft a research plan from the question — reviewed in the left panel before it runs"
         className={cn(
           'rounded border border-primary bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50',
         )}
       >
-        {planning ? 'Menyusun rencana…' : 'Buat rencana riset'}
+        {planning ? 'Drafting plan…' : 'Create research plan'}
       </button>
       {plan ? (
         <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="research-plan-chip">
-          Rencana: <span className="font-medium">{plan.subQuestions.length} sub-pertanyaan</span>
+          Plan: <span className="font-medium">{plan.subQuestions.length} sub-questions</span>
         </span>
       ) : null}
       {planError ? (
-        <span className="text-xs text-red-300" data-testid="research-plan-error">Gagal menyusun rencana: {planError}</span>
+        <span className="text-xs text-red-300" data-testid="research-plan-error">Could not draft the plan: {planError}</span>
       ) : null}
       <span className="text-xs text-muted">
-        Tulis pertanyaan riset di bawah, lalu Buat rencana — rencana di-review di panel kiri, dijalankan dengan
-        "Jalankan riset". Enter juga membuat rencana.
+        Write the research question below, then Create plan — the plan is reviewed in the left panel and run with
+        "Run research". Enter also creates the plan.
       </span>
     </>
   )
