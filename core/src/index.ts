@@ -947,6 +947,7 @@ export {
 } from "./git-checkpoint.ts";
 
 export {
+  cancelledByFromEvents,
   deriveTaskStatusLabel,
   TASK_STATUS_TEXT,
   type TaskStatusInput,

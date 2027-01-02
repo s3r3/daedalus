@@ -709,6 +709,8 @@ export function taskStatus(events: Event[], pendingApprovalsCount: number, pendi
     if (payload?.outcome === 'interrupted') return 'interrupted'
     // A user-stopped run is not a failure: the loop records outcome
     // 'failed' with reason 'aborted', and the UI owes the user the truth.
+    if ((payload as { cancelled_by?: unknown } | undefined)?.cancelled_by === 'watchdog') return 'stalled'
+    if ((payload as { cancelled_by?: unknown } | undefined)?.cancelled_by === 'model') return 'failed'
     if (payload?.reason === 'aborted' || payload?.reason === 'cancelled') return 'stopped'
     return 'failed'
   }
