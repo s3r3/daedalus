@@ -75,7 +75,7 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
     setNote(null)
     try {
       const result = await api.deckArchiveRestore(root, name)
-      setNote(`"${result.deck.title}" dipulihkan (${result.deck.slides.length} slide). Deck sebelumnya diarsipkan, tidak dihapus.`)
+      setNote(`"${result.deck.title}" restored (${result.deck.slides.length} slides). The previous deck was archived, not deleted.`)
       setArmed(null)
       bumpWorkspaceRevision()
       const { archives: list } = await api.deckArchives(root)
@@ -93,22 +93,22 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
       data-testid="slide-archive-dialog"
       role="dialog"
       aria-modal="true"
-      aria-label="arsip deck"
+      aria-label="deck archive"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} data-testid="slide-archive-backdrop" />
       <div className="relative max-h-[90vh] w-[min(560px,94vw)] overflow-y-auto rounded-md border border-line bg-surface-base">
         <header className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <strong className="text-xs uppercase tracking-wide text-muted">Arsip deck</strong>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose} aria-label="tutup arsip deck" className="ml-auto">
+          <strong className="text-xs uppercase tracking-wide text-muted">Deck archive</strong>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose} aria-label="close deck archive" className="ml-auto">
             <X />
           </Button>
         </header>
         <div className="flex flex-col gap-1.5 p-3">
-          {loading ? <p className="px-1 py-1 text-xs text-muted">Memuat arsip…</p> : null}
+          {loading ? <p className="px-1 py-1 text-xs text-muted">Loading archive…</p> : null}
           {error ? <p role="alert" className="px-1 py-1 text-xs text-error">{error}</p> : null}
           {!loading && !error && archives.length === 0 ? (
             <p className="px-1 py-4 text-center text-xs text-muted">
-              Belum ada arsip. Chat baru di Slide mengarsipkan deck ke sini (tidak pernah dihapus).
+              No archives yet. A new chat in Slide archives the deck here (never deleted).
             </p>
           ) : null}
           {archives.map((archive) => (
@@ -120,12 +120,12 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-medium text-foreground">{archive.title}</span>
                 <span className="block text-xs text-muted">
-                  {archive.slides} slide · diarsipkan {formatDate(archive.archivedAt)}
+                  {archive.slides} slides · archived {formatDate(archive.archivedAt)}
                 </span>
               </span>
               {armed === archive.name ? (
                 <span className="flex shrink-0 items-center gap-1">
-                  <span className="text-xs text-warning">pulihkan &amp; arsipkan deck ini?</span>
+                  <span className="text-xs text-warning">restore &amp; archive the current deck?</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -134,10 +134,10 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
                     onClick={() => void restore(archive.name)}
                     data-testid={`slide-archive-restore-confirm-${archive.name}`}
                   >
-                    Pulihkan
+                    Restore
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setArmed(null)} aria-label="batalkan restore">
-                    Batal
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setArmed(null)} aria-label="cancel restore">
+                    Cancel
                   </Button>
                 </span>
               ) : (
@@ -148,10 +148,10 @@ export function SlideArchiveBrowser({ onClose }: { onClose: () => void }) {
                   disabled={busy !== null}
                   onClick={() => setArmed(archive.name)}
                   data-testid={`slide-archive-restore-${archive.name}`}
-                  aria-label={`pulihkan arsip ${archive.title}`}
+                  aria-label={`restore archive ${archive.title}`}
                   className="shrink-0"
                 >
-                  <ArchiveRestore /> Pulihkan
+                  <ArchiveRestore /> Restore
                 </Button>
               )}
             </div>

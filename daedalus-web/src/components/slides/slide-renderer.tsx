@@ -184,7 +184,7 @@ function ImageSlot({ blockKey, image, alt, caption, ctx, style }: {
       ) : null}
       {clickable ? (
         <div className="font-semibold" style={{ fontSize: '1cqw', color: ctx.accent }}>
-          Klik untuk upload gambar
+          Click to upload an image
         </div>
       ) : null}
     </>
@@ -1678,7 +1678,7 @@ function renderBody(slide: Slide, ctx: Ctx): ReactNode {
                         className="w-fit rounded-full font-bold uppercase"
                         style={{ backgroundColor: ctx.accent, color: 'var(--daedalus-onPrimary)', fontSize: '0.95cqw', letterSpacing: '0.1em', padding: '0.3cqw 0.9cqw' }}
                       >
-                        Paling dipilih
+                        Most popular
                       </span>
                     ) : null}
                     <div className="font-semibold uppercase" style={{ fontSize: '1.25cqw', letterSpacing: '0.14em', color: ctx.muted }}>
@@ -2228,7 +2228,7 @@ function TemplateImageSlot({ slotKey, rectStyle, chosen, chosenSrc, originalSrc,
   }, [src])
   const clickable = editable && onImagePick !== undefined
   const inner = src && !failed ? (
-    <img src={src} alt={chosen || 'gambar template'} className="absolute inset-0 h-full w-full object-cover" onError={() => setFailed(true)} />
+    <img src={src} alt={chosen || 'template image'} className="absolute inset-0 h-full w-full object-cover" onError={() => setFailed(true)} />
   ) : (
     <span className="flex h-full w-full flex-col items-center justify-center border border-dashed text-center" style={{ borderColor: ctx.line, backgroundColor: ctx.panelBg, gap: '0.7cqw', padding: '1cqw' }}>
       <ImageIcon aria-hidden style={{ width: '3.4cqw', height: '3.4cqw', color: ctx.accent }} />
@@ -2237,7 +2237,7 @@ function TemplateImageSlot({ slotKey, rectStyle, chosen, chosenSrc, originalSrc,
       </span>
       {clickable ? (
         <span className="font-semibold" style={{ fontSize: '1cqw', color: ctx.accent }}>
-          Klik untuk upload gambar
+          Click to upload an image
         </span>
       ) : null}
     </span>
@@ -2253,7 +2253,7 @@ function TemplateImageSlot({ slotKey, rectStyle, chosen, chosenSrc, originalSrc,
     <button
       type="button"
       data-testid={`slide-image-upload-${slotKey}`}
-      aria-label={`Upload gambar untuk slot ${slotKey}`}
+      aria-label={`Upload image for slot ${slotKey}`}
       className="absolute cursor-pointer overflow-hidden"
       style={rectStyle}
       onClick={() => onImagePick(slotKey)}
@@ -2352,7 +2352,7 @@ function TemplateSlots({ slide, page, assetSrc, editable, onImagePick, imageSrc,
                 pointerEvents: 'none',
               }}
             >
-              Bagan / tabel template — utuh di hasil ekspor
+              Template chart / table — intact in the export
             </div>
           )
         }
@@ -2532,7 +2532,7 @@ function TemplateFallbackBody({ slide, ctx }: { slide: Slide; ctx: Ctx }) {
           {line}
         </div>
       ))}
-      <div style={{ fontSize: '1.2cqw', color: ctx.muted }}>Desain template tidak terbaca — impor ulang template-nya dari panel Template impor.</div>
+      <div style={{ fontSize: '1.2cqw', color: ctx.muted }}>Template design could not be read — re-import the template from the Imported templates panel.</div>
     </div>
   )
 }

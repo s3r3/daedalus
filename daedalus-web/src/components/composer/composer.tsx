@@ -21,6 +21,7 @@ import { useAnalysis } from '../sheets/useAnalysis'
 import { useResearch } from '../research/useResearch'
 import { isDatasetFileName, readDatasetFile } from '../../lib/analysis-dataset'
 import { MODE_LABELS, modeCssVar } from '../../theme/theme'
+import { workspaceDisplayName } from '../../lib/display-path'
 
 type UploadKind = 'file' | 'folder' | 'image' | 'zip'
 
@@ -437,7 +438,7 @@ export function Composer() {
     },
     getWorkspace: () => {
       const state = useDaedalusStore.getState()
-      return `Workspace: ${state.workspace.root || '(none)'}\nSession workspace: ${state.session?.workspaceRoot ?? state.workspace.root}\nMode: ${state.composer.mode}`
+      return `Workspace: ${state.workspace.root ? workspaceDisplayName(state.workspace.root) : '(none)'}\nMode: ${state.composer.mode}`
     },
     listFiles: async () => {
       const root = useDaedalusStore.getState().workspace.root
@@ -487,7 +488,7 @@ export function Composer() {
     getMcpStatus: async () => {
       try {
         const status = await loadExtensionStatus()
-        if (status.mcp.length === 0) return `No MCP servers configured for ${status.root}. Add .daedalus/mcp.json to enable MCP tools.`
+        if (status.mcp.length === 0) return 'No MCP servers configured for this workspace. Add .daedalus/mcp.json to enable MCP tools.'
         return status.mcp.map((server) => `${server.name}: ${server.connected ? `connected · ${server.toolCount} tools` : `offline${server.error ? ` · ${server.error}` : ''}`}`).join('\n')
       } catch (error) {
         return `MCP status failed: ${errorMessage(error)}`
@@ -496,7 +497,7 @@ export function Composer() {
     listSkills: async () => {
       try {
         const status = await loadExtensionStatus()
-        return status.skills.length ? status.skills.map((skill) => `${skill.name} — ${skill.description || 'skill'}${skill.disabled ? ' [disabled for this workspace]' : ''}`).join('\n') : `No skills found under ${status.root}/.daedalus/skills.`
+        return status.skills.length ? status.skills.map((skill) => `${skill.name} — ${skill.description || 'skill'}${skill.disabled ? ' [disabled for this workspace]' : ''}`).join('\n') : 'No skills found under .daedalus/skills in this workspace.'
       } catch (error) {
         return `Skill listing failed: ${errorMessage(error)}`
       }
@@ -516,7 +517,7 @@ export function Composer() {
     listAgents: async () => {
       try {
         const status = await loadExtensionStatus()
-        if (!status.agents?.length) return `No subagents defined under ${status.root}/.daedalus/agents. Add .md files there to define one.`
+        if (!status.agents?.length) return 'No subagents defined under .daedalus/agents in this workspace. Add .md files there to define one.'
         return status.agents
           .map((agent) => `${agent.name} — ${agent.description || 'subagent'}${agent.mode ? ` · mode ${agent.mode}` : ''}${agent.model ? ` · model ${agent.model}` : ''}${agent.tools ? ` · tools: ${agent.tools.join(', ')}` : ''}`)
           .join('\n')
@@ -543,7 +544,7 @@ export function Composer() {
     getLspStatus: async () => {
       try {
         const status = await loadExtensionStatus()
-        if (status.lsp.length === 0) return `No language servers configured for ${status.root}. Add .daedalus/lsp.json to enable lsp_diagnostics.`
+        if (status.lsp.length === 0) return 'No language servers configured for this workspace. Add .daedalus/lsp.json to enable lsp_diagnostics.'
         return status.lsp.map((server) => `${server.name}: configured · ${server.extensions.join(', ') || 'no extensions'}${server.error ? ` · ${server.error}` : ''}`).join('\n')
       } catch (error) {
         return `LSP status failed: ${errorMessage(error)}`
@@ -571,7 +572,7 @@ export function Composer() {
   const makeDataset = async (attachment: Attachment): Promise<void> => {
     const file = datasetFileStash.get(attachment.name)
     if (!file) {
-      setComposer({ error: `File ${attachment.name} tidak tersedia lagi di browser — upload ulang lalu jadikan dataset.` })
+      setComposer({ error: `File ${attachment.name} is no longer available in the browser — upload it again, then make it the dataset.` })
       return
     }
     try {
@@ -645,7 +646,7 @@ export function Composer() {
     // call as the composer row's "Buat rencana analisis" button.
     if (domain === 'spreadsheet' && sheetOptions.mode === 'analis') {      const stagedDataset = useDaedalusStore.getState().analysisDataset
       if (!stagedDataset) {
-        setComposer({ error: 'Pilih dataset dulu — upload file CSV/XLSX lewat tombol upload lalu tekan "Jadikan dataset" pada file-nya, atau "Pakai workbook saat ini" — sebelum membuat rencana analisis.' })
+        setComposer({ error: 'Choose a dataset first — upload a CSV/XLSX file with the upload button, then press "Make dataset" on it, or use "Use current workbook" — before creating an analysis plan.' })
         setTouched(true)
         return
       }
@@ -896,7 +897,7 @@ export function Composer() {
       // dropdown inside the form's stacking context — the panels below
       // then painted over the open model list (Farid's report). Keeping
       // the whole composer above the main grid restores the dropdown.
-      className={`relative z-30 flex flex-col gap-2 border-b border-line bg-surface-base px-3 py-2 ${activeTaskId ? 'motion-composer-collapse' : ''}`}
+      className={`relative z-30 flex shrink-0 flex-col gap-2 rounded-md border border-line bg-surface-base px-3 py-2 ${activeTaskId ? 'motion-composer-collapse' : ''}`}
       data-testid="composer"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -910,33 +911,32 @@ export function Composer() {
           <ResearchComposerControls />
         ) : (
           <>
-            <span
-              className="inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide"
-              style={{ borderColor: modeCssVar(composer.mode), color: modeCssVar(composer.mode) }}
+            <div
+              role="radiogroup"
+              aria-label="agent mode"
               data-testid="mode-badge"
               data-mode={composer.mode}
-              title="Shift+Tab berputar: Ask → Manual → Auto → Plan"
+              title="Shift+Tab cycles Ask → Manual → Auto → Plan (applies at the next turn boundary)"
+              className="inline-flex shrink-0 items-center rounded-md border border-line bg-surface p-0.5"
             >
-              {MODE_LABELS[composer.mode]}
-            </span>
-            <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
-              <span className="uppercase">mode</span>
-              <select
-                aria-label="agent mode"
-                data-testid="mode-select"
-                className="h-6 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
-                style={{ borderColor: modeCssVar(composer.mode) }}
-                value={composer.mode}
-                onChange={(event) => onModeSelect(event.target.value as AgentMode)}
-              >
-                {AGENT_MODE_ORDER.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {MODE_LABELS[mode]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="text-xs text-muted">Shift+Tab pindah mode di batas giliran berikutnya · Enter kirim · Shift+Enter baris baru</span>
+              {AGENT_MODE_ORDER.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={composer.mode === mode}
+                  data-testid={`mode-option-${mode}`}
+                  onClick={() => onModeSelect(mode)}
+                  className={`rounded px-2 py-0.5 text-xs font-semibold uppercase tracking-wide transition-colors ${
+                    composer.mode === mode ? 'text-on-primary' : 'text-muted hover:text-foreground'
+                  }`}
+                  style={composer.mode === mode ? { backgroundColor: modeCssVar(mode) } : undefined}
+                >
+                  {MODE_LABELS[mode]}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-muted">Enter sends · Shift+Enter new line</span>
           </>
         )}
         <span className="ml-auto text-xs text-muted" data-testid="composer-session-summary">
@@ -955,16 +955,16 @@ export function Composer() {
             ? 'Describe the deck to build… type /help for slash commands'
             : domain === 'dokumen'
               ? dokumenOptions.subMode === 'ekstrak'
-                ? 'Tujuan ekstraksi… misalnya: ekstrak semua invoice bulan ini jadi tabel'
+                ? 'Extraction goal… e.g. extract all of this month\'s invoices into a table'
                 : dokumenOptions.docxPath
-                  ? 'Instruksi tata ulang… misalnya: margin 4-3-3-3, font Times New Roman 12pt, spasi 1.5, heading bernomor'
-                  : 'Topik dokumen… misalnya: susun makalah tentang agentic framework untuk tugas kuliah'
+                  ? 'Restyle instructions… e.g. margins 4-3-3-3, Times New Roman 12pt, 1.5 spacing, numbered headings'
+                  : 'Document topic… e.g. write a paper about agentic frameworks for a class assignment'
             : domain === 'spreadsheet'
               ? sheetOptions.mode === 'analis'
-                ? 'Tulis pertanyaan bisnisnya… mis. "kanal mana yang paling menguntungkan bulan ini?"'
-                : 'Jelaskan spreadsheet-nya… sebut nama file .csv/.xlsx di workspace bila datanya dari file, atau minta "audit workbook ini"'
+                ? 'Write the business question… e.g. "which channel is most profitable this month?"'
+                : 'Describe the spreadsheet… name a .csv/.xlsx file in the workspace if the data comes from a file, or ask to "audit this workbook"'
               : domain === 'research'
-                ? 'Tulis pertanyaan riset… mis. "bandingkan framework AI agent terpopuler 2026"'
+                ? 'Write the research question… e.g. "compare the most popular AI agent frameworks of 2026"'
               : 'Describe the coding task… type @ to reference a file or folder, /help for slash commands'
         }
         value={composer.goal}
@@ -1069,8 +1069,8 @@ export function Composer() {
           <ModelPicker models={models} providerId={composer.providerId} model={composer.model} onSelect={onModelSelect} />
         </label>
 
-        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted" title="Satu task ini saja; kosong = ikut model sesi">
-          model tugas ini
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted" title="This task only; empty follows the session model">
+          task model
           <ModelPicker
             models={models}
             providerId={taskModelProviderId}
@@ -1080,14 +1080,14 @@ export function Composer() {
           />
         </label>
 
-        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted" title="Batas token untuk task ini; kosong = tanpa batas">
-          budget token
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted" title="Token cap for this task; empty means no cap">
+          token budget
           <input
             type="number"
             min={1}
             aria-label="token budget"
             data-testid="composer-token-budget"
-            placeholder="budget token · kosong = tanpa batas"
+            placeholder="empty = no cap"
             className="h-6 w-28 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
             value={composer.tokenBudget ?? ''}
             onChange={(event) => {
@@ -1134,14 +1134,21 @@ export function Composer() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2" data-testid="composer-tool-rules">
-        <span className="text-xs uppercase tracking-wider text-muted" title="Aturan persetujuan tool untuk task ini saja (allow → lewati approval, ask → paksa tanya, deny → tolak)">
-          aturan tool
-        </span>
+      <details data-testid="composer-tool-rules">
+        <summary
+          className="cursor-pointer text-xs uppercase tracking-wider text-muted hover:text-foreground"
+          title="Tool approval rules for this task only (allow skips approval, ask forces a prompt, deny refuses)"
+        >
+          tool rules
+          {composer.toolRules.allow.length + composer.toolRules.ask.length + composer.toolRules.deny.length > 0
+            ? ` (${composer.toolRules.allow.length + composer.toolRules.ask.length + composer.toolRules.deny.length} set)`
+            : ''}
+        </summary>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
-          selalu izinkan
+          always allow
           <input
-            aria-label="selalu izinkan"
+            aria-label="always allow"
             data-testid="composer-tool-rules-allow"
             placeholder="read_file, list_dir"
             className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
@@ -1150,9 +1157,9 @@ export function Composer() {
           />
         </label>
         <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
-          selalu tanya
+          always ask
           <input
-            aria-label="selalu tanya"
+            aria-label="always ask"
             data-testid="composer-tool-rules-ask"
             placeholder="run_command"
             className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
@@ -1161,9 +1168,9 @@ export function Composer() {
           />
         </label>
         <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
-          jangan pernah
+          never allow
           <input
-            aria-label="jangan pernah"
+            aria-label="never allow"
             data-testid="composer-tool-rules-deny"
             placeholder="delete_file"
             className="h-6 w-40 rounded border border-line bg-surface px-1.5 text-xs normal-case text-foreground"
@@ -1171,7 +1178,8 @@ export function Composer() {
             onChange={(event) => setToolRules('deny', event.target.value)}
           />
         </label>
-      </div>
+        </div>
+      </details>
 
       {composer.attachments.length > 0 ? (
         <ul className="flex flex-wrap gap-1" data-testid="attachment-chips">
@@ -1190,9 +1198,9 @@ export function Composer() {
                   data-testid="attachment-make-dataset"
                   onClick={() => void makeDataset(attachment)}
                   className="rounded border border-primary/50 bg-primary/10 px-1 text-primary hover:bg-primary/20"
-                  title="Jadikan dataset analisis"
+                  title="Make this the analysis dataset"
                 >
-                  Jadikan dataset
+                  Make dataset
                 </button>
               ) : null}
               <button type="button" aria-label={`remove attachment ${attachment.name}`} onClick={() => handleRemoveAttachment(attachment)}>

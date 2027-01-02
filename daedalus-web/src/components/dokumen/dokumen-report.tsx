@@ -36,7 +36,7 @@ export function DokumenReportPanel() {
     setNote(null)
     try {
       const { result } = await fn()
-      setNote(`${label}: ${result.recordCount} keluar${result.heldBack > 0 ? `, ${result.heldBack} tertahan` : ''} → ${result.path}`)
+      setNote(`${label}: ${result.recordCount} exported${result.heldBack > 0 ? `, ${result.heldBack} held back` : ''} → ${result.path.split('/').pop()}`)
       refresh()
     } catch (err) {
       setNote(err instanceof Error ? err.message : String(err))
@@ -46,28 +46,28 @@ export function DokumenReportPanel() {
   }
 
   return (
-    <Panel title="Panel Laporan" data-testid="dokumen-report-panel">
+    <Panel title="Report panel" data-testid="dokumen-report-panel">
       {!doc ? (
-        <p className="px-1 py-1 text-xs text-muted">Belum ada dokumen — laporan keputusan ekstraksi muncul di sini.</p>
+        <p className="px-1 py-1 text-xs text-muted">No document yet — extraction decision reports appear here.</p>
       ) : doc.kind === 'extract' ? (
         <div className="flex flex-col gap-2 px-1 py-1">
           <div className="grid grid-cols-3 gap-1 text-center" data-testid="dokumen-decision-counts">
             <div className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1 py-1">
               <p className="text-sm font-bold">{autoClear}</p>
-              <p className="text-[9px] uppercase">lolos otomatis</p>
+              <p className="text-[9px] uppercase">auto-clear</p>
             </div>
             <div className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-1">
               <p className="text-sm font-bold">{flagged.length}</p>
-              <p className="text-[9px] uppercase">ditandai</p>
+              <p className="text-[9px] uppercase">flagged</p>
             </div>
             <div className="rounded border border-rose-500/40 bg-rose-500/10 px-1 py-1">
               <p className="text-sm font-bold">{escalated.length}</p>
-              <p className="text-[9px] uppercase">dinaikkan</p>
+              <p className="text-[9px] uppercase">escalated</p>
             </div>
           </div>
           <p className="text-xs text-muted">
-            {verified} dari {records.length} record terverifikasi
-            {heldBack > 0 ? ` — ${heldBack} tertahan dari ekspor sampai diperiksa/dikoreksi di kanvas.` : ' — semua siap ekspor.'}
+            {verified} of {records.length} records verified
+            {heldBack > 0 ? ` — ${heldBack} held back from export until reviewed/corrected on the canvas.` : ' — all ready to export.'}
           </p>
           {[...flagged, ...escalated].length > 0 ? (
             <ul className="flex flex-col gap-1" data-testid="dokumen-held-list">
@@ -87,7 +87,7 @@ export function DokumenReportPanel() {
                       type="button"
                       data-testid={`dokumen-held-${record.id}`}
                       className="w-full rounded border border-line bg-surface px-1.5 py-1 text-left text-xs transition-colors hover:border-primary"
-                      title="Klik untuk memfokuskan sel yang bermasalah di kanvas"
+                      title="Click to focus the problem cell on the canvas"
                       onClick={() => {
                         if (!focusField) return
                         setDokumenFocus({
@@ -123,7 +123,7 @@ export function DokumenReportPanel() {
           ) : null}
           <div className="flex flex-wrap gap-1.5">
             {(['json', 'csv', 'xlsx'] as const).map((format) => (
-              <Button key={format} size="sm" variant="ghost" disabled={busy !== null || records.length === 0} onClick={() => void run(`Ekspor ${format.toUpperCase()}`, () => api.dokumenExportData(root, format))} data-testid={`dokumen-export-${format}`}>
+              <Button key={format} size="sm" variant="ghost" disabled={busy !== null || records.length === 0} onClick={() => void run(`Export ${format.toUpperCase()}`, () => api.dokumenExportData(root, format))} data-testid={`dokumen-export-${format}`}>
                 <Download className="size-3.5" aria-hidden /> {format.toUpperCase()}
               </Button>
             ))}
@@ -134,15 +134,15 @@ export function DokumenReportPanel() {
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           <p className="text-xs text-muted">
-            {doc.sections.filter((s) => s.status === 'drafted').length} bab tertulis
-            {doc.sections.some((s) => s.status === 'critic-flagged') ? `, ${doc.sections.filter((s) => s.status === 'critic-flagged').length} ditandai kritikus (periksa sebelum ekspor)` : ''}
-            {Object.keys(doc.citations).length > 0 ? `, ${Object.keys(doc.citations).length} sitasi tercatat` : ''}.
+            {doc.sections.filter((s) => s.status === 'drafted').length} sections written
+            {doc.sections.some((s) => s.status === 'critic-flagged') ? `, ${doc.sections.filter((s) => s.status === 'critic-flagged').length} critic-flagged (review before export)` : ''}
+            {Object.keys(doc.citations).length > 0 ? `, ${Object.keys(doc.citations).length} citations recorded` : ''}.
           </p>
           <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" variant="ghost" disabled={busy !== null || doc.sections.length === 0} onClick={() => void run('Ekspor DOCX', () => api.dokumenExportDocument(root, 'docx'))} data-testid="dokumen-export-docx">
+            <Button size="sm" variant="ghost" disabled={busy !== null || doc.sections.length === 0} onClick={() => void run('Export DOCX', () => api.dokumenExportDocument(root, 'docx'))} data-testid="dokumen-export-docx">
               <FileDown className="size-3.5" aria-hidden /> DOCX
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy !== null || doc.sections.length === 0} onClick={() => void run('Ekspor PDF', () => api.dokumenExportDocument(root, 'pdf'))} data-testid="dokumen-export-pdf">
+            <Button size="sm" variant="ghost" disabled={busy !== null || doc.sections.length === 0} onClick={() => void run('Export PDF', () => api.dokumenExportDocument(root, 'pdf'))} data-testid="dokumen-export-pdf">
               <FileDown className="size-3.5" aria-hidden /> PDF
             </Button>
           </div>
@@ -158,11 +158,11 @@ function ExportHistory({ document }: { document: NonNullable<ReturnType<typeof u
   if (document.exports.length === 0) return null
   return (
     <div>
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Riwayat ekspor</p>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Export history</p>
       <ul className="flex flex-col gap-0.5" data-testid="dokumen-export-history">
         {[...document.exports].reverse().slice(0, 6).map((exp, i) => (
-          <li key={i} className="truncate text-xs text-muted" title={exp.path}>
-            <span className="font-mono uppercase">{exp.format}</span> — {exp.recordCount} record{exp.heldBack > 0 ? `, ${exp.heldBack} tertahan` : ''} · <span className="font-mono">{exp.path.split('/').pop()}</span>
+          <li key={i} className="truncate text-xs text-muted">
+            <span className="font-mono uppercase">{exp.format}</span> — {exp.recordCount} records{exp.heldBack > 0 ? `, ${exp.heldBack} held back` : ''} · <span className="font-mono">{exp.path.split('/').pop()}</span>
           </li>
         ))}
       </ul>

@@ -134,7 +134,7 @@ describe('new chat in the Slide domain resets everything', () => {
 
     await userEvent.click(screen.getByTestId('new-chat'))
 
-    await waitFor(() => expect(useDaedalusStore.getState().composer.error).toContain('belum bisa direset'))
+    await waitFor(() => expect(useDaedalusStore.getState().composer.error).toContain('could not be reset'))
     expect(useDaedalusStore.getState().composer.error).toContain('Tugas slide sedang berjalan')
     // No new conversation, the old session and deck stay exactly as they were.
     expect(createConversation).not.toHaveBeenCalled()

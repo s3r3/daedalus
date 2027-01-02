@@ -177,7 +177,7 @@ describe('ResearchReportView (center)', () => {
     await waitFor(() => expect(screen.getByTestId('research-report')).toBeTruthy())
     expect(screen.getByTestId('research-report-question').textContent).toContain('Apa itu Sinta?')
     expect(screen.getByTestId('research-claim')).toBeTruthy()
-    expect(screen.getByTestId('research-claim-confidence').textContent).toContain('Tinggi')
+    expect(screen.getByTestId('research-claim-confidence').textContent).toContain('High')
     // Jejak klaim: klik klaim -> sumber menyala di store.
     fireEvent.click(screen.getByTestId('research-claim-trace'))
     expect(useDaedalusStore.getState().researchTraceSourceIds).toEqual(['s1'])
@@ -207,7 +207,7 @@ describe('ResearchVerifyPanel + ResearchSummaryPanel (right)', () => {
     useDaedalusStore.getState().setResearchReport(fixtureReport)
     render(<ResearchVerifyPanel />)
     await waitFor(() => expect(screen.getByTestId('research-verify-panel')).toBeTruthy())
-    expect(screen.getByTestId('research-verify-summary').textContent).toContain('LULUS')
+    expect(screen.getByTestId('research-verify-summary').textContent).toContain('PASSED')
     expect(screen.getByTestId('research-verify-conflicts')).toBeTruthy()
   })
 

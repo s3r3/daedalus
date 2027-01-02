@@ -63,7 +63,7 @@ export function ResearchSourcePreview() {
   if (!source || !report) {
     return (
       <div className="flex flex-1 items-center justify-center text-xs text-muted" data-testid="research-source-preview-empty">
-        Sumber tidak ditemukan.
+        Source not found.
       </div>
     )
   }
@@ -78,10 +78,10 @@ export function ResearchSourcePreview() {
           onClick={() => setPreviewSourceId(null)}
           data-testid="research-preview-back"
           className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-xs text-muted hover:text-foreground"
-          title="Kembali ke laporan"
+          title="Back to the report"
         >
           <ArrowLeft className="size-3" aria-hidden />
-          Kembali ke laporan
+          Back to report
         </button>
         <span className="font-mono text-xs text-muted">[{source.id}]</span>
         <span className="min-w-0 flex-1 truncate text-[12px] font-semibold" title={source.title}>
@@ -97,7 +97,7 @@ export function ResearchSourcePreview() {
           title={source.credibility.detail ?? ''}
         >
           {source.credibility.tier}
-          {source.credibility.verified ? '' : ' (terdeteksi)'}
+          {source.credibility.verified ? '' : ' (detected)'}
         </span>
         <a
           href={source.url}
@@ -105,16 +105,16 @@ export function ResearchSourcePreview() {
           rel="noreferrer"
           data-testid="research-preview-external"
           className="inline-flex items-center gap-1 text-xs text-primary hover:opacity-80"
-          title="Buka di tab baru"
+          title="Open in a new tab"
         >
           <ExternalLink className="size-3" aria-hidden />
-          Tab baru
+          New tab
         </a>
       </div>
 
       {docState === 'loading' ? (
         <div className="flex flex-1 items-center justify-center text-xs text-muted" data-testid="research-preview-loading">
-          Menyiapkan dokumen…
+          Preparing document…
         </div>
       ) : docState === 'ready' && docUrl ? (
         <iframe
@@ -127,7 +127,7 @@ export function ResearchSourcePreview() {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="research-preview-reader">
           <p className="mb-3 flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
             <FileText className="size-3" aria-hidden />
-            Mode baca — dokumen tidak bisa disiapkan sebagai PDF
+            Reader mode — the document could not be prepared as PDF
           </p>
           {paragraphs.slice(0, 60).map((p, i) => (
             <p key={i} className="mb-2.5 text-[12.5px] leading-relaxed text-foreground/90">
@@ -137,7 +137,7 @@ export function ResearchSourcePreview() {
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center" data-testid="research-preview-error">
-          <p className="text-xs text-muted">Dokumen sumber tidak bisa ditampilkan.</p>
+          <p className="text-xs text-muted">The source document cannot be displayed.</p>
           <a
             href={source.url}
             target="_blank"
@@ -145,7 +145,7 @@ export function ResearchSourcePreview() {
             data-testid="research-preview-external-fallback"
             className="text-xs text-primary underline"
           >
-            Buka di tab baru
+            Open in a new tab
           </a>
         </div>
       )}

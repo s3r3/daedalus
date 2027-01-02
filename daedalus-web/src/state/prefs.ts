@@ -229,7 +229,7 @@ export const TERMINAL_HEIGHT = { min: 120, max: 560, default: 180 } as const
 export const WORKSPACE_PANEL_HEIGHT = { min: 140, max: 640, default: 0 } as const
 export const COLUMN_WIDTHS = {
   left: { min: 240, max: 480, default: 320 },
-  right: { min: 280, max: 560, default: 360 },
+  right: { min: 320, max: 560, default: 400 },
 } as const
 
 export type ColumnWidths = { left: number; right: number }

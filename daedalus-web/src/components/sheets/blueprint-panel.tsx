@@ -26,7 +26,7 @@ function AnalysisPlanView({ analysis }: { analysis: ReturnType<typeof useAnalysi
   if (planning) {
     return (
       <p className="px-1 py-1 text-xs text-muted" data-testid="sheet-blueprint-analisis-planning">
-        Menyusun rencana analisis…
+        Drafting the analysis plan…
       </p>
     )
   }
@@ -34,14 +34,14 @@ function AnalysisPlanView({ analysis }: { analysis: ReturnType<typeof useAnalysi
   if (!plan) {
     return (
       <div className="flex flex-col gap-1.5 px-1 py-1" data-testid="sheet-blueprint-analisis-empty">
-        <p className="text-xs font-semibold text-foreground">Rencana analisis</p>
+        <p className="text-xs font-semibold text-foreground">Analysis plan</p>
         <p className="text-xs text-muted">
-          Belum ada rencana. Pilih dataset di composer (upload CSV/XLSX atau “Pakai workbook saat ini”), tulis pertanyaan
-          bisnis, lalu tekan Buat rencana — rencananya di-review di sini sebelum dijalankan.
+          No plan yet. Pick a dataset in the composer (upload CSV/XLSX or “Use current workbook”), write the business
+          question, then press Create plan — the plan is reviewed here before it runs.
         </p>
         {planError ? (
           <p className="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-xs text-red-200" data-testid="sheet-blueprint-analisis-error">
-            Gagal menyusun rencana: {planError}
+            Could not draft the plan: {planError}
           </p>
         ) : null}
       </div>
@@ -63,15 +63,15 @@ function AnalysisPlanView({ analysis }: { analysis: ReturnType<typeof useAnalysi
       </p>
       <Button type="button" size="sm" onClick={run} disabled={running} data-testid="sheet-blueprint-analisis-run" className="w-full">
         <Play className="size-3.5" aria-hidden />
-        {running ? 'Menjalankan analisis…' : 'Jalankan analisis'}
+        {running ? 'Running analysis…' : 'Run analysis'}
       </Button>
       <p className="text-xs text-muted">
-        Rencana di bawah belum dihitung. Periksa metrik, grouping, dan asumsinya — Jalankan analisis menghitung lewat
-        engine, melewati gerbang Verify, lalu menulis laporannya di Panel Laporan.
+        The plan below is not computed yet. Review its metrics, groupings, and assumptions — Run analysis computes through
+        the engine, passes the Verify gate, then writes its report in the Report panel.
       </p>
       {staged.metrics.length > 0 ? (
         <div data-testid="sheet-blueprint-analisis-metrics">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Metrik</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Metrics</p>
           <ul className="mt-0.5 flex flex-col gap-1">
             {staged.metrics.map((metric) => (
               <li key={metric.id} className="rounded border border-line bg-surface px-2 py-1.5">
@@ -91,7 +91,7 @@ function AnalysisPlanView({ analysis }: { analysis: ReturnType<typeof useAnalysi
       ) : null}
       {staged.comparisons.length > 0 ? (
         <div data-testid="sheet-blueprint-analisis-comparisons">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Perbandingan</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Comparisons</p>
           <p className="mt-0.5 text-xs text-muted">{staged.comparisons.join(' · ')}</p>
         </div>
       ) : null}
@@ -109,7 +109,7 @@ function AnalysisPlanView({ analysis }: { analysis: ReturnType<typeof useAnalysi
       ) : null}
       {staged.assumptions.length > 0 ? (
         <div data-testid="sheet-blueprint-analisis-assumptions">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Asumsi</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Assumptions</p>
           <ul className="mt-0.5 flex flex-col gap-0.5">
             {staged.assumptions.map((assumption, index) => (
               <li key={index} className="text-xs text-muted">
@@ -123,7 +123,7 @@ function AnalysisPlanView({ analysis }: { analysis: ReturnType<typeof useAnalysi
       ) : null}
       {staged.steps.length > 0 ? (
         <div data-testid="sheet-blueprint-analisis-steps">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Langkah</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Steps</p>
           <ol className="mt-0.5 flex list-decimal flex-col gap-0.5 pl-4">
             {staged.steps.map((step, index) => (
               <li key={index} className="text-xs text-muted">{step}</li>
@@ -188,34 +188,34 @@ export function BlueprintPanel() {
       {!workbook ? (
         <p className="px-1 py-1 text-xs text-muted" data-testid="sheet-blueprint-empty">
           {loading
-            ? 'Memuat blueprint…'
+            ? 'Loading blueprint…'
             : error
-              ? `Gagal membaca workbook: ${error}`
-              : 'Belum ada workbook. Minta spreadsheet di chat (mis. "buatkan rekap penjualan dari penjualan.csv") — blueprint-nya di-stage di sini dulu sebelum dibangun.'}
+              ? `Could not read the workbook: ${error}`
+              : 'No workbook yet. Ask for a spreadsheet in the chat (e.g. "make a sales recap from sales.csv") — its blueprint is staged here before anything is built.'}
         </p>
       ) : !blueprint ? (
         <p className="px-1 py-1 text-xs text-muted" data-testid="sheet-blueprint-none">
-          Workbook “{workbook.title}” terbuka tanpa blueprint (dibuka langsung dari file). Minta audit atau edit di chat bila perlu.
+          Workbook “{workbook.title}” is open without a blueprint (opened directly from a file). Ask for an audit or edit in the chat if needed.
         </p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           <p className="text-xs font-semibold text-foreground" data-testid="sheet-blueprint-title">
             {workbook.title}
             <span className={cn('ml-2 rounded border px-1 py-0.5 text-[9px] uppercase tracking-wide', staged ? 'border-amber-500/40 text-amber-300' : 'border-emerald-500/40 text-emerald-300')}>
-              {staged ? 'menunggu Buat' : 'sudah dibangun'}
+              {staged ? 'waiting for Build' : 'built'}
             </span>
           </p>
           {blueprint.sources.length > 0 ? (
-            <p className="text-xs text-muted">Sumber: {blueprint.sources.join(', ')}</p>
+            <p className="text-xs text-muted">Sources: {blueprint.sources.join(', ')}</p>
           ) : null}
           {staged ? (
             <>
               <Button type="button" size="sm" onClick={() => void buat()} disabled={building} data-testid="sheet-blueprint-buat" className="w-full">
                 <Hammer className="size-3.5" aria-hidden />
-                {building ? 'Membangun…' : 'Buat workbook ini'}
+                {building ? 'Building…' : 'Build this workbook'}
               </Button>
               <p className="text-xs text-muted">
-                Blueprint di atas belum jadi file. Periksa sheet, kolom, dan formula kuncinya di bawah — Buat membangun workbook, menjalankan verify, lalu mengekspor XLSX.
+                The blueprint above is not a file yet. Review its sheets, columns, and key formulas below — Build builds the workbook, runs verify, then exports XLSX.
               </p>
             </>
           ) : null}
@@ -237,10 +237,10 @@ export function BlueprintPanel() {
                     </li>
                   ))}
                 </ul>
-                {sheet.summary ? <p className="mt-1 text-xs text-muted">Ringkasan: {sheet.summary}</p> : null}
+                {sheet.summary ? <p className="mt-1 text-xs text-muted">Summary: {sheet.summary}</p> : null}
                 {(sheet.charts?.length || sheet.pivots?.length) ? (
                   <p className="mt-1 text-xs text-muted">
-                    Native saat ekspor: {sheet.charts?.length ? `${sheet.charts.length} chart` : ''}{sheet.charts?.length && sheet.pivots?.length ? ' · ' : ''}{sheet.pivots?.length ? `${sheet.pivots.length} pivot` : ''}
+                    Native on export: {sheet.charts?.length ? `${sheet.charts.length} chart` : ''}{sheet.charts?.length && sheet.pivots?.length ? ' · ' : ''}{sheet.pivots?.length ? `${sheet.pivots.length} pivot` : ''}
                   </p>
                 ) : null}
               </li>
@@ -250,7 +250,7 @@ export function BlueprintPanel() {
             <div className="rounded border border-primary/40 bg-primary/5 px-2 py-1.5" data-testid="sheet-blueprint-dashboard">
               <p className="text-xs font-semibold text-foreground">
                 Dashboard — {blueprint.dashboard.sheet ?? 'Dashboard'}
-                <span className="ml-1 font-normal text-muted">sheet KPI native (kartu + chart + slicer, tanpa makro)</span>
+                <span className="ml-1 font-normal text-muted">native KPI sheet (cards + charts + slicers, no macros)</span>
               </p>
               <ul className="mt-1 flex flex-col gap-0.5" data-testid="sheet-blueprint-dashboard-tiles">
                 {blueprint.dashboard.tiles.map((tile) => (
@@ -262,7 +262,7 @@ export function BlueprintPanel() {
               </ul>
               {(blueprint.dashboard.charts?.length || blueprint.dashboard.pivots?.length || blueprint.dashboard.slicers?.length) ? (
                 <p className="mt-1 text-xs text-muted" data-testid="sheet-blueprint-dashboard-natives">
-                  Native saat ekspor:{' '}
+                  Native on export:{' '}
                   {[
                     blueprint.dashboard.charts?.length ? `${blueprint.dashboard.charts.length} chart (${blueprint.dashboard.charts.map((c) => c.title ?? c.type).join(', ')})` : '',
                     blueprint.dashboard.pivots?.length ? `${blueprint.dashboard.pivots.length} pivot → ${[...new Set(blueprint.dashboard.pivots.map((p) => p.target))].join(', ')}` : '',
@@ -274,7 +274,7 @@ export function BlueprintPanel() {
           ) : null}
           {blueprint.assumptions.length > 0 ? (
             <div data-testid="sheet-blueprint-assumptions">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Asumsi</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Assumptions</p>
               <ul className="mt-0.5 flex flex-col gap-0.5">
                 {blueprint.assumptions.map((assumption) => (
                   <li key={assumption.name} className="flex items-baseline gap-2 text-xs text-muted">
@@ -294,7 +294,7 @@ export function BlueprintPanel() {
           ) : null}
           {buildError ? (
             <p className="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-xs text-red-200" data-testid="sheet-blueprint-error">
-              Buat gagal: {buildError}
+              Build failed: {buildError}
             </p>
           ) : null}
         </div>

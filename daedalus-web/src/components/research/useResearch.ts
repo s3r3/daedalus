@@ -114,27 +114,27 @@ export function useResearch() {
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 409) {
         // Run sudah berjalan (double-submit / tab lain): pulihkan, jangan error.
-        store.setResearchRunError('Riset untuk rencana ini sudah berjalan — menunggu selesai…')
+        store.setResearchRunError('Research for this plan is already running — waiting for it to finish…')
         const ok = await recoverRunning()
         if (ok) store.setResearchRunError(null)
-        else store.setResearchRunError('Riset selesai/tidak ditemukan — buat ulang rencana bila perlu.')
+        else store.setResearchRunError('Research finished/not found — recreate the plan if needed.')
         return ok
       }
       if (error instanceof ApiError && error.status === 410) {
-        store.setResearchRunError('Rencana kedaluwarsa — buat ulang rencana riset.')
+        store.setResearchRunError('Plan expired — recreate the research plan.')
         store.setResearchPlan(null, null)
       } else if (error instanceof ApiError && error.status === 422) {
         const issues = (error.data as { issues?: Array<{ message?: string } | string> } | null)?.issues ?? []
         const first = issues.length > 0
-          ? typeof issues[0] === 'string' ? issues[0] : (issues[0]?.message ?? 'verify gate menolak klaim')
-          : 'verify gate menolak klaim'
-        store.setResearchRunError(`Verify gate gagal — tanpa laporan: ${first}`)
+          ? typeof issues[0] === 'string' ? issues[0] : (issues[0]?.message ?? 'the verify gate rejected the claims')
+          : 'the verify gate rejected the claims'
+        store.setResearchRunError(`Verify gate failed — no report: ${first}`)
       } else {
         // Kemungkinan request putus saat server masih jalan: coba pulihkan.
-        store.setResearchRunError('Koneksi terputus saat riset berjalan — mencoba memulihkan…')
+        store.setResearchRunError('Connection dropped while research was running — trying to recover…')
         const ok = await recoverRunning()
         if (ok) store.setResearchRunError(null)
-        else store.setResearchRunError(`${messageOf(error)} — coba buat ulang rencana riset.`)
+        else store.setResearchRunError(`${messageOf(error)} — try recreating the research plan.`)
         return ok
       }
       return false

@@ -63,16 +63,16 @@ export function DeckOutlinePanel() {
   }
 
   return (
-    <Panel title="Outline deck" data-testid="deck-outline">
+    <Panel title="Deck outline" data-testid="deck-outline">
       {!deck ? (
         <div className="px-1 py-1">
           <p className="text-xs text-muted">
-            {loading ? 'Memuat deck…' : 'Tidak ada deck'}
+            {loading ? 'Loading deck…' : 'No deck'}
             {error ? <span className="block opacity-80">{error}</span> : null}
           </p>
           {error && !loading ? (
             <Button size="sm" variant="ghost" onClick={refresh} data-testid="deck-outline-retry" className="mt-1.5">
-              Coba lagi
+              Retry
             </Button>
           ) : null}
         </div>
@@ -109,10 +109,10 @@ export function DeckOutlinePanel() {
           <div className="mt-2 flex flex-col gap-1.5 border-t border-line pt-2">
             <Button size="sm" onClick={() => void buat()} disabled={generating || !root} data-testid="deck-generate" className="w-full">
               <Sparkles />
-              {generating ? 'Membuat…' : 'Buat'}
+              {generating ? 'Generating…' : 'Generate'}
             </Button>
             <p className="text-xs text-muted">
-              Outline di atas masih kerangka — periksa judul, layout, dan urutannya, lalu tekan Buat untuk mengisi semua slide dan export .pptx.
+              The outline above is still a skeleton — review titles, layouts, and order, then press Generate to fill every slide and export .pptx.
             </p>
             {generateNote ? <p data-testid="deck-generate-note" className="text-xs text-muted">{generateNote}</p> : null}
             {generateError ? <p data-testid="deck-generate-error" className="text-xs text-error">{generateError}</p> : null}

@@ -67,7 +67,7 @@ export function SlideTemplatesPanel({ bare = false }: { bare?: boolean }) {
   const body = (
     <>
       {error ? <p className="px-1 py-1 text-xs text-muted">{error}</p> : null}
-      {templates.length === 0 && !error ? <p className="px-1 py-1 text-xs text-muted">Memuat warna & font…</p> : null}
+      {templates.length === 0 && !error ? <p className="px-1 py-1 text-xs text-muted">Loading color & font…</p> : null}
       <div className="flex flex-col gap-1.5">
         {templates.map((template) => {
           const active = template.id === activeId
@@ -111,17 +111,17 @@ export function SlideTemplatesPanel({ bare = false }: { bare?: boolean }) {
   if (bare) {
     return (
       <section data-testid="slide-templates">
-        <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Warna &amp; Font</p>
+        <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Color &amp; Font</p>
         {body}
       </section>
     )
   }
 
   return (
-    <Panel title="Warna & Font" data-testid="slide-templates">
+    <Panel title="Color & Font" data-testid="slide-templates">
       {body}
       <p className="px-1 pt-1.5 text-xs text-muted">
-        {deck ? 'Klik warna & font untuk menerapkannya ke deck ini.' : 'Warna & font terpilih dipakai saat deck berikutnya dibuat.'}
+        {deck ? 'Click a color & font to apply it to this deck.' : 'The selected color & font is used when the next deck is created.'}
       </p>
     </Panel>
   )

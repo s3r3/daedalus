@@ -3,12 +3,12 @@ import { useResearch } from './useResearch'
 import { cn } from '../../lib/utils'
 
 const STAGE_LABEL: Record<string, string> = {
-  execute: 'Mencari',
-  evidence: 'Mengumpulkan bukti',
-  verify: 'Verifikasi klaim',
-  synthesize: 'Menyusun laporan',
+  execute: 'Searching',
+  evidence: 'Collecting evidence',
+  verify: 'Verifying claims',
+  synthesize: 'Writing the report',
   gate: 'Verify gate',
-  compile: 'Kompilasi',
+  compile: 'Compiling',
 }
 
 /**
@@ -31,13 +31,13 @@ export function ResearchPlanPanel() {
     <section
       className="rounded-md border border-line bg-surface p-2"
       data-testid="research-plan-panel"
-      aria-label="Rencana riset"
+      aria-label="Research plan"
     >
-      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Rencana Riset</h3>
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Research plan</h3>
       {!plan && !running && !report ? (
         <p className="text-xs text-muted" data-testid="research-plan-empty">
-          Belum ada rencana. Tulis pertanyaan riset di atas lalu tekan "Buat rencana riset" — rencananya
-          di-review di sini sebelum dijalankan.
+          No plan yet. Write the research question in the composer, then press "Create research plan" — the plan is
+          reviewed here before it runs.
         </p>
       ) : null}
       {plan ? (
@@ -51,9 +51,9 @@ export function ResearchPlanPanel() {
               </li>
             ))}
           </ol>
-          <p className="mb-1 text-xs text-muted">Strategi sumber: {plan.sourceStrategy}</p>
+          <p className="mb-1 text-xs text-muted">Source strategy: {plan.sourceStrategy}</p>
           <p className="mb-2 text-xs text-muted" data-testid="research-plan-budget">
-            Budget: maks {plan.budget.maxQueries} query · {plan.budget.maxSources} sumber
+            Budget: max {plan.budget.maxQueries} queries · {plan.budget.maxSources} sources
           </p>
           <button
             type="button"
@@ -64,23 +64,23 @@ export function ResearchPlanPanel() {
               'rounded border border-primary bg-primary px-3 py-1 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50',
             )}
           >
-            {running ? 'Riset berjalan…' : 'Jalankan riset'}
+            {running ? 'Research running…' : 'Run research'}
           </button>
         </div>
       ) : null}
       {running || progress.length > 0 ? (
         <div className="mt-2" data-testid="research-progress">
-          <p className="text-xs uppercase tracking-wide text-muted">Progres</p>
+          <p className="text-xs uppercase tracking-wide text-muted">Progress</p>
           {lastEvent ? (
             <p className="text-xs" data-testid="research-progress-latest">
               <span className="font-medium">{STAGE_LABEL[lastEvent.stage] ?? lastEvent.stage}</span>
               {' — '}{lastEvent.detail}
             </p>
           ) : (
-            <p className="text-xs text-muted">Menyiapkan…</p>
+            <p className="text-xs text-muted">Preparing…</p>
           )}
           {progress.length > 1 ? (
-            <p className="text-xs text-muted">{progress.length} event</p>
+            <p className="text-xs text-muted">{progress.length} events</p>
           ) : null}
         </div>
       ) : null}
@@ -89,8 +89,8 @@ export function ResearchPlanPanel() {
       ) : null}
       {report && !running ? (
         <p className="mt-2 text-xs text-muted" data-testid="research-report-meta">
-          Laporan selesai: {report.claims.length} klaim terverifikasi · {report.sources.length} sumber ·
-          {' '}{report.verification.claimsDropped} klaim di-drop
+          Report done: {report.claims.length} verified claims · {report.sources.length} sources ·
+          {' '}{report.verification.claimsDropped} claims dropped
         </p>
       ) : null}
     </section>

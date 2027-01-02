@@ -77,13 +77,13 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
 
   const save = (): void => {
     if (!parsed) {
-      setError('JSON konten tidak valid — perbaiki dulu sebelum menyimpan.')
+      setError('Content JSON is invalid — fix it before saving.')
       return
     }
     // Speaker notes ride along with every save: the server stores them
     // on slide.notes (exported to .pptx by addNotes) and drops the key
     // when the field is empty.
-    void run(() => api.deckUpdateSlide(root, slide.id, { content: parsed, layout, notes }), 'Slide tersimpan.')
+    void run(() => api.deckUpdateSlide(root, slide.id, { content: parsed, layout, notes }), 'Slide saved.')
   }
 
   const duplicate = (): void => {
@@ -95,7 +95,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       const result = await api.deckAddSlide(root, { layout: slide.layout, content, index: index + 1 })
       setSlideIndex(index + 1)
       return result
-    }, 'Slide diduplikasi.')
+    }, 'Slide duplicated.')
   }
 
   const addSlide = (): void => {
@@ -104,7 +104,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       const result = await api.deckAddSlide(root, { layout: newLayout, content: { ...(def?.defaults ?? {}) }, index: index + 1 })
       setSlideIndex(index + 1)
       return result
-    }, 'Slide baru ditambahkan.')
+    }, 'New slide added.')
   }
 
   const variant = (): void => {
@@ -126,7 +126,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
           ...(model ? { model } : {}),
           ...(providerId ? { provider_id: providerId } : {}),
         }),
-      'Slide diganti dengan varian baru.',
+      'Slide replaced with a new variant.',
     )
   }
 
@@ -137,30 +137,30 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-xs uppercase tracking-wide text-muted">Edit slide {index + 1}</strong>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button variant="outline" size="sm" disabled={busy || index <= 0} onClick={() => void run(() => api.deckMoveSlide(root, slide.id, index - 1), 'Slide dipindah.')} data-testid="slide-move-up">
-            <ArrowLeft /> Geser
+          <Button variant="outline" size="sm" disabled={busy || index <= 0} onClick={() => void run(() => api.deckMoveSlide(root, slide.id, index - 1), 'Slide moved.')} data-testid="slide-move-up">
+            <ArrowLeft /> Move
           </Button>
-          <Button variant="outline" size="sm" disabled={busy || index >= deck.slides.length - 1} onClick={() => void run(() => api.deckMoveSlide(root, slide.id, index + 1), 'Slide dipindah.')} data-testid="slide-move-down">
-            Geser <ArrowRight />
+          <Button variant="outline" size="sm" disabled={busy || index >= deck.slides.length - 1} onClick={() => void run(() => api.deckMoveSlide(root, slide.id, index + 1), 'Slide moved.')} data-testid="slide-move-down">
+            Move <ArrowRight />
           </Button>
           <Button variant="outline" size="sm" disabled={busy} onClick={variant} data-testid="slide-variant">
-            <Sparkles /> Varian via AI
+            <Sparkles /> AI variant
           </Button>
           <Button variant="outline" size="sm" disabled={busy} onClick={duplicate} data-testid="slide-duplicate">
-            <Copy /> Duplikat
+            <Copy /> Duplicate
           </Button>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(() => api.deckDeleteSlide(root, slide.id), 'Slide dihapus.')} data-testid="slide-delete">
-            <Trash2 /> Hapus
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(() => api.deckDeleteSlide(root, slide.id), 'Slide deleted.')} data-testid="slide-delete">
+            <Trash2 /> Delete
           </Button>
           {positionCount > 0 ? (
             <Button
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => void run(() => api.deckUpdateSlide(root, slide.id, { positions: null }), 'Posisi blok direset ke layout.')}
+              onClick={() => void run(() => api.deckUpdateSlide(root, slide.id, { positions: null }), 'Block positions reset to the layout.')}
               data-testid="slide-reset-positions"
             >
-              <RotateCcw /> Reset posisi ({positionCount})
+              <RotateCcw /> Reset positions ({positionCount})
             </Button>
           ) : null}
         </div>
@@ -178,7 +178,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
             data-testid="slide-editor-layout"
             className="rounded border border-line bg-surface-raised px-2 py-1.5 text-xs text-muted"
           >
-            <option value="template-page">Halaman template (dari file .pptx — layout tetap)</option>
+            <option value="template-page">Template page (from the .pptx file — layout fixed)</option>
           </select>
         ) : (
           <select
@@ -195,7 +195,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       </label>
 
       <label className="flex flex-col gap-1 text-xs text-muted">
-        Judul
+        Title
         <input
           value={titleValue}
           onChange={(event) => patchJson({ title: event.target.value })}
@@ -205,7 +205,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       </label>
 
       <label className="flex flex-col gap-1 text-xs text-muted">
-        Poin (satu per baris — untuk layout berbasis poin)
+        Points (one per line — for point-based layouts)
         <textarea
           value={pointsValue}
           onChange={(event) => patchJson({ points: event.target.value.split('\n') })}
@@ -216,7 +216,7 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       </label>
 
       <label className="flex flex-col gap-1 text-xs text-muted">
-        Konten (JSON — sumber kebenaran slide ini)
+        Content (JSON — this slide's source of truth)
         <textarea
           value={json}
           onChange={(event) => setJson(event.target.value)}
@@ -228,13 +228,13 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       </label>
 
       <label className="flex flex-col gap-1 text-xs text-muted">
-        Catatan pembicara
+        Speaker notes
         <textarea
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           rows={3}
           data-testid="slide-editor-notes"
-          placeholder="Catatan untuk presenter — ikut diekspor ke .pptx sebagai speaker notes."
+          placeholder="Notes for the presenter — exported into the .pptx as speaker notes."
           className="rounded border border-line bg-surface-raised px-2 py-1.5 text-xs text-foreground"
         />
       </label>
@@ -243,21 +243,21 @@ export function SlideEditor({ root, deck, slide, index, onChanged }: {
       {status ? <p className="text-xs text-muted">{status}</p> : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={busy} onClick={save} data-testid="slide-editor-save">Simpan slide</Button>
+        <Button size="sm" disabled={busy} onClick={save} data-testid="slide-editor-save">Save slide</Button>
         <span className="mx-1 hidden h-4 w-px bg-line sm:block" aria-hidden />
         <select
           value={newLayout}
           onChange={(event) => setNewLayout(event.target.value)}
           data-testid="slide-add-layout"
           className="rounded border border-line bg-surface-raised px-2 py-1.5 text-xs text-foreground"
-          aria-label="layout slide baru"
+          aria-label="new slide layout"
         >
           {LAYOUTS.map((entry) => (
             <option key={entry.id} value={entry.id}>{entry.label}</option>
           ))}
         </select>
         <Button variant="outline" size="sm" disabled={busy} onClick={addSlide} data-testid="slide-add">
-          <Plus /> Tambah slide
+          <Plus /> Add slide
         </Button>
       </div>
     </div>

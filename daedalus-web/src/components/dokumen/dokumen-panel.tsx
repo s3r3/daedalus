@@ -44,12 +44,12 @@ function useRelease(root: string, refresh: () => void) {
       const result = await api.dokumenRelease(root)
       setNote(
         result.released
-          ? 'Dilepas — tugas berjalan; hasilnya muncul di kanvas.'
+          ? 'Released — the task is running; results appear on the canvas.'
           : result.applied === 'schema-approved'
-            ? 'Skema disetujui. Kirim prompt untuk mulai ekstraksi.'
+            ? 'Schema approved. Send a prompt to start extraction.'
             : result.applied === 'style'
-              ? `Tata ulang diterapkan: ${result.path ?? ''}`
-              : 'Dilepas.',
+              ? `Restyle applied: ${(result.path ?? '').split('/').pop()}`
+              : 'Released.',
       )
       refresh()
     } catch (err) {
@@ -97,7 +97,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
     if (!found) return
     setFields(found.schema.fields)
     setTarget(found.schema.extractionTarget)
-    setSaveNote(`Templat "${found.docType}" dimuat ke editor — tekan Simpan untuk memakai.`)
+    setSaveNote(`Template "${found.docType}" loaded into the editor — press Save to use it.`)
   }
 
   const staged = Boolean(document?.schema && !document.schema.approved)
@@ -108,7 +108,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
     setSaveNote(null)
     try {
       await api.dokumenSchema(root, { fields, extractionTarget: target }, saveTemplate)
-      setSaveNote(saveTemplate ? 'Skema disimpan + jadi templat untuk jenis dokumen ini.' : 'Skema disimpan.')
+      setSaveNote(saveTemplate ? 'Schema saved and kept as a template for this document type.' : 'Schema saved.')
       refresh()
     } catch (err) {
       setSaveNote(err instanceof Error ? err.message : String(err))
@@ -122,32 +122,32 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
   }
 
   return (
-    <Panel title="Panel Skema" data-testid="dokumen-schema-panel">
+    <Panel title="Schema panel" data-testid="dokumen-schema-panel">
       {!document?.schema ? (
         <p className="px-1 py-1 text-xs text-muted" data-testid="dokumen-schema-empty">
-          {loading ? 'Memuat…' : 'Belum ada skema. Lampirkan sumber (PDF/DOCX/EML) lalu kirim tujuan ekstraksi — usulan skema muncul di sini untuk disetujui sebelum data dibaca.'}
+          {loading ? 'Loading…' : 'No schema yet. Attach sources (PDF/DOCX/EML), then send the extraction goal — a proposed schema appears here for approval before any data is read.'}
           {error ? <span className="block opacity-80">{error}</span> : null}
         </p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           {staged ? (
             <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs" data-testid="dokumen-schema-staged">
-              Usulan skema menunggu persetujuan — periksa, sunting, lalu tekan <strong>Ekstrak</strong>.
+              Proposed schema awaiting approval — review, edit, then press <strong>Extract</strong>.
             </p>
           ) : (
-            <p className="text-xs text-muted">Skema disetujui. Suntingan tersimpan dipakai ekstraksi berikutnya.</p>
+            <p className="text-xs text-muted">Schema approved. Saved edits apply to the next extraction.</p>
           )}
           <div className="flex flex-col gap-1" data-testid="dokumen-schema-fields">
             {fields.map((field, index) => (
               <div key={index} className="flex items-center gap-1">
                 <input
-                  aria-label={`nama field ${index + 1}`}
+                  aria-label={`field name ${index + 1}`}
                   className="h-6 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 font-mono text-xs"
                   value={field.name}
                   onChange={(e) => patchField(index, { name: e.target.value })}
                 />
                 <select
-                  aria-label={`tipe field ${field.name}`}
+                  aria-label={`field type ${field.name}`}
                   className="h-6 rounded border border-line bg-surface px-1 text-xs"
                   value={field.type}
                   onChange={(e) => patchField(index, { type: e.target.value as FieldDef['type'] })}
@@ -156,11 +156,11 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
-                <label className="flex items-center gap-0.5 text-xs text-muted" title="wajib">
+                <label className="flex items-center gap-0.5 text-xs text-muted" title="required">
                   <input type="checkbox" checked={Boolean(field.required)} onChange={(e) => patchField(index, { required: e.target.checked })} />
-                  wajib
+                  required
                 </label>
-                <button type="button" aria-label={`hapus field ${field.name}`} className="text-muted hover:text-foreground" onClick={() => setFields((c) => c.filter((_, i) => i !== index))}>
+                <button type="button" aria-label={`delete field ${field.name}`} className="text-muted hover:text-foreground" onClick={() => setFields((c) => c.filter((_, i) => i !== index))}>
                   <Trash2 className="size-3.5" aria-hidden />
                 </button>
               </div>
@@ -172,7 +172,7 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
             </Button>
             {templates.length > 0 ? (
               <select
-                aria-label="pakai templat tersimpan"
+                aria-label="use a saved template"
                 data-testid="dokumen-schema-template-picker"
                 className="h-6 max-w-40 rounded border border-line bg-surface px-1 text-xs"
                 defaultValue=""
@@ -180,31 +180,31 @@ function SchemaPanel({ document, loading, error, root, refresh }: { document: Do
                   if (e.target.value) applyTemplate(e.target.value)
                   e.target.value = ''
                 }}
-                title="Muat skema yang pernah disimpan sebagai templat untuk jenis dokumen ini"
+                title="Load a schema previously saved as a template for this document type"
               >
-                <option value="">Templat tersimpan…</option>
+                <option value="">Saved templates…</option>
                 {templates.map((t) => (
                   <option key={t.docType} value={t.docType}>
-                    {t.docType} ({t.schema.fields.length} field)
+                    {t.docType} ({t.schema.fields.length} fields)
                   </option>
                 ))}
               </select>
             ) : null}
-            <select aria-label="target ekstraksi" className="h-6 rounded border border-line bg-surface px-1 text-xs" value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="per_doc">per dokumen</option>
-              <option value="per_page">per halaman</option>
-              <option value="per_row">per baris</option>
+            <select aria-label="extraction target" className="h-6 rounded border border-line bg-surface px-1 text-xs" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="per_doc">per document</option>
+              <option value="per_page">per page</option>
+              <option value="per_row">per row</option>
             </select>
             <Button size="sm" variant="ghost" onClick={() => void save(false)} disabled={saving} data-testid="dokumen-schema-save">
-              <Save className="size-3.5" aria-hidden /> Simpan
+              <Save className="size-3.5" aria-hidden /> Save
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void save(true)} disabled={saving} title="Simpan sebagai templat untuk jenis dokumen ini">
-              Templat
+            <Button size="sm" variant="ghost" onClick={() => void save(true)} disabled={saving} title="Save as a template for this document type">
+              Template
             </Button>
           </div>
           {staged ? (
             <Button size="sm" onClick={() => void release()} disabled={releasing} data-testid="dokumen-extract-release" className="w-full">
-              <Play className="size-3.5" aria-hidden /> {releasing ? 'Melepas…' : 'Ekstrak'}
+              <Play className="size-3.5" aria-hidden /> {releasing ? 'Releasing…' : 'Extract'}
             </Button>
           ) : null}
           {saveNote ? <p className="text-xs text-muted">{saveNote}</p> : null}
@@ -242,7 +242,7 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
     setContinueNote(null)
     try {
       const store = useDaedalusStore.getState()
-      const goal = 'Lanjutkan penulisan bab yang belum tertulis (bab yang sudah tertulis tidak ditulis ulang).'
+      const goal = 'Continue writing the sections that are not written yet (already-written sections are not rewritten).'
       const created = await api.createTask({
         goal,
         repo_path: root,
@@ -256,7 +256,7 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
         ...(store.conversation && store.conversation.root === root ? { conversation_id: store.conversation.id } : {}),
       })
       store.setTask(created.id, goal)
-      setContinueNote('Tugas lanjutan dibuat — bab yang belum tertulis sedang ditulis; bab yang sudah tertulis tidak disentuh.')
+      setContinueNote('Continuation task created — unwritten sections are being written; written sections are untouched.')
       refresh()
     } catch (err) {
       setContinueNote(err instanceof Error ? err.message : String(err))
@@ -280,18 +280,18 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
     <Panel title="Outline" data-testid="dokumen-outline-panel">
       {!document || document.sections.length === 0 ? (
         <p className="px-1 py-1 text-xs text-muted" data-testid="dokumen-outline-empty">
-          {loading ? 'Memuat…' : 'Belum ada kerangka. Tulis topik/tujuan dokumen di composer — kerangka diusulkan di sini untuk disetujui sebelum penulisan.'}
+          {loading ? 'Loading…' : 'No outline yet. Write the document topic/goal in the composer — an outline is proposed here for approval before writing.'}
           {error ? <span className="block opacity-80">{error}</span> : null}
         </p>
       ) : (
         <div className="flex flex-col gap-2 px-1 py-1">
           {staged ? (
             <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs" data-testid="dokumen-outline-staged">
-              Kerangka menunggu persetujuan — sunting judul/poin, lalu tekan <strong>Susun</strong>.
+              Outline awaiting approval — edit titles/points, then press <strong>Compose</strong>.
             </p>
           ) : resumable ? (
             <p className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-xs" data-testid="dokumen-outline-resumable">
-              Penulisan terhenti — {unwrittenCount} bab masih kerangka. Tekan <strong>Lanjutkan</strong> untuk menulis sisanya; bab yang sudah tertulis tidak ditulis ulang.
+              Writing stopped — {unwrittenCount} sections are still outline-only. Press <strong>Continue</strong> to write the rest; written sections are not rewritten.
             </p>
           ) : null}
           <ol className="flex flex-col gap-2" data-testid="dokumen-outline-list">
@@ -302,24 +302,24 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-semibold text-muted">{index + 1}.</span>
                     <input
-                      aria-label={`judul bab ${index + 1}`}
+                      aria-label={`section title ${index + 1}`}
                       className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 text-xs font-medium"
                       value={section.title}
                       onChange={(e) => setDrafts((c) => c.map((d) => (d.id === section.id ? { ...d, title: e.target.value } : d)))}
                     />
                     {status ? (
                       <span className={cn('rounded border px-1 py-0.5 text-[9px] font-semibold uppercase', status === 'drafted' ? 'border-emerald-500/40 text-emerald-500' : status === 'critic-flagged' ? 'border-rose-500/40 text-rose-500' : 'border-line text-muted')}>
-                        {status === 'drafted' ? 'tertulis' : status === 'critic-flagged' ? 'ditandai kritikus' : 'kerangka'}
+                        {status === 'drafted' ? 'written' : status === 'critic-flagged' ? 'critic-flagged' : 'outline'}
                       </span>
                     ) : null}
                   </div>
                   <textarea
-                    aria-label={`poin bab ${index + 1}`}
+                    aria-label={`section points ${index + 1}`}
                     className="mt-1 w-full rounded border border-line bg-surface-base px-1.5 py-1 text-xs"
                     rows={2}
                     value={section.points}
                     onChange={(e) => setDrafts((c) => c.map((d) => (d.id === section.id ? { ...d, points: e.target.value } : d)))}
-                    placeholder="Satu poin per baris"
+                    placeholder="One point per line"
                   />
                 </li>
               )
@@ -327,11 +327,11 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
           </ol>
           <div className="flex gap-1.5">
             <Button size="sm" variant="ghost" onClick={() => void save()} disabled={saving}>
-              <Save className="size-3.5" aria-hidden /> Simpan
+              <Save className="size-3.5" aria-hidden /> Save
             </Button>
             {staged ? (
               <Button size="sm" onClick={() => void release()} disabled={releasing} data-testid="dokumen-compose-release" className="flex-1">
-                <Play className="size-3.5" aria-hidden /> {releasing ? 'Melepas…' : 'Susun'}
+                <Play className="size-3.5" aria-hidden /> {releasing ? 'Releasing…' : 'Compose'}
               </Button>
             ) : resumable ? (
               <Button
@@ -340,9 +340,9 @@ function OutlinePanel({ document, loading, error, root, refresh }: { document: D
                 disabled={continuing}
                 data-testid="dokumen-outline-continue"
                 className="flex-1"
-                title="Menulis hanya bab yang masih berstatus kerangka; bab yang sudah tertulis tidak disentuh"
+                title="Writes only sections still in outline status; written sections are untouched"
               >
-                <Play className="size-3.5" aria-hidden /> {continuing ? 'Memulai…' : 'Lanjutkan'}
+                <Play className="size-3.5" aria-hidden /> {continuing ? 'Starting…' : 'Continue'}
               </Button>
             ) : null}
           </div>
@@ -367,7 +367,7 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
     try {
       await api.dokumenSources(root, [rel])
       setPath('')
-      setNote('Sumber terlampir + ter-parse.')
+      setNote('Source attached and parsed.')
       refresh()
     } catch (err) {
       setNote(err instanceof Error ? err.message : String(err))
@@ -377,7 +377,7 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
   }
 
   return (
-    <Panel title="Panel Sumber" data-testid="dokumen-sources-panel">
+    <Panel title="Sources panel" data-testid="dokumen-sources-panel">
       <div className="flex flex-col gap-1.5 px-1 py-1">
         {document && document.sources.length > 0 ? (
           <ul className="flex flex-col gap-1" data-testid="dokumen-sources-list">
@@ -385,27 +385,27 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
               <li key={source.id} className="flex items-center gap-1.5 rounded border border-line bg-surface px-1.5 py-1 text-xs">
                 <FilePlus2 className="size-3.5 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-medium" title={source.filename}>{source.filename}</span>
-                <span className="text-xs text-muted">{source.pages > 0 ? `${source.pages} hlm` : '—'}</span>
+                <span className="text-xs text-muted">{source.pages > 0 ? `${source.pages} pp.` : '—'}</span>
                 <span
                   className={cn(
                     'rounded border px-1 py-0.5 text-[9px] font-semibold uppercase',
                     source.status === 'parsed' ? 'border-emerald-500/40 text-emerald-500' : source.status === 'failed' ? 'border-rose-500/40 text-rose-500' : 'border-line text-muted',
                   )}
                 >
-                  {source.status === 'parsed' ? 'terbaca' : source.status === 'failed' ? 'gagal' : source.status}
+                  {source.status === 'parsed' ? 'parsed' : source.status === 'failed' ? 'failed' : source.status}
                 </span>
                 {source.docType ? <span className="text-xs text-muted">{source.docType}</span> : null}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-muted">Belum ada sumber. Lampirkan berkas dari panel Workspace di bawah, atau ketik jalurnya:</p>
+          <p className="text-xs text-muted">No sources yet. Attach a file from the Workspace panel below, or type its path:</p>
         )}
         <div className="flex gap-1">
           <input
-            aria-label="jalur berkas sumber"
+            aria-label="source file path"
             className="h-6 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 font-mono text-xs"
-            placeholder="berkas/invoice.pdf"
+            placeholder="files/invoice.pdf"
             value={path}
             onChange={(e) => setPath(e.target.value)}
             onKeyDown={(e) => {
@@ -413,7 +413,7 @@ function SourcesPanel({ document, root, refresh }: { document: DocumentState | n
             }}
           />
           <Button size="sm" variant="ghost" onClick={() => void attach()} disabled={busy || !path.trim()}>
-            Lampirkan
+            Attach
           </Button>
         </div>
         {note ? <p className="text-xs text-muted">{note}</p> : null}

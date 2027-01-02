@@ -173,16 +173,16 @@ describe('dokumen compose canvas', () => {
     const card = await screen.findByTestId('dokumen-section-sec-flag')
     expect(within(card).getByText(/Draf bab pembuka/)).toBeTruthy()
     expect(within(card).getByText(/Paragraf kedua draf/)).toBeTruthy()
-    expect(within(card).getByText(/DITANDAI KRITIKUS — periksa/)).toBeTruthy()
+    expect(within(card).getByText(/CRITIC-FLAGGED — review/)).toBeTruthy()
     expect(within(card).getByText(/sitasi belum menunjang klaim utama/)).toBeTruthy()
-    expect(within(card).queryByText(/Belum ditulis/)).toBeNull()
+    expect(within(card).queryByText(/Not written yet/)).toBeNull()
   })
 
   test('genuinely staged section still shows the "Belum ditulis" placeholder', async () => {
     dokumenDocument.mockResolvedValue({ root: '/ws', document: seededComposeDocument })
     render(<DokumenStage />)
     const card = await screen.findByTestId('dokumen-section-sec-staged')
-    expect(within(card).getByText(/Belum ditulis/)).toBeTruthy()
+    expect(within(card).getByText(/Not written yet/)).toBeTruthy()
   })
 })
 
@@ -225,7 +225,7 @@ describe('dokumen panels', () => {
       expect.objectContaining({
         domain: 'dokumen',
         dokumen: expect.objectContaining({ sub_mode: 'susun' }),
-        goal: expect.stringMatching(/Lanjutkan/),
+        goal: expect.stringMatching(/Continue writing/),
       }),
     )
   })
@@ -301,10 +301,10 @@ describe('dokumen pratinjau (Tulis | Pratinjau)', () => {
     render(<DokumenStage />)
     fireEvent.click(await screen.findByTestId('dokumen-view-preview'))
     expect(await screen.findByTestId('dokumen-preview-image')).toBeTruthy()
-    expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Halaman 1 dari 2')
+    expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Page 1 of 2')
     expect(screen.getByTestId('dokumen-preview-caption').textContent).toContain('LibreOffice')
     fireEvent.click(screen.getByTestId('dokumen-preview-next'))
-    expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Halaman 2 dari 2')
+    await waitFor(() => expect(screen.getByTestId('dokumen-preview-pager').textContent).toContain('Page 2 of 2'))
     fireEvent.click(screen.getByTestId('dokumen-preview-render'))
     await waitFor(() => expect(dokumenPreviewRender).toHaveBeenCalledWith('/ws', 'compose'))
   })
@@ -339,7 +339,7 @@ describe('dokumen panel consolidation', () => {
     expect(screen.queryByText('Kosongkan pilihan')).toBeNull()
     // parse-status list still works
     expect(screen.getByText('invoice.txt')).toBeTruthy()
-    expect(screen.getByText('terbaca')).toBeTruthy()
+    expect(screen.getByText('parsed')).toBeTruthy()
   })
 
   test('composer has an explicit Tata ulang segment: pressed when a docx target is set, guides otherwise', async () => {
@@ -376,16 +376,16 @@ describe('dokumen panel consolidation', () => {
     render(<DokumenPanel />)
     const picker = await screen.findByTestId('dokumen-schema-template-picker')
     fireEvent.change(picker, { target: { value: 'kwitansi' } })
-    await waitFor(() => expect((screen.getByLabelText('nama field 1') as HTMLInputElement).value).toBe('nomor'))
-    expect((screen.getByLabelText('target ekstraksi') as HTMLSelectElement).value).toBe('per_page')
+    await waitFor(() => expect((screen.getByLabelText('field name 1') as HTMLInputElement).value).toBe('nomor'))
+    expect((screen.getByLabelText('extraction target') as HTMLSelectElement).value).toBe('per_page')
   })
 
   test('citation manager shows usage counts and jump links', async () => {
     dokumenDocument.mockResolvedValue({ root: '/ws', document: seededComposeDocument })
     render(<DokumenStage />)
     const item = await screen.findByTestId('dokumen-citation-SRC-1')
-    expect(item.textContent).toContain('dikutip di 1 bab')
+    expect(item.textContent).toContain('cited in 1 sections')
     expect(item.textContent).toContain('Pendahuluan')
-    expect(within(item).getByText('Lompat')).toBeTruthy()
+    expect(within(item).getByText('Jump')).toBeTruthy()
   })
 })

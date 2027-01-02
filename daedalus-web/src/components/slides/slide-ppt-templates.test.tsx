@@ -105,7 +105,7 @@ describe('SlidePptTemplatesPanel', () => {
     await user.upload(input, big)
 
     expect(pptTemplateUploadMock).not.toHaveBeenCalled()
-    expect((await screen.findByText(/melebihi batas 100 MB/)).textContent).toContain('150,0')
+    expect((await screen.findByText(/over the 100 MB limit/)).textContent).toContain('150,0')
   })
 
   test('delete removes the template through the API and refreshes', async () => {
@@ -122,7 +122,7 @@ describe('SlidePptTemplatesPanel', () => {
 
     await user.click(await screen.findByTestId('slide-ppt-template-emerald-gold'))
     expect(deckThemeMock).not.toHaveBeenCalled()
-    expect((await screen.findByTestId('slide-ppt-template-note')).textContent).toContain('dipilih untuk deck berikutnya')
+    expect((await screen.findByTestId('slide-ppt-template-note')).textContent).toContain('selected for the next deck')
     expect(useDaedalusStore.getState().slideOptions.customTemplateId).toBe('emerald-gold')
     expect(useDaedalusStore.getState().slideOptions.templateId).toBeNull()
   })
@@ -145,13 +145,13 @@ describe('SlidePptTemplatesPanel', () => {
     render(<SlidePptTemplatesPanel />)
 
     const summary = await screen.findByTestId('slide-ppt-template-pages-berhalaman')
-    expect(summary.textContent).toContain('6 halaman')
-    expect(summary.textContent).toContain('sampul')
-    expect(summary.textContent).toContain('isi ×2')
-    expect(summary.textContent).toContain('penutup')
+    expect(summary.textContent).toContain('6 pages')
+    expect(summary.textContent).toContain('cover')
+    expect(summary.textContent).toContain('content ×2')
+    expect(summary.textContent).toContain('closing')
 
     const skinItem = await screen.findByTestId('slide-ppt-template-emerald-gold')
-    expect(skinItem.textContent).toContain('Impor ulang untuk memakai desain halamannya')
+    expect(skinItem.textContent).toContain('Re-import to use its page designs')
     expect(screen.queryByTestId('slide-ppt-template-pages-emerald-gold')).toBeNull()
   })
 
@@ -180,11 +180,11 @@ describe('SlidePptTemplatesPanel', () => {
     render(<SlidePptTemplatesPanel />)
 
     const legacyItem = await screen.findByTestId('slide-ppt-template-versi-lama')
-    expect(legacyItem.textContent).toContain('versi lama — impor ulang untuk desain penuh')
+    expect(legacyItem.textContent).toContain('legacy version — re-import for the full design')
     expect(screen.getByTestId('slide-ppt-template-legacy-versi-lama')).toBeTruthy()
 
     const currentItem = await screen.findByTestId('slide-ppt-template-versi-baru')
-    expect(currentItem.textContent).not.toContain('versi lama')
+    expect(currentItem.textContent).not.toContain('legacy version')
     expect(screen.queryByTestId('slide-ppt-template-legacy-versi-baru')).toBeNull()
   })
 

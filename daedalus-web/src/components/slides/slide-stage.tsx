@@ -19,7 +19,7 @@ import { SlideEditor } from './slide-editor'
  */
 /** The deck's design source, named for the export picker: built-in name, imported id, or null (Warna & Font only). */
 function deckDesignName(deck: NonNullable<ReturnType<typeof useDeck>['deck']>, builtins: BuiltinTemplateInfo[]): string | null {
-  if (deck.theme.customTemplateId) return `impor: ${deck.theme.customTemplateId}`
+  if (deck.theme.customTemplateId) return `imported: ${deck.theme.customTemplateId}`
   if (deck.theme.designId) return builtins.find((template) => template.id === deck.theme.designId)?.name ?? deck.theme.designId
   return null
 }
@@ -71,7 +71,7 @@ export function SlideStage() {
   // The engine the server selected for this machine, named in the
   // preview copy (null before detection / when unavailable).
   const previewEngineLabel =
-    preview?.engine === 'powerpoint' ? 'PowerPoint' : preview?.engine === 'libreoffice' ? 'LibreOffice' : 'LibreOffice atau PowerPoint'
+    preview?.engine === 'powerpoint' ? 'PowerPoint' : preview?.engine === 'libreoffice' ? 'LibreOffice' : 'LibreOffice or PowerPoint'
 
   const renderPreview = async (): Promise<void> => {
     if (!root) return
@@ -152,7 +152,7 @@ export function SlideStage() {
       await api.deckUpdateSlide(root, slideId, { positions })
       onDeckChanged()
     } catch (dragErr: unknown) {
-      setDragError(`Posisi tidak tersimpan: ${dragErr instanceof Error ? dragErr.message : String(dragErr)}`)
+      setDragError(`Positions not saved: ${dragErr instanceof Error ? dragErr.message : String(dragErr)}`)
     }
   }
 
@@ -257,7 +257,7 @@ export function SlideStage() {
             size="icon"
             onClick={() => go(safeIndex - 1)}
             disabled={!deck || safeIndex <= 0}
-            aria-label="slide sebelumnya"
+            aria-label="previous slide"
             data-testid="slide-prev"
           >
             <ChevronLeft />
@@ -270,16 +270,16 @@ export function SlideStage() {
             size="icon"
             onClick={() => go(safeIndex + 1)}
             disabled={!deck || safeIndex >= slideCount - 1}
-            aria-label="slide berikutnya"
+            aria-label="next slide"
             data-testid="slide-next"
           >
             <ChevronRight />
           </Button>
-          <Button variant="outline" size="sm" onClick={refresh} aria-label="muat ulang deck" data-testid="slide-refresh">
+          <Button variant="outline" size="sm" onClick={refresh} aria-label="reload deck" data-testid="slide-refresh">
             <RefreshCw className={loading ? 'animate-spin' : undefined} />
             Refresh
           </Button>
-          <div className="flex items-center rounded-md border border-line p-0.5" role="group" aria-label="mode tampilan slide">
+          <div className="flex items-center rounded-md border border-line p-0.5" role="group" aria-label="slide view mode">
             <Button
               variant={view === 'edit' ? 'default' : 'ghost'}
               size="sm"
@@ -300,7 +300,7 @@ export function SlideStage() {
               aria-pressed={view === 'preview'}
               data-testid="slide-view-preview"
             >
-              Pratinjau Asli
+              True preview
             </Button>
           </div>
           {view === 'edit' ? (
@@ -313,13 +313,13 @@ export function SlideStage() {
               data-testid="slide-edit-toggle"
             >
               <Pencil />
-              Ubah
+              Edit
             </Button>
           ) : null}
           <div className="relative flex items-center">
             <Button size="sm" onClick={() => void exportDeck()} disabled={!deck || exporting} data-testid="slide-export">
               <FileDown />
-              {exporting ? ' mengekspor…' : ' Export .pptx'}
+              {exporting ? ' exporting…' : ' Export .pptx'}
             </Button>
             <Button
               size="sm"
@@ -328,7 +328,7 @@ export function SlideStage() {
               disabled={!deck || exporting}
               aria-haspopup="menu"
               aria-expanded={exportMenuOpen}
-              aria-label="ekspor dengan template lain"
+              aria-label="export with another template"
               data-testid="slide-export-menu"
               className="ml-1 px-1.5"
             >
@@ -340,7 +340,7 @@ export function SlideStage() {
                 data-testid="slide-export-menu-list"
                 className="absolute right-0 top-full z-20 mt-1 w-72 rounded-md border border-line bg-surface p-1.5 shadow-xl"
               >
-                <p className="px-1.5 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Ekspor dengan template</p>
+                <p className="px-1.5 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Export with template</p>
                 <button
                   type="button"
                   role="menuitem"
@@ -348,7 +348,7 @@ export function SlideStage() {
                   data-testid="slide-export-as-deck"
                   onClick={() => void exportDeck()}
                 >
-                  Sesuai deck{deckDesignName(deck, builtinTemplates) ? ` (${deckDesignName(deck, builtinTemplates)})` : ''}
+                  As deck{deckDesignName(deck, builtinTemplates) ? ` (${deckDesignName(deck, builtinTemplates)})` : ''}
                 </button>
                 <button
                   type="button"
@@ -359,7 +359,7 @@ export function SlideStage() {
                 >
                   Export PDF
                 </button>
-                <p className="px-1.5 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Template bawaan</p>
+                <p className="px-1.5 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Built-in templates</p>
                 {builtinTemplates.map((template) => (
                   <button
                     key={template.id}
@@ -370,12 +370,12 @@ export function SlideStage() {
                     onClick={() => void exportDeck({ design_id: template.id })}
                   >
                     {template.name}
-                    {deck.theme.designId === template.id ? ' · sedang dipakai' : ''}
+                    {deck.theme.designId === template.id ? ' · in use' : ''}
                   </button>
                 ))}
                 {pptTemplates.length > 0 ? (
                   <>
-                    <p className="px-1.5 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Template impor</p>
+                    <p className="px-1.5 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Imported templates</p>
                     {pptTemplates.map((template) => (
                       <button
                         key={template.id}
@@ -386,15 +386,15 @@ export function SlideStage() {
                         onClick={() => void exportDeck({ custom_template_id: template.id })}
                       >
                         {template.name}
-                        {deck.theme.customTemplateId === template.id ? ' · sedang dipakai' : ''}
-                        {template.hasSource === false ? ' · versi lama (ekspor aproksimasi)' : ''}
+                        {deck.theme.customTemplateId === template.id ? ' · in use' : ''}
+                        {template.hasSource === false ? ' · legacy version (approximate export)' : ''}
                       </button>
                     ))}
                   </>
                 ) : null}
                 <p className="px-1.5 pt-1.5 text-xs leading-snug text-muted">
-                  Template bawaan mengganti warna, font, &amp; ornamen (layout dan isi tetap); template impor menuangkan kata ke
-                  halaman asli file .pptx-nya.
+                  Built-in templates change color, font, &amp; ornaments (layout and content stay); imported templates pour words into
+                  the .pptx file's original pages.
                 </p>
               </div>
             ) : null}
@@ -404,9 +404,9 @@ export function SlideStage() {
 
       {exported ? (
         <p data-testid="slide-exported" className="text-xs text-muted">
-          Terekspor: {exported.path} ({Math.max(1, Math.round(exported.bytes / 1024))} KB, {exported.slides} slide) —{' '}
+          Exported: {exported.path.split('/').pop()} ({Math.max(1, Math.round(exported.bytes / 1024))} KB, {exported.slides} slide) —{' '}
           <a className="text-primary underline" href={api.deckDownloadUrl(exported.root, exported.path)} download>
-            {exported.path.toLowerCase().endsWith('.pdf') ? 'unduh .pdf' : 'unduh .pptx'}
+            {exported.path.toLowerCase().endsWith('.pdf') ? 'download .pdf' : 'download .pptx'}
           </a>
           {exported.note ? <span className="block">{exported.note}</span> : null}
         </p>
@@ -417,7 +417,7 @@ export function SlideStage() {
           {dragError}
         </p>
       ) : null}
-      {uploadingImage ? <p className="text-xs text-muted">Mengunggah gambar…</p> : null}
+      {uploadingImage ? <p className="text-xs text-muted">Uploading image…</p> : null}
       {uploadError ? (
         <p data-testid="slide-upload-error" className="text-xs text-error">
           {uploadError}
@@ -429,43 +429,43 @@ export function SlideStage() {
         accept="image/png,image/jpeg,image/gif,image/webp"
         className="hidden"
         data-testid="slide-image-input"
-        aria-label="upload gambar untuk placeholder"
+        aria-label="upload image for placeholder"
         onChange={(event) => void onImageFileChosen(event)}
       />
 
       {!root ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 px-3 py-6 text-center text-muted">
-          <p className="text-xs">Buka workspace dulu…</p>
-          <p className="max-w-[44ch] text-xs opacity-80">Deck dibaca dari deck/deck.json di workspace aktif.</p>
+          <p className="text-xs">Open a workspace first…</p>
+          <p className="max-w-[44ch] text-xs opacity-80">The deck is read from deck/deck.json in the active workspace.</p>
         </div>
       ) : !deck ? (
         <div data-testid="slide-empty" className="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-muted">
-          <p className="text-xs text-foreground">Belum ada deck (deck/deck.json) di workspace ini — minta agent membuatnya lewat chat.</p>
+          <p className="text-xs text-foreground">No deck (deck/deck.json) in this workspace yet — ask the agent to create one via the chat.</p>
           {error ? <p className="max-w-[52ch] text-xs opacity-80">{error}</p> : null}
-          {loading ? <p className="text-xs">Memuat deck…</p> : null}
+          {loading ? <p className="text-xs">Loading deck…</p> : null}
         </div>
       ) : slide ? (
         <>
           {view === 'preview' ? (
             <div data-testid="slide-true-preview" className="flex min-h-0 flex-1 flex-col gap-2">
-              {previewFetchError ? <p className="text-xs text-error">Pratinjau Asli gagal dimuat: {previewFetchError}</p> : null}
+              {previewFetchError ? <p className="text-xs text-error">True preview failed to load: {previewFetchError}</p> : null}
               {!preview ? (
-                <div className="flex flex-1 items-center justify-center text-xs text-muted">Memeriksa pratinjau…</div>
+                <div className="flex flex-1 items-center justify-center text-xs text-muted">Checking preview…</div>
               ) : preview.status === 'unavailable' ? (
                 <div
                   data-testid="slide-preview-unavailable"
                   className="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-muted"
                 >
-                  <p className="text-xs text-foreground">Pratinjau Asli butuh LibreOffice atau PowerPoint terpasang di mesin ini.</p>
+                  <p className="text-xs text-foreground">True preview needs LibreOffice or PowerPoint installed on this machine.</p>
                   <p className="max-w-[56ch] text-xs opacity-80">
-                    Halaman persis-asli dirender oleh LibreOffice (soffice) dan pdftoppm, atau — di Windows — Microsoft PowerPoint. Tanpa
-                    salah satunya fitur ini berhenti di sini — canvas Edit dan ekspor .pptx tetap bekerja seperti biasa.
+                    Faithful pages are rendered by LibreOffice (soffice) and pdftoppm, or — on Windows — Microsoft PowerPoint. Without
+                    one of them this feature stops here — the Edit canvas and .pptx export keep working as usual.
                   </p>
                 </div>
               ) : preview.status === 'rendering' ? (
                 <div data-testid="slide-preview-rendering" className="flex flex-1 flex-col items-center justify-center gap-2 text-muted">
                   <RefreshCw className="animate-spin" aria-hidden />
-                  <p className="text-xs">Merender halaman dengan {previewEngineLabel}…</p>
+                  <p className="text-xs">Rendering pages with {previewEngineLabel}…</p>
                 </div>
               ) : preview.status === 'ready' && preview.pageUrls && preview.pageUrls.length > 0 ? (
                 <>
@@ -473,11 +473,11 @@ export function SlideStage() {
                     <img
                       data-testid="slide-preview-image"
                       src={preview.pageUrls[Math.min(safeIndex, preview.pageUrls.length - 1)]}
-                      alt={`Pratinjau asli halaman ${Math.min(safeIndex, preview.pageUrls.length - 1) + 1}`}
+                      alt={`True preview page ${Math.min(safeIndex, preview.pageUrls.length - 1) + 1}`}
                       className="max-h-full max-w-full rounded-md border border-line object-contain"
                     />
                   </div>
-                  <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" data-testid="slide-preview-filmstrip" aria-label="filmstrip pratinjau asli">
+                  <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" data-testid="slide-preview-filmstrip" aria-label="true preview filmstrip">
                     {preview.pageUrls.map((pageUrl, index) => {
                       const active = index === Math.min(safeIndex, preview.pageUrls!.length - 1)
                       return (
@@ -485,14 +485,14 @@ export function SlideStage() {
                           key={pageUrl}
                           type="button"
                           data-testid={`slide-preview-thumb-${index}`}
-                          aria-label={`halaman pratinjau ${index + 1}`}
+                          aria-label={`preview page ${index + 1}`}
                           aria-current={active ? 'true' : undefined}
                           onClick={() => go(index)}
                           className={`w-32 shrink-0 overflow-hidden rounded-md border text-left ${active ? 'border-primary' : 'border-line hover:border-primary'}`}
                           style={active ? { boxShadow: '0 0 0 1px var(--daedalus-primary)' } : undefined}
                         >
                           <img src={pageUrl} alt="" className="block aspect-video w-full object-cover" />
-                          <span className="block truncate px-1.5 py-1 text-xs text-muted">{index + 1} · render asli</span>
+                          <span className="block truncate px-1.5 py-1 text-xs text-muted">{index + 1} · faithful render</span>
                         </button>
                       )
                     })}
@@ -505,17 +505,17 @@ export function SlideStage() {
                 >
                   <p className="max-w-[56ch] text-xs text-foreground">
                     {preview.status === 'stale'
-                      ? 'Deck berubah sejak pratinjau terakhir dirender — perbarui untuk melihat keadaan terbaru persis-asli.'
+                      ? 'The deck changed since the last preview render — refresh to see the latest faithful state.'
                       : preview.status === 'error'
-                        ? `Render pratinjau gagal${preview.error ? `: ${preview.error}` : '.'}`
-                        : 'Belum ada pratinjau untuk keadaan deck ini.'}
+                        ? `Preview render failed${preview.error ? `: ${preview.error}` : '.'}`
+                        : 'No preview yet for this deck state.'}
                   </p>
                 </div>
               )}
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <p className="min-w-0 flex-1 text-xs leading-snug text-muted" data-testid="slide-preview-caption">
-                  Pratinjau Asli: halaman dirender {previewEngineLabel} dari berkas .pptx hasil ekspor deck saat ini — persis yang
-                  terlihat di PowerPoint/LibreOffice, bukan gambar canvas. Mengedit tetap di mode Edit.
+                  True preview: pages rendered by {previewEngineLabel} from the exported .pptx of the current deck — exactly what
+                  PowerPoint/LibreOffice shows, not a canvas image. Editing stays in Edit mode.
                 </p>
                 {preview?.status !== 'unavailable' ? (
                   <Button
@@ -526,10 +526,10 @@ export function SlideStage() {
                     data-testid="slide-preview-render"
                   >
                     {previewBusy || preview?.status === 'rendering'
-                      ? 'Merender…'
+                      ? 'Rendering…'
                       : preview?.status === 'ready'
-                        ? 'Perbarui pratinjau'
-                        : 'Buat pratinjau'}
+                        ? 'Refresh preview'
+                        : 'Create preview'}
                   </Button>
                 ) : null}
               </div>
@@ -554,7 +554,7 @@ export function SlideStage() {
             </div>
           </div>
 
-          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" data-testid="slide-filmstrip" aria-label="filmstrip slide">
+          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" data-testid="slide-filmstrip" aria-label="slide filmstrip">
             {deck.slides.map((entry, index) => {
               const active = index === safeIndex
               return (
@@ -586,7 +586,7 @@ export function SlideStage() {
           )}
         </>
       ) : (
-        <div className="flex flex-1 items-center justify-center text-xs text-muted">Deck tidak punya slide.</div>
+        <div className="flex flex-1 items-center justify-center text-xs text-muted">The deck has no slides.</div>
       )}
     </div>
   )

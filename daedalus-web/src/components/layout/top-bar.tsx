@@ -197,13 +197,13 @@ export function TopBar() {
         style={{ borderColor: modeCssVar(composer.mode), color: modeCssVar(composer.mode) }}
         data-testid="topbar-mode-badge"
         data-mode={composer.mode}
-        title="Mode agen (Shift+Tab pada composer untuk berputar mode)"
+        title="Agent mode (Shift+Tab in the composer cycles modes)"
       >
         {MODE_LABELS[composer.mode]}
       </span>
 
       <span className="hidden max-w-[260px] truncate text-xs text-muted xl:inline" data-testid="topbar-model-summary">
-        {composer.providerId || composer.model ? `${composer.providerId ? `${composer.providerId}/` : ''}${composer.model || 'model default'}` : 'penyedia/model default'}
+        {composer.providerId || composer.model ? `${composer.providerId ? `${composer.providerId}/` : ''}${composer.model || 'default model'}` : 'default provider/model'}
         {composer.autoApprove ? ' · auto-approve' : ''}
         {` · thinking ${thinkingLevelLabel}`}
       </span>
@@ -258,7 +258,7 @@ export function TopBar() {
                   className="mb-1 h-7 w-full rounded border border-line bg-surface-base px-1.5 text-xs text-foreground"
                 />
                 {historyTasks.length === 0 ? (
-                  <p className="px-1 py-2 text-xs text-muted">{tasks.length === 0 ? 'belum ada task tercatat' : 'tidak ada task yang cocok'}</p>
+                  <p className="px-1 py-2 text-xs text-muted">{tasks.length === 0 ? 'no tasks recorded yet' : 'no matching tasks'}</p>
                 ) : (
                   <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto">
                     {historyTasks.map((task) => (

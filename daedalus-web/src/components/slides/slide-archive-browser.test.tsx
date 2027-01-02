@@ -91,6 +91,6 @@ describe('SlideArchiveBrowser', () => {
 
     await user.click(await screen.findByTestId('slide-archive-open'))
     await screen.findByTestId('slide-archive-dialog')
-    expect(screen.getByText(/Belum ada arsip/)).toBeTruthy()
+    expect(screen.getByText(/No archives yet/)).toBeTruthy()
   })
 })

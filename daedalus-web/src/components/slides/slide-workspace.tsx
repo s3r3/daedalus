@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import type { WorkspaceEntry } from '../../api/types'
 import { useDaedalusStore } from '../../state/taskStore'
 import { cn } from '../../lib/utils'
+import { workspaceDisplayName } from '../../lib/display-path'
 import { SlideArchiveBrowser } from './slide-archive-browser'
 
 /**
@@ -123,10 +124,10 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
           disabled={!root}
           data-testid="slide-archive-open"
           className="ml-auto"
-          aria-label="buka arsip deck"
-          title="Arsip deck (chat baru mengarsipkan deck ke sini)"
+          aria-label="open deck archive"
+          title="Deck archive (a new chat archives the deck here)"
         >
-          <Archive /> arsip
+          <Archive /> archive
         </Button>
         <Button
           type="button"
@@ -142,11 +143,11 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!root ? (
-          <p className="px-1 py-1 text-xs text-muted">Buka workspace dulu…</p>
+          <p className="px-1 py-1 text-xs text-muted">Open a workspace first…</p>
         ) : error ? (
           <p className="px-1 py-1 text-xs text-muted">{error}</p>
         ) : items.length === 0 ? (
-          <p className="px-1 py-1 text-xs text-muted">Workspace kosong.</p>
+          <p className="px-1 py-1 text-xs text-muted">Workspace is empty.</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {items.map((entry) => (
@@ -165,7 +166,7 @@ export function SlideWorkspacePanel({ className, style }: { className?: string; 
           </ul>
         )}
       </div>
-      {root ? <p className="truncate border-t border-line px-3 py-1.5 text-xs text-muted" title={root}>{root}</p> : null}
+      {root ? <p className="truncate border-t border-line px-3 py-1.5 text-xs text-muted">{workspaceDisplayName(root)}</p> : null}
       {archiveOpen ? <SlideArchiveBrowser onClose={() => setArchiveOpen(false)} /> : null}
     </section>
   )
@@ -253,7 +254,7 @@ function SlideTreeRow({
             data-testid="slide-ws-open-deck"
             data-path={entry.path}
             className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs text-foreground"
-            title="Buka deck di canvas"
+            title="Open the deck on the canvas"
           >
             <FileJson2 className="size-3.5 shrink-0 text-primary" aria-hidden />
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
@@ -276,7 +277,7 @@ function SlideTreeRow({
             download={entry.name}
             data-testid={`slide-download-${entry.name}`}
             className="shrink-0 rounded border border-line p-1 text-muted hover:border-primary hover:text-foreground"
-            aria-label={`unduh ${entry.name}`}
+            aria-label={`download ${entry.name}`}
           >
             <Download className="size-3.5" aria-hidden />
           </a>
@@ -293,7 +294,7 @@ function SlideTreeRow({
         data-path={entry.path}
         className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-muted"
         style={padding}
-        title="Hanya bisa dilihat di daftar dalam mode Slide"
+        title="Listed only in Slide mode"
       >
         <FileIcon className="size-3.5 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{entry.name}</span>

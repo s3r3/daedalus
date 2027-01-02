@@ -5,8 +5,8 @@ import type { AnalysisDataset } from '../../api/client'
 import { cn } from '../../lib/utils'
 
 function datasetLabel(dataset: AnalysisDataset): string {
-  if (dataset.kind === 'workbook') return 'workbook saat ini'
-  return dataset.name ?? (dataset.kind === 'csv' ? 'file CSV' : 'file XLSX')
+  if (dataset.kind === 'workbook') return 'current workbook'
+  return dataset.name ?? (dataset.kind === 'csv' ? 'CSV file' : 'XLSX file')
 }
 
 /**
@@ -56,7 +56,7 @@ export function SheetComposerControls() {
       >
         Spreadsheet
       </span>
-      <div className="flex overflow-hidden rounded border border-line" role="group" aria-label="mode spreadsheet">
+      <div className="flex overflow-hidden rounded border border-line" role="group" aria-label="spreadsheet mode">
         {(['susun', 'analis'] as const).map((mode) => (
           <button
             key={mode}
@@ -68,9 +68,9 @@ export function SheetComposerControls() {
               'px-2 py-1 text-xs capitalize',
               sheetOptions.mode === mode ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground',
             )}
-            title={mode === 'susun' ? 'Susun workbook biasa: blueprint di-stage dulu, dibangun dengan Buat' : 'Jawab pertanyaan bisnis dari data: rencana di-stage dulu, dijalankan setelah review'}
+            title={mode === 'susun' ? 'Build a workbook: the blueprint is staged first, then built with Build' : 'Answer a business question from data: the plan is staged first, run after review'}
           >
-            {mode}
+            {mode === 'susun' ? 'build' : 'analyst'}
           </button>
         ))}
       </div>
@@ -81,11 +81,11 @@ export function SheetComposerControls() {
             data-testid="sheet-dataset-workbook"
             onClick={useCurrentWorkbook}
             disabled={!root}
-            title={root ? `Pakai workbook yang terbuka di workspace ini` : 'Belum ada workspace'}
+            title={root ? 'Use the workbook open in this workspace' : 'No workspace yet'}
             className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-foreground hover:border-primary disabled:opacity-50"
           >
             <FileSpreadsheet className="size-3" aria-hidden />
-            Pakai workbook saat ini
+            Use current workbook
           </button>
           {dataset ? (
             <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs" data-testid="sheet-dataset-chip">
@@ -93,7 +93,7 @@ export function SheetComposerControls() {
               Dataset: <span className="font-medium">{datasetLabel(dataset)}</span>
               <button
                 type="button"
-                aria-label="Lepas dataset"
+                aria-label="Remove dataset"
                 data-testid="sheet-dataset-remove"
                 onClick={() => {
                   setAnalysisDataset(null)
@@ -110,23 +110,23 @@ export function SheetComposerControls() {
             data-testid="sheet-plan-create"
             onClick={createPlan}
             disabled={!dataset || goal.trim().length === 0 || planning}
-            title="Susun rencana analisis dari pertanyaan + dataset — di-review di Panel Blueprint sebelum dijalankan"
+            title="Draft an analysis plan from the question + dataset — reviewed in the Blueprint panel before it runs"
             className="rounded border border-primary bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
           >
-            {planning ? 'Menyusun rencana…' : 'Buat rencana analisis'}
+            {planning ? 'Drafting plan…' : 'Create analysis plan'}
           </button>
           {planError ? (
-            <span className="text-xs text-red-300" data-testid="sheet-plan-error">Gagal menyusun rencana: {planError}</span>
+            <span className="text-xs text-red-300" data-testid="sheet-plan-error">Could not draft the plan: {planError}</span>
           ) : null}
           <span className="text-xs text-muted">
-            Tulis pertanyaan bisnis di bawah — upload file CSV/XLSX lewat tombol upload di chat lalu tekan “Jadikan dataset”
-            pada file-nya, atau pakai workbook saat ini — lalu Buat rencana. Rencana di-review di Panel Blueprint sebelum
-            dijalankan. Enter juga membuat rencana.
+            Write the business question below — upload a CSV/XLSX file with the chat upload button and press “Make dataset”
+            on it, or use the current workbook — then Create plan. The plan is reviewed in the Blueprint panel before
+            it runs. Enter also creates the plan.
           </span>
         </>
       ) : (
         <span className="text-xs text-muted" data-testid="sheet-composer-note">
-          Spreadsheet: blueprint di-stage dulu di Panel Blueprint — tekan Buat untuk membangun. Mode Ask/Manual/Auto/Plan hanya milik Coding.
+          Spreadsheet: the blueprint is staged in the Blueprint panel first — press Build to build it. Ask/Manual/Auto/Plan belong to Coding only.
         </span>
       )}
     </>

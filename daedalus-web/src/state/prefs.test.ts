@@ -194,12 +194,12 @@ describe('panel layout prefs (chat height + column widths)', () => {
   })
 
   test('column widths default, round-trip, clamp, and survive corrupt storage', () => {
-    expect(loadColumnWidths()).toEqual({ left: 320, right: 360 })
+    expect(loadColumnWidths()).toEqual({ left: 320, right: 400 })
     saveColumnWidths({ left: 400, right: 500 })
     expect(loadColumnWidths()).toEqual({ left: 400, right: 500 })
     saveColumnWidths({ left: 50, right: 5_000 })
     expect(loadColumnWidths()).toEqual({ left: 240, right: 560 })
     localStorage.setItem(COLUMN_WIDTHS_KEY, '{broken')
-    expect(loadColumnWidths()).toEqual({ left: 320, right: 360 })
+    expect(loadColumnWidths()).toEqual({ left: 320, right: 400 })
   })
 })

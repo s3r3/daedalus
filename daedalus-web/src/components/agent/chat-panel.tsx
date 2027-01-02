@@ -124,7 +124,7 @@ export function ChatPanel() {
       try {
         await api.dokumenReset(root)
       } catch (error) {
-        setComposer({ error: `Dokumen belum bisa direset: ${error instanceof Error ? error.message : String(error)}` })
+        setComposer({ error: `Document could not be reset: ${error instanceof Error ? error.message : String(error)}` })
         return
       }
       bumpWorkspaceRevision()
@@ -133,7 +133,7 @@ export function ChatPanel() {
       try {
         await api.deckReset(root)
       } catch (error) {
-        setComposer({ error: `Deck belum bisa direset: ${error instanceof Error ? error.message : String(error)}` })
+        setComposer({ error: `Deck could not be reset: ${error instanceof Error ? error.message : String(error)}` })
         return
       }
       // The deck left deck/ (archived or never existed): repaint stage,
@@ -144,7 +144,7 @@ export function ChatPanel() {
       try {
         await api.workbookReset(root)
       } catch (error) {
-        setComposer({ error: `Workbook belum bisa direset: ${error instanceof Error ? error.message : String(error)}` })
+        setComposer({ error: `Workbook could not be reset: ${error instanceof Error ? error.message : String(error)}` })
         return
       }
       // The workbook left workbook/ (archived, never deleted): repaint

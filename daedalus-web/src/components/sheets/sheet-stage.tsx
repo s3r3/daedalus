@@ -115,13 +115,13 @@ export function SheetStage() {
   if (!workbook) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center" data-testid="sheet-stage-empty">
-        <p className="text-sm font-semibold text-foreground">Belum ada workbook</p>
+        <p className="text-sm font-semibold text-foreground">No workbook yet</p>
         <p className="max-w-md text-xs text-muted">
           {loading
-            ? 'Memuat workbook…'
+            ? 'Loading workbook…'
             : error
-              ? `Gagal membaca workbook: ${error}`
-              : 'Minta spreadsheet di chat — blueprint-nya di-stage di Panel Blueprint, lalu tekan Buat. Atau buka file .xlsx/.csv dari panel Workspace di kiri.'}
+              ? `Could not read the workbook: ${error}`
+              : 'Ask for a spreadsheet in the chat — its blueprint is staged in the Blueprint panel, then press Build. Or open an .xlsx/.csv file from the Workspace panel on the left.'}
         </p>
       </div>
     )
@@ -176,7 +176,7 @@ export function SheetStage() {
     setActionError(null)
     try {
       await api.workbookSave(root, next)
-      setNote(`${selectedRef} tersimpan — ekspor ulang untuk memperbarui file .xlsx.`)
+      setNote(`${selectedRef} saved — export again to update the .xlsx file.`)
       refresh()
       bumpWorkspaceRevision()
     } catch (saveError: unknown) {
@@ -239,7 +239,7 @@ export function SheetStage() {
     setBusy(true)
     try {
       await api.workbookSave(root, next)
-      setNote(`Sheet ${target.name} diurutkan menurut kolom ${indexToCol(byCol)}. Formula ikut berpindah apa adanya — jalankan audit/verify lewat chat untuk memastikan referensi tetap benar.`)
+      setNote(`Sheet ${target.name} sorted by column ${indexToCol(byCol)}. Formulas moved as-is — run an audit/verify via the chat to make sure references stay correct.`)
       refresh()
       bumpWorkspaceRevision()
     } catch (saveError: unknown) {
@@ -256,7 +256,7 @@ export function SheetStage() {
     try {
       const result = await api.workbookExport(root, format === 'csv' ? { format, sheet: sheet?.name } : { format })
       const first = result.records[0]
-      setNote(first ? `Ekspor: workbook/${first.path.split('/').pop()} (${first.via}${first.note ? ` — ${first.note}` : ''})` : 'Ekspor selesai.')
+      setNote(first ? `Export: workbook/${first.path.split('/').pop()} (${first.via}${first.note ? ` — ${first.note}` : ''})` : 'Export done.')
       refresh()
       bumpWorkspaceRevision()
     } catch (exportError: unknown) {
@@ -320,11 +320,11 @@ export function SheetStage() {
       return `- ${targetName}!${ref} = ${value}${raw}`
     })
     const question = [
-      `Jelaskan formula di ${currentSheetName}!${selectedRef} ini:`,
+      `Explain the formula in ${currentSheetName}!${selectedRef}:`,
       '',
       formula,
       '',
-      ...(context.length > 0 ? ['Nilai sel yang dirujuk:', ...context] : []),
+      ...(context.length > 0 ? ['Referenced cell values:', ...context] : []),
     ].join('\n')
     setComposer({ goal: question })
   }
@@ -334,29 +334,29 @@ export function SheetStage() {
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <p className="text-xs font-semibold text-foreground" data-testid="sheet-stage-title">{workbook.title}</p>
         <span className="rounded border border-line px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-muted">
-          {workbook.stage === 'blueprint' ? 'blueprint ter-stage' : 'siap'}
+          {workbook.stage === 'blueprint' ? 'blueprint staged' : 'ready'}
         </span>
         <span className="ml-auto flex items-center gap-1.5">
           <Button type="button" size="sm" variant="outline" onClick={() => void doExport('xlsx')} disabled={busy} data-testid="sheet-export-xlsx">
-            <Download className="size-3.5" aria-hidden /> Ekspor XLSX
+            <Download className="size-3.5" aria-hidden /> Export XLSX
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => void doExport('csv')} disabled={busy} data-testid="sheet-export-csv">
-            <Download className="size-3.5" aria-hidden /> Ekspor CSV
+            <Download className="size-3.5" aria-hidden /> Export CSV
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => void addRowOrCol('row')} disabled={busy} data-testid="sheet-add-row">
-            <Plus className="size-3.5" aria-hidden /> Baris
+            <Plus className="size-3.5" aria-hidden /> Row
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => void addRowOrCol('col')} disabled={busy} data-testid="sheet-add-col">
-            <Plus className="size-3.5" aria-hidden /> Kolom
+            <Plus className="size-3.5" aria-hidden /> Column
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => void sortBySelectedColumn()} disabled={busy} data-testid="sheet-sort">
-            <ArrowDownAZ className="size-3.5" aria-hidden /> Urutkan
+            <ArrowDownAZ className="size-3.5" aria-hidden /> Sort
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => void doVerify()} disabled={busy} data-testid="sheet-verify">
             <ShieldCheck className="size-3.5" aria-hidden /> Verify
           </Button>
           <span className="mx-1 h-5 w-px bg-line" aria-hidden />
-          <span className="inline-flex overflow-hidden rounded border border-line" role="group" aria-label="tampilan kanvas">
+          <span className="inline-flex overflow-hidden rounded border border-line" role="group" aria-label="canvas view">
             <button
               type="button"
               data-testid="sheet-view-edit"
@@ -373,7 +373,7 @@ export function SheetStage() {
               onClick={() => setView('preview')}
               className={`px-2.5 py-1 text-xs font-medium ${view === 'preview' ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground'}`}
             >
-              Pratinjau
+              Preview
             </button>
           </span>
         </span>
@@ -429,7 +429,7 @@ export function SheetStage() {
           onBlur={() => {
             if (sheet && draft !== (selectedCell?.f ?? (selectedCell?.v === undefined ? '' : String(selectedCell.v)))) void commit(draft)
           }}
-          placeholder={selectedCell?.f ? 'formula…' : 'nilai atau =formula…'}
+          placeholder={selectedCell?.f ? 'formula…' : 'value or =formula…'}
           data-testid="sheet-formula-input"
           className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-2 font-mono text-xs text-foreground outline-none focus:border-primary"
         />
@@ -439,16 +439,16 @@ export function SheetStage() {
             type="button"
             onClick={explainFormula}
             data-testid="sheet-explain-formula"
-            title="Taruh pertanyaan tentang formula ini ke chat"
+            title="Put a question about this formula into the chat"
             className="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:border-primary hover:text-foreground"
           >
-            Jelaskan
+            Explain
           </button>
         ) : null}
       </div>
 
       {note ? <p className="border-b border-line bg-emerald-500/10 px-3 py-1 text-xs text-emerald-200" data-testid="sheet-stage-note">{note}</p> : null}
-      {actionError ? <p className="border-b border-line bg-red-500/10 px-3 py-1 text-xs text-red-200" data-testid="sheet-stage-error">Ditolak: {actionError}</p> : null}
+      {actionError ? <p className="border-b border-line bg-red-500/10 px-3 py-1 text-xs text-red-200" data-testid="sheet-stage-error">Rejected: {actionError}</p> : null}
 
       {sheet?.kind === 'dashboard' ? (
         <div className="flex items-center gap-1 border-b border-line px-3 py-1" data-testid="sheet-dash-toggle">
@@ -460,7 +460,7 @@ export function SheetStage() {
             onClick={() => setDashView('canvas')}
             className={cn('rounded border px-2 py-0.5 text-xs', dashView === 'canvas' ? 'border-primary text-foreground' : 'border-line text-muted')}
           >
-            Kanvas
+            Canvas
           </button>
           <button
             type="button"
@@ -469,7 +469,7 @@ export function SheetStage() {
             onClick={() => setDashView('grid')}
             className={cn('rounded border px-2 py-0.5 text-xs', dashView === 'grid' ? 'border-primary text-foreground' : 'border-line text-muted')}
           >
-            Grid sel
+            Cell grid
           </button>
         </div>
       ) : null}
@@ -527,7 +527,7 @@ export function SheetStage() {
           </tbody>
         </table>
         {bounds.truncated ? (
-          <p className="px-3 py-2 text-xs text-muted">Grid menampilkan sebagian ({MAX_GRID_ROWS}×{MAX_GRID_COLS}) — file lengkapnya ada di workbook/workbook.json dan ekspor.</p>
+          <p className="px-3 py-2 text-xs text-muted">The grid shows a portion ({MAX_GRID_ROWS}×{MAX_GRID_COLS}) — the complete file is in workbook/workbook.json and the exports.</p>
         ) : null}
       </div>
       )}
@@ -568,7 +568,7 @@ function SheetPreviewPane({
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-3" data-testid="sheet-preview" data-engine={preview?.engine ?? undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs font-semibold text-foreground" data-testid="sheet-preview-title">
-          {engineLabel ? `Pratinjau · ${engineLabel}` : 'Pratinjau'}
+          {engineLabel ? `Preview · ${engineLabel}` : 'Preview'}
         </p>
         {preview?.status === 'stale' ? (
           <span className="rounded border border-amber-400/50 bg-amber-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-amber-200" data-testid="sheet-preview-stale">
@@ -587,17 +587,17 @@ function SheetPreviewPane({
           >
             <RefreshCw className={`size-3.5 ${preview?.status === 'rendering' ? 'animate-spin' : ''}`} aria-hidden />
             {preview?.status === 'rendering'
-              ? 'Merender…'
+              ? 'Rendering…'
               : preview?.status === 'ready' || preview?.status === 'stale'
-                ? 'Perbarui pratinjau'
-                : 'Buat pratinjau'}
+                ? 'Refresh preview'
+                : 'Create preview'}
           </Button>
         ) : null}
       </div>
 
       {preview?.status === 'ready' && pageUrls.length > 0 ? (
         <div className="flex min-h-0 flex-1 gap-3">
-          <div className="flex w-28 shrink-0 flex-col gap-2 overflow-y-auto pr-1" role="list" aria-label="daftar halaman pratinjau">
+          <div className="flex w-28 shrink-0 flex-col gap-2 overflow-y-auto pr-1" role="list" aria-label="preview page list">
             {pageUrls.map((url, index) => (
               <button
                 key={url}
@@ -607,15 +607,15 @@ function SheetPreviewPane({
                 onClick={() => onPage(index)}
                 className={`overflow-hidden rounded border bg-white ${index === activePage ? 'border-primary outline outline-2 outline-primary' : 'border-line'}`}
               >
-                <img src={url} alt={`halaman ${index + 1}`} loading="lazy" className="block w-full" />
-                <span className="block bg-surface px-1 py-0.5 text-[9px] text-muted">halaman {index + 1}</span>
+                <img src={url} alt={`page ${index + 1}`} loading="lazy" className="block w-full" />
+                <span className="block bg-surface px-1 py-0.5 text-[9px] text-muted">page {index + 1}</span>
               </button>
             ))}
           </div>
           <div className="min-w-0 flex-1 overflow-auto rounded border border-line bg-white">
             <img
               src={pageUrls[activePage]}
-              alt={`halaman ${activePage + 1}`}
+              alt={`page ${activePage + 1}`}
               className="mx-auto block max-w-full"
               data-testid="sheet-preview-image"
             />
@@ -624,21 +624,21 @@ function SheetPreviewPane({
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center rounded border border-dashed border-line p-6 text-center">
           {fetchError && !preview ? (
-            <p className="max-w-md text-xs text-red-300" data-testid="sheet-preview-error">Gagal memuat status pratinjau: {fetchError}</p>
+            <p className="max-w-md text-xs text-red-300" data-testid="sheet-preview-error">Could not load preview status: {fetchError}</p>
           ) : !preview ? (
-            <p className="text-xs text-muted">Memeriksa pratinjau…</p>
+            <p className="text-xs text-muted">Checking preview…</p>
           ) : preview.status === 'unavailable' ? (
             <p className="max-w-md text-xs text-muted" data-testid="sheet-preview-unavailable">
-              Pratinjau butuh Microsoft Excel (Windows) atau LibreOffice terpasang di komputer ini — keduanya tidak terdeteksi,
-              jadi tidak ada yang bisa dirender. Grid Edit tetap menghitung nilai secara langsung.
+              Preview needs Microsoft Excel (Windows) or LibreOffice installed on this computer — neither was detected,
+              so nothing can be rendered. The Edit grid still computes values live.
             </p>
           ) : preview.status === 'rendering' ? (
             <p className="flex items-center gap-2 text-xs text-muted" data-testid="sheet-preview-rendering">
-              <RefreshCw className="size-4 animate-spin" aria-hidden /> Merender halaman dengan {engineLabel ?? 'mesin'}…
+              <RefreshCw className="size-4 animate-spin" aria-hidden /> Rendering pages with {engineLabel ?? 'the engine'}…
             </p>
           ) : preview.status === 'stale' ? (
             <p className="max-w-md text-xs text-muted" data-testid="sheet-preview-stale-note">
-              Workbook berubah sejak render terakhir — halaman lama tidak ditampilkan agar tidak menyesatkan. Tekan Perbarui pratinjau.
+              The workbook changed since the last render — stale pages are not shown, to avoid misleading you. Press Refresh preview.
             </p>
           ) : preview.status === 'error' ? (
             <p className="max-w-md text-xs text-red-300" data-testid="sheet-preview-error">
@@ -646,7 +646,7 @@ function SheetPreviewPane({
             </p>
           ) : (
             <p className="max-w-md text-xs text-muted" data-testid="sheet-preview-idle">
-              Belum ada render untuk state workbook ini. Tekan Buat pratinjau — workbook diekspor ke .xlsx dulu, lalu dirender halaman per halaman.
+              No render yet for this workbook state. Press Create preview — the workbook is exported to .xlsx first, then rendered page by page.
             </p>
           )}
         </div>
@@ -654,8 +654,8 @@ function SheetPreviewPane({
 
       <p className="text-xs leading-relaxed text-muted" data-testid="sheet-preview-caption">
         {engineLabel
-          ? `Pratinjau · ${engineLabel}: berkas .xlsx hasil ekspor workbook saat ini dirender halaman per halaman — chart & pivot asli tampil persis seperti di file. Slicer di LibreOffice tampil sebagai placeholder dan di gambar mana pun tidak bisa diklik; interaktivitas slicer hanya terbukti di Excel asli. Mengedit tetap di mode Edit.`
-          : 'Pratinjau merender berkas .xlsx hasil ekspor dengan mesin asli (Excel di Windows, atau LibreOffice) — chart & pivot terlihat persis seperti di file. Slicer tampil sebagai placeholder di LibreOffice dan tidak bisa diklik di gambar mana pun; interaktivitasnya hanya terbukti di Excel.'}
+          ? `Preview · ${engineLabel}: the exported .xlsx of the current workbook, rendered page by page — real charts & pivots appear exactly as in the file. Slicers show as placeholders in LibreOffice and cannot be clicked in any image; slicer interactivity is only proven in real Excel. Editing stays in Edit mode.`
+          : 'Preview renders the exported .xlsx with the real engine (Excel on Windows, or LibreOffice) — charts & pivots look exactly as in the file. Slicers show as placeholders in LibreOffice and cannot be clicked in any image; their interactivity is only proven in Excel.'}
       </p>
     </div>
   )
@@ -698,7 +698,7 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
           })}
         </div>
       ) : (
-        <p className="text-xs text-muted">Belum ada kartu KPI di dashboard ini — minta lewat chat, mis. “tambah KPI total pendapatan”.</p>
+        <p className="text-xs text-muted">No KPI cards on this dashboard yet — ask via the chat, e.g. “add a total revenue KPI”.</p>
       )}
 
       {charts.length > 0 ? (
@@ -709,7 +709,7 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
               <div key={chart.id} className="flex h-28 flex-col justify-between rounded border border-dashed border-line bg-surface-base p-2" style={{ width: Math.min(chart.width ?? 460, 560) }} data-testid={`sheet-chart-${chart.id}`}>
                 <p className="text-xs font-medium text-foreground">{chart.title ?? `Chart ${chart.type}`}</p>
                 <p className="font-mono text-[9px] text-muted">{chart.type} · {chart.range} @ {chart.anchor}</p>
-                <p className="text-[9px] text-muted">Dirender sebagai chart native di file .xlsx hasil ekspor — kanvas ini placeholder, bukan grafik.</p>
+                <p className="text-[9px] text-muted">Rendered as a native chart in the exported .xlsx — this canvas is a placeholder, not a chart.</p>
               </div>
             ))}
           </div>
@@ -723,7 +723,7 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
             {slicers.map((slicer) => (
               <span key={slicer.id} className="rounded border border-line bg-surface px-2 py-1 text-xs text-foreground" data-testid={`sheet-slicer-${slicer.id}`}>
                 {slicer.field}
-                <span className="ml-1 text-muted">{slicer.kind === 'timeline' ? 'timeline → slicer tanggal di ekspor' : 'aktif di file ekspor (Excel)'}</span>
+                <span className="ml-1 text-muted">{slicer.kind === 'timeline' ? 'timeline → date slicer on export' : 'active in the exported file (Excel)'}</span>
               </span>
             ))}
           </div>
@@ -732,7 +732,7 @@ function DashboardCanvas({ workbook, sheet, evaluation }: { workbook: WorkbookSp
 
       {pivots.length > 0 ? (
         <p className="mt-3 text-xs text-muted" data-testid="sheet-dash-pivots">
-          Pivot native pendukung: {pivots.map((p) => `${p.rows.join(' × ')} → sheet ${p.target}`).join(' · ')} (refresh saat file dibuka; tanpa makro).
+          Supporting native pivots: {pivots.map((p) => `${p.rows.join(' × ')} → sheet ${p.target}`).join(' · ')} (refresh when the file opens; no macros).
         </p>
       ) : null}
     </div>

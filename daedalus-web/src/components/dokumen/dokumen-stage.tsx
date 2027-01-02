@@ -24,9 +24,9 @@ export function DokumenStage() {
       <div className="flex flex-1 items-center justify-center p-6" data-testid="dokumen-stage-empty">
         <div className="max-w-md text-center">
           <FileText className="mx-auto mb-2 size-8 text-muted" aria-hidden />
-          <p className="text-sm font-medium">Belum ada dokumen</p>
+          <p className="text-sm font-medium">No document yet</p>
           <p className="mt-1 text-[12px] text-muted">
-            {loading ? 'Memuat…' : 'Lampirkan sumber dari panel Workspace, pilih Ekstrak/Susun di composer, lalu tulis tujuannya. Skema/kerangka ditinjau dulu di panel kiri — kanvas ini hidup setelah data masuk.'}
+            {loading ? 'Loading…' : 'Attach sources from the Workspace panel, pick Extract/Compose in the composer, then write the goal. The schema/outline is reviewed in the left panel first — this canvas comes alive once data arrives.'}
           </p>
         </div>
       </div>
@@ -53,9 +53,9 @@ export function DokumenStage() {
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
         <span className="truncate text-[12px] font-semibold">{document.title}</span>
         <span className="rounded border border-line px-1 py-0.5 text-[9px] font-semibold uppercase text-muted">
-          {document.kind === 'extract' ? 'Ekstrak' : 'Susun'}
+          {document.kind === 'extract' ? 'Extract' : 'Compose'}
         </span>
-        <span className="ml-auto text-xs text-muted">document.json adalah sumber kebenaran — ekspor selalu dirender ulang darinya</span>
+        <span className="ml-auto text-xs text-muted">document.json is the source of truth — exports are always re-rendered from it</span>
       </div>
       {document.kind === 'extract' ? (
         <ExtractView document={document} root={root} refresh={refresh} />
@@ -114,7 +114,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
         <div className="flex items-center gap-1.5 border-b border-line px-2 py-1">
           <Eye className="size-3.5 text-muted" aria-hidden />
           <select
-            aria-label="sumber yang ditampilkan"
+            aria-label="displayed source"
             className="h-6 max-w-56 rounded border border-line bg-surface px-1 text-xs"
             value={activeSourceId ?? ''}
             onChange={(e) => {
@@ -128,7 +128,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
           </select>
           <span className="ml-auto flex items-center gap-1 text-xs text-muted">
             <button type="button" className="rounded border border-line px-1" onClick={() => setPage((p) => Math.max(1, p - 1))}>‹</button>
-            Hlm {page}{blocks ? ` / ${blocks.pages}` : ''}
+            p. {page}{blocks ? ` / ${blocks.pages}` : ''}
             <button type="button" className="rounded border border-line px-1" onClick={() => setPage((p) => Math.min(blocks?.pages ?? p, p + 1))}>›</button>
           </span>
         </div>
@@ -154,20 +154,20 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
                     </p>
                   )
                 })}
-              {blocks.blocks.filter((b) => b.page === page).length === 0 ? <p className="text-xs text-muted">Halaman ini tidak punya blok teks terbaca.</p> : null}
+              {blocks.blocks.filter((b) => b.page === page).length === 0 ? <p className="text-xs text-muted">This page has no readable text blocks.</p> : null}
             </div>
           ) : (
-            <p className="text-xs text-muted">Blok sumber belum tersedia.</p>
+            <p className="text-xs text-muted">Source blocks are not available yet.</p>
           )}
         </div>
         {focusField ? (
           <div className="border-t border-line px-2 py-1.5 text-xs" data-testid="dokumen-provenance">
             <span className="font-semibold">{focus?.field}</span>
-            {' — '}halaman {focusField.provenance?.page ?? focus?.page ?? 1}
+            {' — '}page {focusField.provenance?.page ?? focus?.page ?? 1}
             {focusField.provenance?.quote ? <span className="block truncate text-muted" title={focusField.provenance.quote}>“{focusField.provenance.quote}”</span> : null}
             {focusField.note ? <span className="block text-amber-600 dark:text-amber-400">{focusField.note}</span> : null}
-            {focusField.status === 'corrected' ? <span className="block text-sky-600 dark:text-sky-400">Dikoreksi pengguna (asli: {String(focusField.originalValue ?? '—')})</span> : null}
-            <span className="block text-muted">keyakinan bacaan {Math.round(focusField.confidence * 100)}%</span>
+            {focusField.status === 'corrected' ? <span className="block text-sky-600 dark:text-sky-400">Corrected by user (original: {String(focusField.originalValue ?? '—')})</span> : null}
+            <span className="block text-muted">read confidence {Math.round(focusField.confidence * 100)}%</span>
           </div>
         ) : null}
       </div>
@@ -176,13 +176,13 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
       <div className="flex min-h-0 flex-col">
         <div className="overflow-auto" data-testid="dokumen-grid">
           {document.records.length === 0 ? (
-            <p className="p-3 text-xs text-muted">Belum ada record. Setujui skema di Panel Skema — ekstraksi mengisi tabel ini.</p>
+            <p className="p-3 text-xs text-muted">No records yet. Approve the schema in the Schema panel — extraction fills this table.</p>
           ) : (
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="border-b border-line bg-surface text-left">
-                  <th className="px-2 py-1 font-semibold">Sumber</th>
-                  <th className="px-2 py-1 font-semibold">Keputusan</th>
+                  <th className="px-2 py-1 font-semibold">Source</th>
+                  <th className="px-2 py-1 font-semibold">Decision</th>
                   {(document.schema?.fields ?? []).map((f) => (
                     <th key={f.name} className="px-2 py-1 font-mono font-semibold">{f.name}</th>
                   ))}
@@ -197,7 +197,7 @@ function ExtractView({ document, root, refresh }: { document: DocumentState; roo
           )}
         </div>
         <p className="border-t border-line px-2 py-1 text-xs text-muted">
-          Klik sel untuk melihat sumbernya (provenance); sunting lalu Enter untuk mengoreksi — koreksi divalidasi ulang oleh kode, bukan model.
+          Click a cell to see its source (provenance); edit and press Enter to correct — corrections are re-validated by code, not the model.
         </p>
       </div>
     </div>
@@ -254,7 +254,7 @@ function RecordRow({
                 refresh()
               }}
             />
-            {fv?.status === 'corrected' ? <span className="block text-[9px] text-sky-600 dark:text-sky-400">dikoreksi</span> : null}
+            {fv?.status === 'corrected' ? <span className="block text-[9px] text-sky-600 dark:text-sky-400">corrected</span> : null}
           </td>
         )
       })}
@@ -284,10 +284,10 @@ function CellEditor({ value, status, onSave }: { value: string | number | boolea
   return (
     <span className="flex items-center gap-1">
       <input
-        aria-label="nilai field"
+        aria-label="field value"
         className={cn('h-6 w-full min-w-20 rounded border bg-transparent px-1 font-mono text-xs', status === 'escalated' ? 'border-rose-500/50' : 'border-transparent hover:border-line focus:border-line')}
         value={text}
-        placeholder={value === null ? '(kosong)' : ''}
+        placeholder={value === null ? '(empty)' : ''}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => void commit()}
         onKeyDown={(e) => {
@@ -351,7 +351,7 @@ function PdfPage({ root, sourceId, page, bbox }: { root: string; sourceId: strin
     }
   }, [root, sourceId, page])
 
-  if (failed) return <p className="mb-2 text-xs text-muted">Pratinjau PDF tidak tersedia di sesi ini — blok teks di bawah tetap menunjukkan sumbernya.</p>
+  if (failed) return <p className="mb-2 text-xs text-muted">PDF preview is not available in this session — the text blocks below still show the source.</p>
 
   return (
     <div className="relative mb-2 w-fit max-w-full" data-testid="dokumen-pdf-page">
@@ -377,7 +377,7 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="dokumen-compose-view">
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-        <div className="flex items-center rounded-md border border-line p-0.5" role="group" aria-label="mode tampilan dokumen">
+        <div className="flex items-center rounded-md border border-line p-0.5" role="group" aria-label="document view mode">
           <Button
             variant={view === 'write' ? 'default' : 'ghost'}
             size="sm"
@@ -386,7 +386,7 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
             aria-pressed={view === 'write'}
             data-testid="dokumen-view-write"
           >
-            Tulis
+            Write
           </Button>
           <Button
             variant={view === 'preview' ? 'default' : 'ghost'}
@@ -396,11 +396,11 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
             aria-pressed={view === 'preview'}
             data-testid="dokumen-view-preview"
           >
-            Pratinjau
+            Preview
           </Button>
         </div>
         <span className="truncate text-xs text-muted">
-          Pratinjau dirender engine asli dari .docx yang akan diekspor — Microsoft Word di Windows, kalau tidak LibreOffice
+          Preview rendered by the real engine from the .docx that will be exported — Microsoft Word on Windows, otherwise LibreOffice
         </span>
       </div>
       {view === 'preview' ? (
@@ -408,13 +408,13 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
       ) : (
         <div className="min-h-0 flex-1 overflow-auto p-3">
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            {document.sections.length === 0 ? <p className="text-xs text-muted">Belum ada bab. Kerangka muncul dulu di panel Outline.</p> : null}
+            {document.sections.length === 0 ? <p className="text-xs text-muted">No sections yet. The outline appears in the Outline panel first.</p> : null}
             {document.sections.map((section, index) => (
               <SectionCard key={section.id} document={document} index={index} sectionId={section.id} root={root} refresh={refresh} />
             ))}
             {Object.keys(document.citations).length > 0 ? (
               <div className="rounded border border-line bg-surface p-2" data-testid="dokumen-citations">
-                <p className="mb-1 text-xs font-semibold">Sitasi</p>
+                <p className="mb-1 text-xs font-semibold">Citations</p>
                 <ul className="flex flex-col gap-1 text-xs text-muted">
                   {Object.values(document.citations).map((c) => {
                     const citing = document.sections.filter((s) => s.citations.includes(c.id))
@@ -423,12 +423,12 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono font-semibold text-foreground">[{c.id}]</span>
                           <span className="min-w-0 flex-1 truncate" title={c.title}>{c.title}</span>
-                          <span className="shrink-0 text-xs">{citing.length > 0 ? `dikutip di ${citing.length} bab` : 'belum dikutip'}</span>
+                          <span className="shrink-0 text-xs">{citing.length > 0 ? `cited in ${citing.length} sections` : 'not cited yet'}</span>
                           {citing.length > 0 ? (
                             <button
                               type="button"
                               className="shrink-0 text-xs text-primary hover:underline"
-                              title={`Lompat ke ${citing[0].title}`}
+                              title={`Jump to ${citing[0].title}`}
                               onClick={() => {
                                 try {
                                   // Best-effort scroll (unavailable in jsdom).
@@ -440,12 +440,12 @@ function ComposeView({ document, root, refresh }: { document: DocumentState; roo
                                 }
                               }}
                             >
-                              Lompat
+                              Jump
                             </button>
                           ) : null}
                           {c.url ? (
                             <a href={c.url} target="_blank" rel="noreferrer" className="shrink-0 text-xs text-primary hover:underline" title={c.url}>
-                              Buka
+                              Open
                             </a>
                           ) : null}
                         </div>
@@ -507,16 +507,22 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
     return () => clearInterval(timer)
   }, [preview?.status, refreshPreview])
 
-  // A fresh render (new key) starts at page 1.
+  // A fresh render (new key) starts at page 1. The first load is not a
+  // fresh render: resetting then can flush after the user already paged
+  // and yank them back to page 1.
+  const previewKeyRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset of local UI state when the input identity changes; deriving it would require remounting this stateful subtree via key
-    setPageIndex(0)
+    const previous = previewKeyRef.current
+    previewKeyRef.current = preview?.key
+    if (previous !== undefined && previous !== preview?.key) {
+      setPageIndex(0)
+    }
   }, [preview?.key])
 
   // The engine the server selected for this machine, named in the
   // preview copy (generic pair before detection / when unavailable).
   const engineLabel =
-    preview?.engine === 'word' ? 'Microsoft Word' : preview?.engine === 'libreoffice' ? 'LibreOffice' : 'Microsoft Word atau LibreOffice'
+    preview?.engine === 'word' ? 'Microsoft Word' : preview?.engine === 'libreoffice' ? 'LibreOffice' : 'Microsoft Word or LibreOffice'
 
   const renderPreview = async (): Promise<void> => {
     if (!root) return
@@ -536,24 +542,24 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
 
   return (
     <div data-testid="dokumen-preview" className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
-      {fetchError ? <p className="text-xs text-error">Pratinjau gagal dimuat: {fetchError}</p> : null}
+      {fetchError ? <p className="text-xs text-error">Preview failed to load: {fetchError}</p> : null}
       {!preview ? (
-        <div className="flex flex-1 items-center justify-center text-xs text-muted">Memeriksa pratinjau…</div>
+        <div className="flex flex-1 items-center justify-center text-xs text-muted">Checking preview…</div>
       ) : preview.status === 'unavailable' ? (
         <div
           data-testid="dokumen-preview-unavailable"
           className="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-muted"
         >
-          <p className="text-xs text-foreground">Pratinjau butuh Microsoft Word (Windows) atau LibreOffice terpasang di mesin ini.</p>
+          <p className="text-xs text-foreground">Preview needs Microsoft Word (Windows) or LibreOffice installed on this machine.</p>
           <p className="max-w-[56ch] text-xs opacity-80">
-            Halaman persis-asli dirender oleh Microsoft Word lewat COM (Windows) atau LibreOffice (soffice) dan pdftoppm. Tanpa salah
-            satunya fitur ini berhenti di sini — menulis, tata ulang, dan ekspor .docx tetap bekerja seperti biasa.
+            Faithful pages are rendered by Microsoft Word via COM (Windows) or LibreOffice (soffice) and pdftoppm. Without one of
+            them this feature stops here — writing, restyling, and .docx export keep working as usual.
           </p>
         </div>
       ) : preview.status === 'rendering' ? (
         <div data-testid="dokumen-preview-rendering" className="flex flex-1 flex-col items-center justify-center gap-2 text-muted">
           <RefreshCw className="animate-spin" aria-hidden />
-          <p className="text-xs">Merender halaman dengan {engineLabel}…</p>
+          <p className="text-xs">Rendering pages with {engineLabel}…</p>
         </div>
       ) : preview.status === 'ready' && pageUrls.length > 0 ? (
         <>
@@ -561,29 +567,29 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
             <img
               data-testid="dokumen-preview-image"
               src={pageUrls[safeIndex]}
-              alt={`Pratinjau halaman ${safeIndex + 1} dari ${pageUrls.length}`}
+              alt={`Preview page ${safeIndex + 1} of ${pageUrls.length}`}
               className="max-w-full rounded-md border border-line bg-white object-contain"
             />
           </div>
           <div className="flex shrink-0 items-center justify-center gap-2">
-            <Button variant="outline" size="icon" onClick={() => setPageIndex(Math.max(0, safeIndex - 1))} disabled={safeIndex <= 0} aria-label="halaman sebelumnya" data-testid="dokumen-preview-prev">
+            <Button variant="outline" size="icon" onClick={() => setPageIndex(Math.max(0, safeIndex - 1))} disabled={safeIndex <= 0} aria-label="previous page" data-testid="dokumen-preview-prev">
               <ChevronLeft />
             </Button>
             <span className="text-xs text-muted" data-testid="dokumen-preview-pager">
-              Halaman {safeIndex + 1} dari {pageUrls.length}
+              Page {safeIndex + 1} of {pageUrls.length}
             </span>
             <Button
               variant="outline"
               size="icon"
               onClick={() => setPageIndex(Math.min(pageUrls.length - 1, safeIndex + 1))}
               disabled={safeIndex >= pageUrls.length - 1}
-              aria-label="halaman berikutnya"
+              aria-label="next page"
               data-testid="dokumen-preview-next"
             >
               <ChevronRight />
             </Button>
           </div>
-          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" data-testid="dokumen-preview-filmstrip" aria-label="filmstrip pratinjau">
+          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" data-testid="dokumen-preview-filmstrip" aria-label="preview filmstrip">
             {pageUrls.map((pageUrl, index) => {
               const active = index === safeIndex
               return (
@@ -591,14 +597,14 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
                   key={pageUrl}
                   type="button"
                   data-testid={`dokumen-preview-thumb-${index}`}
-                  aria-label={`halaman pratinjau ${index + 1}`}
+                  aria-label={`preview page ${index + 1}`}
                   aria-current={active ? 'true' : undefined}
                   onClick={() => setPageIndex(index)}
                   className={`w-16 shrink-0 overflow-hidden rounded-md border text-left ${active ? 'border-primary' : 'border-line hover:border-primary'}`}
                   style={active ? { boxShadow: '0 0 0 1px var(--daedalus-primary)' } : undefined}
                 >
                   <img src={pageUrl} alt="" className="block aspect-[3/4] w-full object-cover" />
-                  <span className="block truncate px-1.5 py-1 text-xs text-muted">{index + 1} · render asli</span>
+                  <span className="block truncate px-1.5 py-1 text-xs text-muted">{index + 1} · faithful render</span>
                 </button>
               )
             })}
@@ -611,20 +617,20 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
         >
           <p className="max-w-[56ch] text-xs text-foreground">
             {preview.status === 'stale'
-              ? 'Dokumen berubah sejak pratinjau terakhir dirender — perbarui untuk melihat keadaan terbaru persis-asli.'
+              ? 'The document changed since the last preview render — refresh to see the latest faithful state.'
               : preview.status === 'error'
-                ? `Render pratinjau gagal${preview.error ? `: ${preview.error}` : '.'}`
+                ? `Preview render failed${preview.error ? `: ${preview.error}` : '.'}`
                 : kind === 'style'
-                  ? 'Belum ada pratinjau untuk hasil tata ulang ini.'
-                  : 'Belum ada pratinjau untuk keadaan dokumen ini.'}
+                  ? 'No preview yet for this restyle result.'
+                  : 'No preview yet for this document state.'}
           </p>
         </div>
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-xs leading-snug text-muted" data-testid="dokumen-preview-caption">
-          Pratinjau: halaman dirender {engineLabel} dari berkas .docx{' '}
-          {kind === 'style' ? 'hasil tata ulang' : 'yang akan diekspor dari dokumen saat ini'} — persis yang terlihat di Word/LibreOffice,
-          bukan teks kanvas. Mengedit tetap di mode Tulis.
+          Preview: pages rendered by {engineLabel} from the .docx file{' '}
+          {kind === 'style' ? 'produced by the restyle' : 'that will be exported from the current document'} — exactly what Word/LibreOffice shows,
+          not canvas text. Editing stays in Write mode.
         </p>
         {preview?.status !== 'unavailable' ? (
           <Button
@@ -634,7 +640,7 @@ function DokumenPreviewPane({ root, kind, signature }: { root: string; kind: 'co
             disabled={busy || !preview || preview.status === 'rendering'}
             data-testid="dokumen-preview-render"
           >
-            {busy || preview?.status === 'rendering' ? 'Merender…' : preview?.status === 'ready' ? 'Perbarui pratinjau' : 'Buat pratinjau'}
+            {busy || preview?.status === 'rendering' ? 'Rendering…' : preview?.status === 'ready' ? 'Refresh preview' : 'Create preview'}
           </Button>
         ) : null}
       </div>
@@ -669,24 +675,24 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
             section.status === 'drafted' ? 'border-emerald-500/40 text-emerald-500' : section.status === 'critic-flagged' ? 'border-rose-500/40 text-rose-500' : 'border-line text-muted',
           )}
         >
-          {section.status === 'drafted' ? 'tertulis' : section.status === 'critic-flagged' ? 'ditandai kritikus' : 'kerangka'}
+          {section.status === 'drafted' ? 'written' : section.status === 'critic-flagged' ? 'critic-flagged' : 'outline'}
         </span>
         <button type="button" className="ml-auto inline-flex items-center gap-1 text-xs text-muted hover:text-foreground" onClick={() => setEditing((v) => !v)}>
-          <Pencil className="size-3" aria-hidden /> Sunting
+          <Pencil className="size-3" aria-hidden /> Edit
         </button>
       </div>
       {editing ? (
         <div className="flex flex-col gap-1.5">
           <textarea className="w-full rounded border border-line bg-surface-base p-2 text-[12px]" rows={8} value={text} onChange={(e) => setText(e.target.value)} />
           <Button size="sm" className="self-start" onClick={() => void save()}>
-            <Check className="size-3.5" aria-hidden /> Simpan prosa
+            <Check className="size-3.5" aria-hidden /> Save prose
           </Button>
         </div>
       ) : section.prose ? (
         <>
           {section.status === 'critic-flagged' ? (
             <p className="mb-2 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1.5 text-xs text-rose-600 dark:text-rose-400" data-testid={`dokumen-section-${section.id}-critic-note`}>
-              DITANDAI KRITIKUS — periksa: {section.criticIssues && section.criticIssues.length > 0 ? section.criticIssues.join('; ') : 'kritikus menolak draf ini tiga kali; baca ulang sebelum ekspor.'}
+              CRITIC-FLAGGED — review: {section.criticIssues && section.criticIssues.length > 0 ? section.criticIssues.join('; ') : 'the critic rejected this draft three times; re-read before export.'}
             </p>
           ) : null}
           {section.prose.split(/\n\s*\n/).map((para, i) => (
@@ -703,11 +709,11 @@ function SectionCard({ document, index, sectionId, root, refresh }: { document: 
         </>
       ) : section.status === 'critic-flagged' ? (
         <p className="text-xs text-rose-600 dark:text-rose-400" data-testid={`dokumen-section-${section.id}-critic-empty`}>
-          Draf ditandai kritikus tetapi teksnya tidak tersimpan — tekan Susun lagi untuk menulis ulang.
+          The draft was critic-flagged but its text was not saved — press Compose again to rewrite it.
         </p>
       ) : (
         <p className="text-xs text-muted">
-          Belum ditulis — bab ini menunggu tombol {document.sections.some((s) => s.status !== 'staged') ? 'Lanjutkan' : 'Susun'} di panel Outline.
+          Not written yet — this section waits for the {document.sections.some((s) => s.status !== 'staged') ? 'Continue' : 'Compose'} button in the Outline panel.
         </p>
       )}
     </article>
@@ -730,7 +736,7 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
     setApplying(true)
     try {
       const result = await api.dokumenRelease(root)
-      setNote(result.released ? 'Diterapkan oleh tugas yang berjalan.' : result.applied === 'style' ? `DOCX baru dibuat: ${result.path ?? ''} — berkas asli tidak ditimpa.` : 'Tidak ada gerbang yang menunggu.')
+      setNote(result.released ? 'Applied by the running task.' : result.applied === 'style' ? `New DOCX created: ${(result.path ?? '').split('/').pop()} — the original file is not overwritten.` : 'No gate is waiting.')
       refresh()
     } catch (err) {
       setNote(err instanceof Error ? err.message : String(err))
@@ -743,10 +749,10 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
     <div className="mx-auto max-w-2xl" data-testid="dokumen-style-view">
       <div className="mb-2 flex items-center gap-2">
         <Paintbrush className="size-4 text-muted" aria-hidden />
-        <h3 className="text-[13px] font-semibold">Tata ulang DOCX</h3>
-        {document.styleTarget ? <span className="truncate text-xs text-muted">{document.styleTarget}</span> : null}
+        <h3 className="text-[13px] font-semibold">Restyle DOCX</h3>
+        {document.styleTarget ? <span className="truncate text-xs text-muted">{document.styleTarget.split('/').pop()}</span> : null}
         {allApplied ? (
-          <div className="ml-auto flex items-center rounded-md border border-line p-0.5" role="group" aria-label="mode tampilan tata ulang">
+          <div className="ml-auto flex items-center rounded-md border border-line p-0.5" role="group" aria-label="restyle view mode">
             <Button
               variant={view === 'write' ? 'default' : 'ghost'}
               size="sm"
@@ -755,7 +761,7 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
               aria-pressed={view === 'write'}
               data-testid="dokumen-view-write"
             >
-              Tulis
+              Write
             </Button>
             <Button
               variant={view === 'preview' ? 'default' : 'ghost'}
@@ -765,7 +771,7 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
               aria-pressed={view === 'preview'}
               data-testid="dokumen-view-preview"
             >
-              Pratinjau
+              Preview
             </Button>
           </div>
         ) : null}
@@ -774,13 +780,13 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
         <DokumenPreviewPane root={root} kind="style" signature={document.updatedAt} />
       ) : (
         <>
-      <p className="mb-2 text-xs text-muted">Daftar perubahan deterministik (tanpa model). Berkas asli tidak pernah ditimpa — hasil adalah DOCX baru.</p>
+      <p className="mb-2 text-xs text-muted">Deterministic change list (no model). The original file is never overwritten — the result is a new DOCX.</p>
       <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="border-b border-line bg-surface text-left">
             <th className="px-2 py-1 font-semibold">Target</th>
-            <th className="px-2 py-1 font-semibold">Sebelum</th>
-            <th className="px-2 py-1 font-semibold">Sesudah</th>
+            <th className="px-2 py-1 font-semibold">Before</th>
+            <th className="px-2 py-1 font-semibold">After</th>
             <th className="px-2 py-1 font-semibold">Status</th>
           </tr>
         </thead>
@@ -790,14 +796,14 @@ function StyleOpsView({ document, root, refresh }: { document: DocumentState; ro
               <td className="px-2 py-1 font-mono">{op.target}</td>
               <td className="px-2 py-1">{op.before}</td>
               <td className="px-2 py-1 font-medium">{op.after}</td>
-              <td className="px-2 py-1">{op.applied ? <span className="text-emerald-500">diterapkan</span> : <span className="text-amber-500">menunggu</span>}</td>
+              <td className="px-2 py-1">{op.applied ? <span className="text-emerald-500">applied</span> : <span className="text-amber-500">waiting</span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {ops.some((op) => !op.applied) ? (
         <Button size="sm" className="mt-3" onClick={() => void apply()} disabled={applying} data-testid="dokumen-style-apply">
-          <Check className="size-3.5" aria-hidden /> {applying ? 'Menerapkan…' : 'Terapkan'}
+          <Check className="size-3.5" aria-hidden /> {applying ? 'Applying…' : 'Apply'}
         </Button>
       ) : null}
       {note ? <p className="mt-2 text-xs text-muted">{note}</p> : null}

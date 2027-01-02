@@ -50,7 +50,7 @@ export function SlideComposerControls() {
       >
         Slide
       </span>
-      <div className="flex overflow-hidden rounded border border-line" role="group" aria-label="mode generasi slide">
+      <div className="flex overflow-hidden rounded border border-line" role="group" aria-label="slide generation mode">
         {(['standard', 'smart'] as const).map((generation) => (
           <button
             key={generation}
@@ -62,7 +62,7 @@ export function SlideComposerControls() {
               'px-2 py-1 text-xs capitalize',
               slideOptions.generation === generation ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-foreground',
             )}
-            title={generation === 'standard' ? 'Outline dulu, checkpoint warna & font, baru isi slide' : 'Langsung generate dalam satu jalan'}
+            title={generation === 'standard' ? 'Outline first, color & font checkpoint, then slide content' : 'Generate directly in one pass'}
           >
             {generation}
           </button>
@@ -71,7 +71,7 @@ export function SlideComposerControls() {
       <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
         slide
         <select
-          aria-label="jumlah slide"
+          aria-label="slide count"
           data-testid="slide-count-select"
           className="h-6 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
           value={countValue}
@@ -81,14 +81,14 @@ export function SlideComposerControls() {
           {COUNT_PRESETS.map((count) => (
             <option key={count} value={count}>{count}</option>
           ))}
-          <option value="custom">Kustom…</option>
+          <option value="custom">Custom…</option>
         </select>
         {customCount || (slideOptions.slideCount !== null && !COUNT_PRESETS.includes(slideOptions.slideCount)) ? (
           <input
             type="number"
             min={1}
             max={40}
-            aria-label="jumlah slide kustom"
+            aria-label="custom slide count"
             data-testid="slide-count-custom"
             className="h-6 w-16 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
             value={slideOptions.slideCount ?? 10}
@@ -100,9 +100,9 @@ export function SlideComposerControls() {
         ) : null}
       </label>
       <label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted">
-        bahasa
+        language
         <select
-          aria-label="bahasa konten"
+          aria-label="content language"
           data-testid="slide-language-select"
           className="h-6 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
           value={slideOptions.language}
@@ -116,7 +116,7 @@ export function SlideComposerControls() {
       {slideOptions.customTemplateId ? (
         <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-muted" data-testid="slide-ppt-template-chip">
           template PPT: {slideOptions.customTemplateId}
-          <button type="button" aria-label="hapus pilihan template PPT" onClick={() => setSlideOptions({ customTemplateId: null })} className="hover:text-foreground">
+          <button type="button" aria-label="clear PPT template choice" onClick={() => setSlideOptions({ customTemplateId: null })} className="hover:text-foreground">
             <X className="size-3" aria-hidden />
           </button>
         </span>
@@ -127,7 +127,7 @@ export function SlideComposerControls() {
               template: {designName(slideOptions.designId)}
               <button
                 type="button"
-                aria-label="kembali ke template bawaan standar"
+                aria-label="back to the standard built-in template"
                 onClick={() => setSlideOptions({ designId: 'standar' })}
                 className="hover:text-foreground"
               >
@@ -137,15 +137,15 @@ export function SlideComposerControls() {
           ) : null}
           {slideOptions.templateId ? (
             <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-muted" data-testid="slide-template-chip">
-              warna & font: {slideOptions.templateId}
-              <button type="button" aria-label="hapus pilihan warna & font" onClick={() => setSlideOptions({ templateId: null })} className="hover:text-foreground">
+              color & font: {slideOptions.templateId}
+              <button type="button" aria-label="clear color & font choice" onClick={() => setSlideOptions({ templateId: null })} className="hover:text-foreground">
                 <X className="size-3" aria-hidden />
               </button>
             </span>
           ) : null}
         </>
       )}
-      <span className="text-xs text-muted">Standard berhenti di outline untuk pilih template · Enter mengirim</span>
+      <span className="text-xs text-muted">Standard pauses at the outline to pick a template · Enter sends</span>
     </>
   )
 }

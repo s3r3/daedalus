@@ -29,7 +29,7 @@ function tierClass(tier: string): string {
 
 function toBibtex(sources: ResearchSourceView[]): string {
   return sources.map((s, i) => {
-    const key = `sumber${i + 1}${s.year ?? ''}`.replace(/[^a-zA-Z0-9]/g, '')
+    const key = `source${i + 1}${s.year ?? ''}`.replace(/[^a-zA-Z0-9]/g, '')
     const lines = [`@misc{${key},`]
     if (s.authors?.length) lines.push(`  author = {${s.authors.join(' and ')}},`)
     lines.push(`  title = {${s.title}},`)
@@ -78,17 +78,17 @@ export function ResearchSourcesPanel() {
   const setPreviewSourceId = useDaedalusStore((state) => state.setResearchPreviewSourceId)
 
   if (!report) return null
-  const base = (report.reportId || 'riset').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'riset'
+  const base = (report.reportId || 'research').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'research'
 
   return (
     <section
       className="rounded-md border border-line bg-surface p-2"
       data-testid="research-sources-panel"
-      aria-label="Sumber"
+      aria-label="Sources"
     >
       <div className="mb-1 flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Sumber ({report.sources.length})
+          Sources ({report.sources.length})
         </h3>
         <div className="flex gap-1">
           <button
@@ -96,7 +96,7 @@ export function ResearchSourcesPanel() {
             data-testid="research-export-bibtex"
             onClick={() => download(`${base}.bib`, toBibtex(report.sources), 'application/x-bibtex')}
             className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs hover:border-primary"
-            title="Export BibTeX — import ke Zotero/Mendeley"
+            title="Export BibTeX — import into Zotero/Mendeley"
           >
             <Download className="size-3" aria-hidden /> BibTeX
           </button>
@@ -105,7 +105,7 @@ export function ResearchSourcesPanel() {
             data-testid="research-export-ris"
             onClick={() => download(`${base}.ris`, toRis(report.sources), 'application/x-research-info-systems')}
             className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs hover:border-primary"
-            title="Export RIS — import ke Zotero/Mendeley"
+            title="Export RIS — import into Zotero/Mendeley"
           >
             <Download className="size-3" aria-hidden /> RIS
           </button>
@@ -132,7 +132,7 @@ export function ResearchSourcesPanel() {
                   title={s.credibility.detail ?? ''}
                 >
                   {TIER_LABEL[s.credibility.tier] ?? s.credibility.tier}
-                  {s.credibility.verified ? '' : ' (terdeteksi)'}
+                  {s.credibility.verified ? '' : ' (detected)'}
                 </span>
               </div>
               <button
@@ -140,7 +140,7 @@ export function ResearchSourcesPanel() {
                 onClick={() => setPreviewSourceId(s.id)}
                 data-testid="research-source-open"
                 className="mt-0.5 block w-full truncate text-left text-primary underline-offset-2 hover:underline"
-                title={`${s.url} — klik untuk preview di panel tengah`}
+                title="Click to preview in the center panel"
               >
                 {s.title}
               </button>
@@ -152,7 +152,7 @@ export function ResearchSourcesPanel() {
         })}
       </ul>
       <details className="mt-1" data-testid="research-bibliography">
-        <summary className="cursor-pointer text-xs text-primary">Daftar pustaka (sekali klik)</summary>
+        <summary className="cursor-pointer text-xs text-primary">Bibliography (one click)</summary>
         <div className="mt-1 flex flex-col gap-2">
           <div>
             <p className="text-xs uppercase text-muted">APA</p>
