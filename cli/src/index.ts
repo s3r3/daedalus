@@ -307,7 +307,8 @@ export function formatEvent(event: Omit<Event, "seq" | "ts">): string {
       return `${dim(`thinking · ${shown}`)}\n`;
     }
     case "LOOP_WARNING": {
-      const p = event.payload as { tool?: string; repeats?: number; suppressed?: boolean };
+      const p = event.payload as { tool?: string; repeats?: number; suppressed?: boolean; detail?: string };
+      if (p.detail) return `${paint(palette.warning, "↻")} ${p.detail}\n`;
       return `${paint(palette.warning, "↻")} Loop warning: ${p.tool ?? "tool"} repeated ${p.repeats ?? 0}×${p.suppressed ? " — further repeats suppressed" : ""}\n`;
     }
     case "HOOK_EXECUTED": {

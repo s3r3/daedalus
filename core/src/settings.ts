@@ -49,7 +49,7 @@ export type Settings = {
    * in the type so older settings literals keep loading; loadSettings
    * always sets them.
    */
-  context: { limitTokens: number; condense: boolean; condenseThreshold?: number; taskNotes?: boolean; inputTokenBudget: number; /** Repo map + Plan localization (DAEDALUS_REPO_MAP / DAEDALUS_REPO_MAP_TOKENS, Fase 2.4). Optional in the type so older settings literals keep loading; loadSettings always sets them. */ repoMap?: boolean; repoMapTokenBudget?: number; /** Schema memory retrieval injection + memory tools (DAEDALUS_SCHEMA_MEMORY / DAEDALUS_SCHEMA_MEMORY_TOKENS, Fase 2.5). Optional in the type like repoMap. */ schemaMemory?: boolean; schemaMemoryTokenBudget?: number };
+  context: { limitTokens: number; condense: boolean; condenseThreshold?: number; taskNotes?: boolean; inputTokenBudget: number; /** Repetition circuit breaker: consecutive identical/near-identical text-only responses that stop the task as stalled (DAEDALUS_REPETITION_THRESHOLD, default 3; 0 disables). Optional in the type so older settings literals keep loading; loadSettings always sets it. */ repetitionThreshold?: number; /** Per-task token cap, metered on harness input estimate + output (DAEDALUS_TASK_TOKEN_CAP, default 200000; 0 disables; warning at 80%). Optional in the type like repetitionThreshold. */ taskTokenCap?: number; /** Repo map + Plan localization (DAEDALUS_REPO_MAP / DAEDALUS_REPO_MAP_TOKENS, Fase 2.4). Optional in the type so older settings literals keep loading; loadSettings always sets them. */ repoMap?: boolean; repoMapTokenBudget?: number; /** Schema memory retrieval injection + memory tools (DAEDALUS_SCHEMA_MEMORY / DAEDALUS_SCHEMA_MEMORY_TOKENS, Fase 2.5). Optional in the type like repoMap. */ schemaMemory?: boolean; schemaMemoryTokenBudget?: number };
   /**
    * Hard tool-output caps + spill files: over-cap results enter the model
    * context head+tail with the full text saved under the task store
@@ -224,7 +224,9 @@ export function loadSettings(env: Env = process.env): Settings {
       repoMapTokenBudget: positiveIntOrDefault(env.DAEDALUS_REPO_MAP_TOKENS, 1200, "DAEDALUS_REPO_MAP_TOKENS"),
       schemaMemory: parseBoolean(env.DAEDALUS_SCHEMA_MEMORY, true, "DAEDALUS_SCHEMA_MEMORY"),
       schemaMemoryTokenBudget: positiveIntOrDefault(env.DAEDALUS_SCHEMA_MEMORY_TOKENS, 800, "DAEDALUS_SCHEMA_MEMORY_TOKENS"),
-      inputTokenBudget: positiveIntOrDefault(env.DAEDALUS_INPUT_TOKEN_BUDGET, 100_000, "DAEDALUS_INPUT_TOKEN_BUDGET"),
+      inputTokenBudget: nonNegativeIntOrDefault(env.DAEDALUS_INPUT_TOKEN_BUDGET, 100_000, "DAEDALUS_INPUT_TOKEN_BUDGET"),
+      repetitionThreshold: parseRepetitionThreshold(env.DAEDALUS_REPETITION_THRESHOLD),
+      taskTokenCap: nonNegativeIntOrDefault(env.DAEDALUS_TASK_TOKEN_CAP, 200_000, "DAEDALUS_TASK_TOKEN_CAP"),
     },
     toolOutput: {
       maxChars: positiveIntOrDefault(env.DAEDALUS_TOOL_OUTPUT_MAX_CHARS, TOOL_OUTPUT_MAX_CHARS, "DAEDALUS_TOOL_OUTPUT_MAX_CHARS"),
@@ -407,6 +409,31 @@ function positiveIntOrDefault(value: string | undefined, fallback: number, name:
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
     throw new Error(`Invalid ${name}: ${value} (expected a positive integer)`);
+  }
+  return parsed;
+}
+
+/** Non-negative-integer setting with a default; 0 is meaningful (disabled) for the token budgets/cap. */
+function nonNegativeIntOrDefault(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`Invalid ${name}: ${value} (expected a non-negative integer; 0 disables)`);
+  }
+  return parsed;
+}
+
+/**
+ * `DAEDALUS_REPETITION_THRESHOLD`: consecutive identical/near-identical
+ * text-only responses that trip the repetition circuit breaker.
+ * Default 3; 0 disables; 1 is rejected (it would stop every task on
+ * its first answer).
+ */
+function parseRepetitionThreshold(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") return 3;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed === 1 || parsed < 0) {
+    throw new Error(`Invalid DAEDALUS_REPETITION_THRESHOLD: ${value} (expected 0 to disable, or an integer >= 2; default 3)`);
   }
   return parsed;
 }

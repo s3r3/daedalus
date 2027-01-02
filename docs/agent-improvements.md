@@ -300,7 +300,7 @@ serve, the record is forgotten and the file is served fresh. The event
 log keeps the raw result and flags the stub additively
 (`unchanged_stub`).
 
-## 10. Loop breaker, stall backstop, input-token budget
+## 10. Loop breaker, stall backstop, input-token budget, repetition/token-burn circuit breaker
 
 Identical calls (tool + canonicalized args) are counted across the
 whole task, not just a sliding window: **warn at 3** (with a specific
@@ -324,6 +324,39 @@ hard-pause stops and to the per-task **input-token budget**
 (`DAEDALUS_INPUT_TOKEN_BUDGET`, default 100,000 provider-reported or
 harness-estimated input tokens), which stops a runaway task with the
 spend stated instead of letting it burn unbounded turns.
+
+The tool-call guard cannot see identical assistant TEXT. A live Zed
+GUI run via ACP (2027-01-02) repeated the same answer dozens of times
+on a trivial task and burned ~260k tokens before `max_turn_requests`
+ended it. The repetition circuit breaker
+(`core/src/agent/repetition-breaker.ts`) therefore watches normalized
+hashes (NFKC, lowercase, punctuation/whitespace collapsed) of three
+shapes: the same or near-identical (word-set Jaccard ≥ 0.85) text-only
+response `DAEDALUS_REPETITION_THRESHOLD` times in a row (default **3**;
+responses carrying tool calls are exempt — a repeated preamble before
+different calls is normal work), the same long chunk repeated
+threshold + 2 times inside one response, and the same normalized tool
+call (whitespace-variant args included) threshold + 3 times
+consecutively — past the warn/suppress/hard-pause ladder above, which
+keeps owning exact repeats and the user's continue choice. Tripping
+stops the task as **stalled** (`repetition_stalled`, reported partial
+with the reason as evidence, canonical status label `stalled`), emits
+`LOOP_WARNING` + `TASK_STALLED`, and writes the reason (hash + streak,
+never raw model text) to the hash-chained audit log. `0` disables it.
+Any different response/call resets the streak, so normal varying
+output never trips.
+
+On top of that, a per-task token cap
+(`DAEDALUS_TASK_TOKEN_CAP`, default **200,000**, `0` disables) meters
+cumulative harness-estimated input plus provider-reported (or
+estimated) output tokens — the same honest meter as the input budget,
+since relay endpoints bill for prompt tokens this harness never sent.
+At 80% a visible warning lands in Web/CLI/ACP; at 100% the task stops
+cleanly as `budget_exhausted` with the spend stated and an audit-log
+entry. The 100k input-only budget still applies underneath; raise the
+cap too when raising the input budget. Both budgets and the threshold
+are env-configurable as documented in the settings table below
+(`DAEDALUS_INPUT_TOKEN_BUDGET=0` now disables the input budget too).
 
 Parsed tool-call arguments are validated against the tool's schema
 before dispatch (and before they can enter history): a malformed call —
@@ -352,4 +385,6 @@ silence.
 | `DAEDALUS_HELPER_MODEL` | unset | Cheap model used only to title tasks |
 | `DAEDALUS_OUTPUT_COMPRESSION` | on | `off` disables semantic filtering of `run_command` output (caps+spill still apply) |
 | `DAEDALUS_TAILOR_EARLY_ESCALATION` | on | `off` disables pinning a looping task to the strongest pool model (directive + fail-fast remain) |
-| `DAEDALUS_INPUT_TOKEN_BUDGET` | `100000` | Per-task input-token budget; crossing it stops the task as partial with the spend stated |
+| `DAEDALUS_INPUT_TOKEN_BUDGET` | `100000` | Per-task input-token budget; crossing it stops the task as partial with the spend stated; `0` disables |
+| `DAEDALUS_REPETITION_THRESHOLD` | `3` | Consecutive identical/near-identical text-only responses that stop the task as stalled (`repetition_stalled`); `0` disables, minimum 2 |
+| `DAEDALUS_TASK_TOKEN_CAP` | `200000` | Per-task token cap (metered input estimate + output); warning at 80%, clean `budget_exhausted` stop at 100%; `0` disables |

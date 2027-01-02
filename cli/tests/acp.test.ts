@@ -62,6 +62,14 @@ describe('Fase 3.6 ACP CLI', () => {
     expect(acpToolKind('mystery')).toBe('other')
   })
 
+  test('circuit-breaker LOOP_WARNING detail is surfaced to the editor', () => {
+    const state = { streamedText: '', messageSeq: 0 }
+    const warning = { seq: 1, task_id: 't', type: 'LOOP_WARNING' as const, payload: { tool: '', repeats: 3, suppressed: true, kind: 'repetition_breaker', detail: 'Macet: jawaban yang sama diulang 3 kali berturut-turut' }, ts: '' }
+    expect(acpUpdatesForEvent(warning, state)).toMatchObject([{ sessionUpdate: 'agent_message_chunk', content: { text: expect.stringContaining('Macet:') } }])
+    const bare = { ...warning, payload: { tool: 'read_file', repeats: 3, suppressed: false } }
+    expect(acpUpdatesForEvent(bare, state)).toEqual([])
+  })
+
   test('stop reason mapping: cancelled is client-cancel only, failures are errors', () => {
     expect(acpStopReason('success', false)).toBe('end_turn')
     expect(acpStopReason('partial', false)).toBe('end_turn')

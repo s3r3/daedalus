@@ -18,6 +18,8 @@ import { DefaultContextManager, condenseToolOutputs, contextMeter, presentationC
 import { clearedStatsInMessages, type ToolCallInfo } from './tool-result-clearing.ts';
 import { loadTaskNotes, recordToolCallInNotes, renderTaskNotes, saveTaskNotes, taskNotesEmpty, type TaskNotes } from './task-notes.ts';
 import { LoopGuard, REPEAT_SUPPRESSED_OUTPUT, loopDirectiveNote, loopGuidanceNote, toolCallSignature } from './loop-guard.ts';
+import { DEFAULT_REPETITION_THRESHOLD, RepetitionBreaker, TaskTokenCap, type RepetitionObservation } from './repetition-breaker.ts';
+import { AuditLog } from '../audit-log.ts';
 import { toolCallParseErrorOutput, validateToolCallArguments } from './tool-call-validation.ts';
 import { handleObservation } from './observation.ts';
 import { resolveToolOutputLimits, shapeToolOutput, writeSpillFile, type ToolOutputLimits } from './tool-output.ts';
@@ -194,6 +196,25 @@ export type AgentLoopOptions = {
    */
   tokenBudget?: TokenBudget;
   /**
+   * Repetition circuit breaker (agent/repetition-breaker.ts): the same
+   * (or near-identical) text-only assistant response this many times in
+   * a row — or a repeated long chunk inside one response, or the same
+   * normalized tool call past the warn/suppress/hard-pause ladder —
+   * stops the task as stalled (`repetition_stalled`) instead of
+   * burning turns to max_iterations. Default 3; 0 disables. The
+   * runtime wires DAEDALUS_REPETITION_THRESHOLD.
+   */
+  repetitionThreshold?: number;
+  /**
+   * Per-task token cap, metered on the harness input estimate plus
+   * provider-reported (or estimated) output tokens: a visible warning
+   * at 80%, a clean `budget_exhausted` stop at 100%. Default 200,000;
+   * 0 disables. The runtime wires DAEDALUS_TASK_TOKEN_CAP. Distinct
+   * from `tokenBudget` (an explicit per-run provider-reported budget)
+   * and `inputTokenBudget` (input-only, tighter).
+   */
+  taskTokenCap?: number;
+  /**
    * Per-run tool permission overrides (settings layer): deny → hard
    * denial at the loop gate; ask → the approval question is forced even
    * where the mode/auto-approve would auto-allow; allow → the question
@@ -275,6 +296,11 @@ export class AgentLoop {
   readonly #qualityEscalation: boolean;
   readonly #earlyEscalation: boolean;
   readonly #inputTokenBudget: number;
+  readonly #repetitionThreshold: number;
+  readonly #taskTokenCap: number;
+  /** Per-task repetition breakers + token-cap trackers (closing step 1). */
+  readonly #repetitionBreakers = new Map<string, RepetitionBreaker>();
+  readonly #tokenCaps = new Map<string, TaskTokenCap>();
   readonly #questionGate: boolean;
   readonly #onLoopHardPause?: AgentLoopOptions['onLoopHardPause'];
   readonly #noticesFor?: (taskId: string) => string[];
@@ -457,6 +483,8 @@ export class AgentLoop {
     this.#qualityEscalation = options.qualityEscalation !== false;
     this.#earlyEscalation = options.earlyEscalation === true;
     this.#inputTokenBudget = typeof options.inputTokenBudget === 'number' && options.inputTokenBudget > 0 ? Math.floor(options.inputTokenBudget) : 0;
+    this.#repetitionThreshold = options.repetitionThreshold === undefined ? DEFAULT_REPETITION_THRESHOLD : options.repetitionThreshold;
+    this.#taskTokenCap = options.taskTokenCap === undefined ? 0 : options.taskTokenCap;
     this.#questionGate = options.questionGate === true;
     this.#onLoopHardPause = options.onLoopHardPause;
     this.#noticesFor = options.noticesFor;
@@ -536,6 +564,8 @@ export class AgentLoop {
       this.#seenObservations.delete(spec.id);
       this.#inputTokens.delete(spec.id);
       this.#hardStops.delete(spec.id);
+      this.#repetitionBreakers.delete(spec.id);
+      this.#tokenCaps.delete(spec.id);
     }
   }
 
@@ -1000,6 +1030,70 @@ export class AgentLoop {
           });
         }
       }
+      // Per-task token cap (closing step 1): cumulative metered tokens
+      // — harness input estimate (same honest meter as above) plus
+      // provider-reported output, estimated from the response text
+      // when the provider reports no usage. Warning once at 80% so
+      // the burn is visible in UI/CLI before the stop; at 100% the
+      // task stops cleanly as budget_exhausted at the loop top (the
+      // crossing response still processes, exactly like the budgets
+      // above, and a completed task is never failed after the fact).
+      {
+        const outputTokens = typeof response.usage?.completion_tokens === 'number'
+          ? response.usage.completion_tokens
+          : Math.ceil(((typeof response.message.content === 'string' ? response.message.content.length : 0)
+            + JSON.stringify(response.message.tool_calls ?? []).length) / 4);
+        const cap = this.#tokenCapFor(state.id).observe(meter.context_estimate_tokens + outputTokens);
+        if (cap.warning) {
+          await this.#emit(state.id, turnId, 'LOOP_WARNING', {
+            tool: '',
+            repeats: 0,
+            suppressed: false,
+            kind: 'token_cap_warning',
+            tokens_used: cap.total,
+            budget: cap.cap,
+            detail: `Peringatan batas token task: ${cap.total}/${cap.cap} token terpakai (≥80%); task akan dihentikan pada ${cap.cap} token (DAEDALUS_TASK_TOKEN_CAP)`,
+          });
+        }
+        if (cap.exceeded && !this.#hardStops.has(state.id)) {
+          const detail = `Batas token task tercapai: ${cap.total}/${cap.cap} token terpakai pada task ini (DAEDALUS_TASK_TOKEN_CAP); dihentikan sebelum membakar lebih banyak`;
+          await this.#emit(state.id, turnId, 'LOOP_WARNING', {
+            tool: '',
+            repeats: 0,
+            suppressed: false,
+            kind: 'token_cap',
+            tokens_used: cap.total,
+            budget: cap.cap,
+            detail,
+          });
+          this.#auditCircuitBreaker(state.id, 'task.token_cap', { reason: 'budget_exhausted', tokens_used: cap.total, cap: cap.cap });
+          this.#hardStops.set(state.id, { reason: 'budget_exhausted', detail });
+        }
+      }
+      // Repetition circuit breaker (closing step 1): identical or
+      // near-identical TEXT-ONLY responses in a row. Responses with
+      // tool calls are exempt here (a repeated preamble before
+      // different calls is normal work; identical calls are watched
+      // in #prepareToolCall). Tripping ends the task as stalled at
+      // the loop top instead of bouncing the same answer until
+      // max_iterations — the Zed/ACP incident burned ~260k tokens
+      // exactly this way.
+      if (!response.message.tool_calls?.length && typeof response.message.content === 'string') {
+        const observation = this.#breakerFor(state.id).observeResponse(response.message.content);
+        if (observation?.tripped && !this.#hardStops.has(state.id)) {
+          const detail = await this.#tripRepetitionBreaker(state, turnId, observation);
+          return { ...state, mode: turnMode, turns: (state.turns ?? 0) + 1, last_error: undefined, last_observation: detail };
+        }
+        if (observation && observation.streak === observation.threshold - 1) {
+          await this.#emit(state.id, turnId, 'LOOP_WARNING', {
+            tool: '',
+            repeats: observation.streak,
+            suppressed: false,
+            kind: 'repetition_warning',
+            detail: `Peringatan pengulangan: jawaban yang sama persis/nyaris sama ${observation.streak} kali berturut-turut; satu pengulangan lagi menghentikan task sebagai macet (DAEDALUS_REPETITION_THRESHOLD=${observation.threshold})`,
+          });
+        }
+      }
     } catch (error) {
       // A Stop press aborts the in-flight model call via the task's
       // AbortController: the provider surfaces that as a failure
@@ -1298,6 +1392,25 @@ export class AgentLoop {
     turnId: string,
   ): Promise<{ result: ToolResult } | { execute: true }> {
     await this.#emit(state.id, turnId, 'TOOL_CALL_STARTED', { call });
+    // Repetition circuit breaker, tool-call shape (closing step 1):
+    // the same NORMALIZED call consecutively past the warn/suppress/
+    // hard-pause ladder below (threshold + 3; default 6). Exact
+    // repeats still get the ladder and the user's hard-pause choice
+    // first; whitespace-variant repeats that evade the ladder's exact
+    // signature stop here as stalled instead of burning turns.
+    const repetition = this.#breakerFor(state.id).observeToolCall(call.tool, call.args);
+    if (repetition?.tripped && !this.#hardStops.has(state.id)) {
+      const detail = await this.#tripRepetitionBreaker(state, turnId, repetition, call.tool);
+      return {
+        result: {
+          call_id: call.id,
+          status: 'denied' as const,
+          output: detail,
+          truncated: false,
+          meta: { tool: call.tool, mode: turnMode, reason: 'repetition_stalled', repeats: repetition.streak, mutating: false },
+        },
+      };
+    }
     // Anti-loop guard: the 3rd identical (or same-path) call warns
     // (guidance is injected into the next request); further duplicates are
     // suppressed with a cached-repeat result instead of being executed
@@ -1366,6 +1479,7 @@ export class AgentLoop {
       }
       if (decision === 'continue') {
         guard.resetCall(call.tool, call.args);
+        this.#breakerFor(state.id).resetToolStreak();
         callCounts.delete(signature);
         this.#countsFor(this.#suppressCounts, state.id).delete(signature);
         this.#stalls.set(state.id, 0);
@@ -1905,6 +2019,74 @@ export class AgentLoop {
         },
       };
     }
+  }
+
+  #breakerFor(taskId: string): RepetitionBreaker {
+    let breaker = this.#repetitionBreakers.get(taskId);
+    if (!breaker) {
+      breaker = new RepetitionBreaker(this.#repetitionThreshold);
+      this.#repetitionBreakers.set(taskId, breaker);
+    }
+    return breaker;
+  }
+
+  #tokenCapFor(taskId: string): TaskTokenCap {
+    let cap = this.#tokenCaps.get(taskId);
+    if (!cap) {
+      cap = new TaskTokenCap(this.#taskTokenCap);
+      this.#tokenCaps.set(taskId, cap);
+    }
+    return cap;
+  }
+
+  /** Audit-log a circuit-breaker stop (hash + counts only, never raw model text). Never blocks the stop. */
+  #auditCircuitBreaker(taskId: string, type: string, detail: Record<string, unknown>): void {
+    try {
+      new AuditLog(this.#store.root).append({ type, task_id: taskId, detail });
+    } catch { /* audit must never block execution */ }
+  }
+
+  /**
+   * Trip the repetition breaker: visible LOOP_WARNING + canonical
+   * TASK_STALLED event (the server's persisted-stalled overlay reads
+   * it), audit-log entry with the reason, and a hard stop the loop
+   * top applies as `repetition_stalled` (reported partial, status
+   * label stalled). Returns the human detail.
+   */
+  async #tripRepetitionBreaker(state: TaskState, turnId: string, observation: RepetitionObservation, tool?: string): Promise<string> {
+    const what = observation.kind === 'tool_call'
+      ? `panggilan alat yang sama (${tool ?? 'tool'})`
+      : observation.kind === 'chunk'
+        ? 'potongan jawaban yang sama di dalam satu respons'
+        : 'jawaban yang sama persis/nyaris sama';
+    const detail = `Macet: ${what} diulang ${observation.streak} kali berturut-turut tanpa kemajuan; dihentikan oleh pemutus pengulangan agar tidak membakar token (DAEDALUS_REPETITION_THRESHOLD=${this.#repetitionThreshold})`;
+    await this.#emit(state.id, turnId, 'LOOP_WARNING', {
+      tool: tool ?? '',
+      repeats: observation.streak,
+      suppressed: true,
+      kind: 'repetition_breaker',
+      repetition_kind: observation.kind,
+      hash: observation.hash,
+      detail,
+    });
+    await this.#emit(state.id, turnId, 'TASK_STALLED', {
+      reason: 'repetition_stalled',
+      repetition_kind: observation.kind,
+      streak: observation.streak,
+      threshold: observation.threshold,
+      hash: observation.hash,
+      message: detail,
+    });
+    this.#auditCircuitBreaker(state.id, 'task.repetition_breaker', {
+      reason: 'repetition_stalled',
+      repetition_kind: observation.kind,
+      streak: observation.streak,
+      threshold: observation.threshold,
+      hash: observation.hash,
+      ...(tool ? { tool } : {}),
+    });
+    this.#hardStops.set(state.id, { reason: 'repetition_stalled', detail });
+    return detail;
   }
 
   #guardFor(state: TaskState): LoopGuard {

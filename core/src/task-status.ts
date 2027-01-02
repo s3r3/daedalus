@@ -47,6 +47,11 @@ const ACTIVE = new Set(['created', 'pending', 'active', 'running']);
 export function deriveTaskStatusLabel(input: TaskStatusInput): TaskStatusLabel {
   const status = input.status ?? '';
   const outcome = input.outcome ?? '';
+  // A task the harness stopped for repeating itself is stalled, not a
+  // generic partial/failed: the repetition breaker (and the older
+  // stall/hard-pause stops) name exactly that state. This wins over
+  // the partial outcome the runtime reports for these stops.
+  if (input.lastError === 'repetition_stalled' || input.lastError === 'no_progress' || input.lastError === 'loop_hard_pause') return 'stalled';
   // Terminal first: a finished task is never "waiting" or "running",
   // whatever stale counters say. The report outcome is more specific
   // than the coarse state status: runners persist status 'done' even

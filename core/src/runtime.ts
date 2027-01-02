@@ -224,6 +224,10 @@ export type TaskRunnerOptions = {
   earlyEscalation?: boolean;
   /** Per-task input-token budget; 0 disables. Defaults to settings.context.inputTokenBudget (100k). */
   inputTokenBudget?: number;
+  /** Repetition circuit-breaker threshold; 0 disables. Defaults to settings.context.repetitionThreshold (3). */
+  repetitionThreshold?: number;
+  /** Per-task token cap (metered input estimate + output); 0 disables. Defaults to settings.context.taskTokenCap (200k). */
+  taskTokenCap?: number;
   /** Hard-pause decision seam (tests); production asks the user via the question broker. */
   onLoopHardPause?: (info: { taskId: string; tool: string; repeats: number; signature: string }) => Promise<'continue' | 'stop'>;
   /** Strong-model review gate (tailor suite). Defaults to settings.tailor.reviewGate (off). */
@@ -1256,6 +1260,8 @@ export class TaskRunner {
     const qualityEscalation = this.#options.qualityEscalation ?? (this.#settings.tailor?.qualityEscalation !== false);
     const earlyEscalation = this.#options.earlyEscalation ?? (this.#settings.tailor?.earlyEscalation !== false);
     const inputTokenBudget = this.#options.inputTokenBudget ?? this.#settings.context?.inputTokenBudget ?? 100_000;
+    const repetitionThreshold = this.#options.repetitionThreshold ?? this.#settings.context?.repetitionThreshold ?? 3;
+    const taskTokenCap = this.#options.taskTokenCap ?? this.#settings.context?.taskTokenCap ?? 200_000;
     const questionGate = effectiveOptions.questionGate ?? this.#options.questionGate ?? this.#settings.questionGate;
     // Loop-breaker hard pause: ask the user (question card) whether the
     // stuck task should continue differently or stop. Any non-answer
@@ -1382,6 +1388,8 @@ export class TaskRunner {
       qualityEscalation,
       earlyEscalation,
       inputTokenBudget,
+      repetitionThreshold,
+      taskTokenCap,
       questionGate,
       // Execute-the-plan step-lock: with an approved tasks.md pinned,
       // the executor's checklist IS the document's items, in order.
@@ -1693,7 +1701,7 @@ export class TaskRunner {
             const payload = e.payload as { reason?: string; from_model?: string; to_model?: string };
             return `tailor early escalation: ${payload.reason ?? 'loop'} — pinned to strong model ${payload.to_model ?? 'unknown'} for the rest of the task${payload.from_model ? ` (from ${payload.from_model})` : ''}`;
           }),
-        ...(outcome === 'partial' && ['no_progress', 'loop_hard_pause', 'input_token_budget', 'budget_exhausted'].includes(state.last_error ?? '') && state.last_observation
+        ...(outcome === 'partial' && ['no_progress', 'loop_hard_pause', 'input_token_budget', 'budget_exhausted', 'repetition_stalled'].includes(state.last_error ?? '') && state.last_observation
           ? [state.last_observation]
           : []),
         ...this.#validationEvidence(validation),
@@ -2376,6 +2384,8 @@ export class TaskRunner {
       qualityEscalation: this.#options.qualityEscalation,
       earlyEscalation: this.#options.earlyEscalation,
       inputTokenBudget: this.#options.inputTokenBudget,
+      repetitionThreshold: this.#options.repetitionThreshold,
+      taskTokenCap: this.#options.taskTokenCap,
       onLoopHardPause: this.#options.onLoopHardPause,
       reviewGate: this.#options.reviewGate,
       reviewProviderFor: this.#options.reviewProviderFor,
@@ -3005,7 +3015,7 @@ export class TaskRunner {
       // budget, provider-reported token budget): the task stopped before
       // burning more turns — partial with the stop detail as evidence,
       // never a plain failure.
-      if (['no_progress', 'loop_hard_pause', 'input_token_budget', 'budget_exhausted'].includes(state.last_error ?? '')) return 'partial';
+      if (['no_progress', 'loop_hard_pause', 'input_token_budget', 'budget_exhausted', 'repetition_stalled'].includes(state.last_error ?? '')) return 'partial';
       return state.last_error !== undefined && STOP_REASONS.has(state.last_error) ? 'stopped' : 'failed';
     }
     return validation !== undefined ? 'partial' : 'stopped';
