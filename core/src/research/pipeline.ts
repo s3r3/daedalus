@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { LLMProvider } from '../providers/llm/types.ts';
 import { MAX_STAGE_ATTEMPTS, structuredCall } from '../sheets/pipeline.ts';
+import { injectionEchoIssues, wrapUntrustedSource } from '../agent/untrusted.ts';
 import { classifyResearchIntent, generateResearchPlan, type ResearchIntent } from './plan.ts';
 import { runVerifyGate, type EvidenceEntry, type VerifyGateResult } from './verify.ts';
 import { assessCredibility, defaultCredibilityFetch, type CredibilityFetcher } from './credibility.ts';
@@ -340,7 +341,7 @@ export async function verifyStage(
       `Brief language: ${language}. Extract claims in ${language === 'id' ? 'Indonesian' : 'English'}.`,
       '',
       'EVIDENCE:',
-      evidenceText,
+      wrapUntrustedSource(evidenceText),
     ].join('\n'),
     (value) => validateExtracted(value, knownIds),
     signal,
@@ -459,9 +460,16 @@ export async function synthesizeStage(
       `Language: ${args.language}`,
       '',
       'VERIFIED CLAIMS (the only facts you may use):',
-      claimsText,
+      wrapUntrustedSource(claimsText),
     ].join('\n'),
-    (value) => validateSynthesized(value, claimIds, sourceIds),
+    (value) => {
+      const verdict = validateSynthesized(value, claimIds, sourceIds);
+      if (!verdict.ok) return verdict;
+      const echoIssues = injectionEchoIssues(
+        [verdict.value.summary, ...verdict.value.sections.map((s) => s.title), ...verdict.value.limitations].join('\n'),
+      );
+      return echoIssues.length > 0 ? { ok: false, issues: echoIssues } : verdict;
+    },
     signal,
   );
 }
