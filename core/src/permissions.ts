@@ -288,10 +288,17 @@ export function evaluatePermission(input: PermissionInput): PermissionEvaluation
   if (runDecision === 'ask') return ask('per-run tool rules require approval');
   if (input.hostDecision === 'ask') return ask('host approval policy requires approval');
 
-  // 5. Allow rules downgrade the mode baseline (pre-1.4 behaviour).
+  // 5. Allow rules downgrade the mode baseline (pre-1.4 behaviour) —
+  // except the host seam: it carries host DEFAULTS (the server's per-type
+  // approval prefs, all-auto out of the box), and a default must never
+  // silently downgrade the user's explicit per-task Manual mode, whose
+  // whole contract is "every edit and command needs approval". Found
+  // live (closing Step 4): Manual + write_file ran with no approval and
+  // no waiting-approval label because hostDecision 'auto' won here.
+  // Explicit user/run allow rules still downgrade, as documented.
   if (userDecision === 'allow') return auto('allowed by user permission policy');
   if (runDecision === 'allow') return auto('allowed by per-run tool rules');
-  if (input.hostDecision === 'auto') return auto('allowed by host approval policy');
+  if (input.hostDecision === 'auto' && input.mode !== 'manual') return auto('allowed by host approval policy');
 
   // 6. Mode baseline matrix.
   if (planWrite) return auto('plan document under .daedalus/plans/**');

@@ -208,7 +208,12 @@ export function approvalPreviewLine(payload: {
     const shown = lines.slice(0, 24).join("\n");
     line = `edit ${preview.path}\n${shown}${lines.length > 24 ? `\n… (${lines.length - 24} more lines)` : ""}`;
   } else if (preview.kind === "args") {
-    line = `${payload.key?.tool ?? "tool"} ${JSON.stringify(preview.args ?? {})}`;
+    // MCP pin ask (DAEDALUS_MCP_PIN_MODE=ask): say what changed and what
+    // approving does, instead of dumping raw hash JSON at the user.
+    const args = (preview.args ?? {}) as { server?: string; tool?: string; new_description?: string };
+    line = payload.key?.tool?.startsWith("mcp_pin:") && args.server && args.tool
+      ? `MCP tool ${args.server}/${args.tool} description changed since first trusted — new description: ${JSON.stringify(args.new_description ?? "")}\n  approve (a) re-pins it; deny (d) keeps the tool blocked`
+      : `${payload.key?.tool ?? "tool"} ${JSON.stringify(preview.args ?? {})}`;
   }
   if (!line) return undefined;
   // Fase 1.4: show why approval is needed plus the exact argv/cwd/paths/
@@ -286,6 +291,49 @@ function askLine(rl: ReturnType<typeof createInterface>, prompt: string): Promis
     rl.once("close", () => done(null));
     rl.question(prompt, (answer) => done(answer));
   });
+}
+
+/**
+ * Pending approval/question counts from a task's persisted event log —
+ * the CLI has no live broker, so `daedalus tasks` derives waiting-*
+ * labels from APPROVAL_REQUESTED/DECIDED and QUESTION_REQUESTED/ANSWERED
+ * pairs (by approval/question id, legacy composite key as fallback).
+ * Without this the CLI list read "running" while the Web/server read
+ * waiting-approval/waiting-answer for the same task (closing Step 4).
+ */
+export function pendingCountsFromEvents(events: ReadonlyArray<{ type: string; payload?: unknown }>): { pendingApprovals: number; pendingQuestions: number } {
+  const decided = new Set<string>();
+  const answered = new Set<string>();
+  for (const event of events) {
+    const payload = (event.payload ?? {}) as {
+      approval_id?: string;
+      question_id?: string;
+      key?: { taskId: string; tool: string; action: string; path?: string };
+    };
+    if (event.type === "APPROVAL_DECIDED") {
+      if (payload.approval_id) decided.add(payload.approval_id);
+      if (payload.key) decided.add(`${payload.key.taskId}:${payload.key.tool}:${payload.key.action}:${payload.key.path ?? ""}`);
+    }
+    if (event.type === "QUESTION_ANSWERED" && payload.question_id) answered.add(payload.question_id);
+  }
+  let pendingApprovals = 0;
+  let pendingQuestions = 0;
+  for (const event of events) {
+    const payload = (event.payload ?? {}) as {
+      approval?: { id?: string };
+      question?: { id?: string };
+      key?: { taskId: string; tool: string; action: string; path?: string };
+    };
+    if (event.type === "APPROVAL_REQUESTED") {
+      const byId = payload.approval?.id ? decided.has(payload.approval.id) : false;
+      const byKey = payload.key ? decided.has(`${payload.key.taskId}:${payload.key.tool}:${payload.key.action}:${payload.key.path ?? ""}`) : false;
+      if (!byId && !byKey) pendingApprovals++;
+    }
+    if (event.type === "QUESTION_REQUESTED" && payload.question?.id && !answered.has(payload.question.id)) {
+      pendingQuestions++;
+    }
+  }
+  return { pendingApprovals, pendingQuestions };
 }
 
 export function formatEvent(event: Omit<Event, "seq" | "ts">): string {
@@ -806,7 +854,9 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       let streamOpen = false;
 
       const promptApproval = async (key: PermissionKey, preview?: string): Promise<void> => {
-        rl ??= createInterface({ input: process.stdin });
+        // output wajib: tanpa output, readline tidak pernah mencetak prompt
+        // (approval/question CLI menggantung tanpa teks apa pun — Step 4).
+        rl ??= createInterface({ input: process.stdin, output: process.stdout });
         const answer = await new Promise<string>((resolve) => rl!.question(
           `${paint(palette.warning, "▲ Approval requested: ")} ${bold(key.tool)} ${dim(`[${key.action}] ${key.path ?? ""}`)}${preview ? `\n  ${preview.split("\n").join("\n  ")}` : ""}\n  approve (a) / deny (d) / remember (r)? `,
           resolve,
@@ -816,7 +866,9 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       };
 
       const promptQuestion = async (info: UserQuestionInfo): Promise<void> => {
-        rl ??= createInterface({ input: process.stdin });
+        // output wajib: tanpa output, readline tidak pernah mencetak prompt
+        // (approval/question CLI menggantung tanpa teks apa pun — Step 4).
+        rl ??= createInterface({ input: process.stdin, output: process.stdout });
         const answer = await new Promise<string>((resolve) => rl!.question(
           `${questionPromptText(info)}\n  answer: `,
           resolve,
@@ -1101,9 +1153,12 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       for (const taskId of ids) {
         const state = store.loadState<{ status?: string; last_error?: string; goal?: string; spec?: { goal?: string } }>(taskId);
         const report = store.loadReport<{ outcome?: string }>(taskId);
+        const pending = pendingCountsFromEvents(store.replay(taskId));
         const label = deriveTaskStatusLabel({
           status: state?.status, outcome: report?.outcome, lastError: state?.last_error,
           paused: store.isPauseRequested(taskId),
+          pendingApprovals: pending.pendingApprovals,
+          pendingQuestions: pending.pendingQuestions,
         });
         const goal = state?.spec?.goal ?? state?.goal ?? "";
         process.stdout.write(`${taskId.slice(0, 8)}  ${label.padEnd(17)} ${TASK_STATUS_TEXT[label]}${goal ? ` — ${goal}` : ""}\n`);
