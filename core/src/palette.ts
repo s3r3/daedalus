@@ -20,7 +20,7 @@ export const palette = {
   // uses fgMoreSubtle; there is no separate `muted` role.
   fgBase: '#ecebf0',       // charmtone.sash
   fgSubtle: '#bfbcc8',     // charmtone.smoke
-  fgMoreSubtle: '#858392', // charmtone.squid
+  fgMoreSubtle: '#a6a4b3', // squid lightened for WCAG AA muted text (UAT G30: was #858392, 4.40/3.71:1)
   fgMostSubtle: '#605f6b', // charmtone.oyster
 
   // Surface hierarchy, least to most raised
@@ -131,7 +131,7 @@ export const paletteLight = {
 
   fgBase: '#201f26',
   fgSubtle: '#4d4c57',
-  fgMoreSubtle: '#6b6a75',
+  fgMoreSubtle: '#595863', // darkened for WCAG AA muted text (UAT G30)
   fgMostSubtle: '#a2a0ad',
 
   bgBase: '#fbfbfb',
