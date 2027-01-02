@@ -11,6 +11,7 @@ import {
   answerQuestion,
   applyTaskWorktree,
   createGitCheckpoint,
+  cancelledByFromEvents,
   deriveTaskStatusLabel,
   AuditLog,
   readKillSwitch,
@@ -1153,12 +1154,14 @@ export function buildProgram(deps: CliProgramDeps = {}): Command {
       for (const taskId of ids) {
         const state = store.loadState<{ status?: string; last_error?: string; goal?: string; spec?: { goal?: string } }>(taskId);
         const report = store.loadReport<{ outcome?: string }>(taskId);
-        const pending = pendingCountsFromEvents(store.replay(taskId));
+        const events = store.replay(taskId);
+        const pending = pendingCountsFromEvents(events);
         const label = deriveTaskStatusLabel({
           status: state?.status, outcome: report?.outcome, lastError: state?.last_error,
           paused: store.isPauseRequested(taskId),
           pendingApprovals: pending.pendingApprovals,
           pendingQuestions: pending.pendingQuestions,
+          cancelledBy: cancelledByFromEvents(events),
         });
         const goal = state?.spec?.goal ?? state?.goal ?? "";
         process.stdout.write(`${taskId.slice(0, 8)}  ${label.padEnd(17)} ${TASK_STATUS_TEXT[label]}${goal ? ` — ${goal}` : ""}\n`);

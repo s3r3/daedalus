@@ -176,6 +176,7 @@ import {
   routeByRules,
   translateArtifacts,
   registerSecret,
+  cancelledByFromEvents,
   deriveTaskStatusLabel,
   AuditLog,
   readKillSwitch,
@@ -1750,6 +1751,7 @@ function statusLabelOverlay(ctx: AppContext, lookup: TaskLookup, taskId: string,
       pendingApprovals,
       pendingQuestions,
       stalled: Boolean(ctx.watchdog?.getFlag(taskId)),
+      cancelledBy: cancelledByFromEvents(lookup.store.replay(taskId)),
     }),
   };
 }

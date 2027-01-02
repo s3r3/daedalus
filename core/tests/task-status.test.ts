@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { deriveTaskStatusLabel, TASK_STATUS_TEXT } from '../src/task-status.ts';
+import { cancelledByFromEvents, deriveTaskStatusLabel, TASK_STATUS_TEXT } from '../src/task-status.ts';
 
 describe('canonical task status labels (Fase 4.2)', () => {
   test('active task blocked on user is waiting-*, not running', () => {
@@ -14,6 +14,13 @@ describe('canonical task status labels (Fase 4.2)', () => {
     expect(deriveTaskStatusLabel({ status: 'cancelled' })).toBe('stopped');
     expect(deriveTaskStatusLabel({ status: 'failed', outcome: 'failed', lastError: 'aborted' })).toBe('stopped');
     expect(deriveTaskStatusLabel({ status: 'failed', outcome: 'failed', lastError: 'boom' })).toBe('failed');
+    // 'aborted' conflates user Stop with a model `stop:` reply; the
+    // recorded cancelled_by decides (live closing verify).
+    expect(deriveTaskStatusLabel({ status: 'failed', outcome: 'failed', lastError: 'aborted', cancelledBy: 'user' })).toBe('stopped');
+    expect(deriveTaskStatusLabel({ status: 'failed', outcome: 'failed', lastError: 'aborted', cancelledBy: 'model' })).toBe('failed');
+    expect(deriveTaskStatusLabel({ status: 'failed', outcome: 'failed', lastError: 'aborted', cancelledBy: 'watchdog' })).toBe('stalled');
+    expect(cancelledByFromEvents([{ type: 'TASK_COMPLETED', payload: { cancelled_by: 'model' } }])).toBe('model');
+    expect(cancelledByFromEvents([{ type: 'TASK_STARTED', payload: {} }])).toBeUndefined();
   });
 
   test('terminal outcomes win over stale live counters', () => {

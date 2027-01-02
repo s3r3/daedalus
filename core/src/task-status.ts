@@ -40,7 +40,22 @@ export type TaskStatusInput = {
   pendingApprovals?: number;
   pendingQuestions?: number;
   stalled?: boolean;
+  /** TASK_COMPLETED cancelled_by: 'aborted' alone conflates user Stop
+   * with a model `stop:` reply (live closing verify 2027-01-02: CLI
+   * read "stopped — Stopped by you" for a model decision). */
+  cancelledBy?: 'user' | 'model' | 'watchdog';
 };
+
+/** cancelled_by of the last TASK_COMPLETED event, if recorded. */
+export function cancelledByFromEvents(events: ReadonlyArray<{ type: string; payload?: unknown }>): 'user' | 'model' | 'watchdog' | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event?.type !== 'TASK_COMPLETED') continue;
+    const by = (event.payload as { cancelled_by?: unknown } | undefined)?.cancelled_by;
+    return by === 'user' || by === 'model' || by === 'watchdog' ? by : undefined;
+  }
+  return undefined;
+}
 
 const ACTIVE = new Set(['created', 'pending', 'active', 'running']);
 
@@ -60,6 +75,8 @@ export function deriveTaskStatusLabel(input: TaskStatusInput): TaskStatusLabel {
   // over a bare 'done' instead of being masked by it.
   if (outcome === 'partial' || status === 'partial') return 'partial';
   if (outcome === 'interrupted' || status === 'interrupted') return 'interrupted';
+  if (input.lastError === 'aborted' && input.cancelledBy === 'watchdog') return 'stalled';
+  if (input.lastError === 'aborted' && input.cancelledBy === 'model') return 'failed';
   if (status === 'cancelled' || outcome === 'cancelled' || outcome === 'stopped' || input.lastError === 'aborted') return 'stopped';
   if (outcome === 'failed' || status === 'failed') return 'failed';
   if (outcome === 'success' || status === 'done' || status === 'success') return 'done';
