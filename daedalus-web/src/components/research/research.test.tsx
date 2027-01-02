@@ -232,6 +232,16 @@ describe('ResearchVerifyPanel + ResearchSummaryPanel (right)', () => {
     expect(conflicts.textContent).toContain('Regional only')
   })
 
+  test('handoff to Document carries question, summary, and cited claims into the composer', async () => {
+    useDaedalusStore.getState().setResearchReport(fixtureReport)
+    render(<ResearchReportView />)
+    fireEvent.click(await screen.findByTestId('research-handoff-document'))
+    const state = useDaedalusStore.getState()
+    expect(state.domain).toBe('dokumen')
+    expect(state.composer.goal).toContain('Write a document from this research report')
+    expect(state.composer.goal).toContain('[s1]')
+  })
+
   test('summary panel shows the executive summary', async () => {
     useDaedalusStore.getState().setResearchReport(fixtureReport)
     render(<ResearchSummaryPanel />)

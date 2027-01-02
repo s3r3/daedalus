@@ -260,6 +260,8 @@ function AnalysisInsightView({
 
 export function SheetReportPanel() {
   const mode = useDaedalusStore((state) => state.sheetOptions.mode)
+  const setDomain = useDaedalusStore((state) => state.setDomain)
+  const setComposer = useDaedalusStore((state) => state.setComposer)
   const { workbook, root } = useWorkbook()
   const { result, runError, running } = useAnalysis()
   const verify = workbook?.verify
@@ -329,6 +331,18 @@ export function SheetReportPanel() {
               </p>
             )}
           </div>
+
+          <button
+            type="button"
+            data-testid="sheet-handoff-document"
+            className="self-start rounded border border-line px-2 py-1 text-xs hover:bg-surface"
+            onClick={() => {
+              setComposer({ goal: `Write a document summarizing the workbook "${workbook.title}" (workbook/workbook.json) in this workspace: key totals, findings, and recommendations.` })
+              setDomain('dokumen')
+            }}
+          >
+            Send to Document
+          </button>
 
           <WorkbookHistory />
 
