@@ -67,6 +67,16 @@ const engaged = (await raw(base, 'POST', '/kill-switch', auth, JSON.stringify({ 
     const verify = (await raw(base, 'GET', '/audit/verify', auth)).json() as { ok: boolean; entries: number }
     expect(verify).toMatchObject({ ok: true, entries: 1 })
 
+    // While engaged, creating a task is refused up front with a named
+    // 409 the composer can show — not created-then-failed generically
+    // (UI/UX UAT E19).
+    const refused = await raw(base, 'POST', '/tasks', auth, JSON.stringify({ goal: 'tuliskan file', repo_path: tmp }))
+    expect(refused.status).toBe(409)
+    expect(refused.json()).toMatchObject({ error: 'kill_switch_engaged' })
+    expect(String((refused.json() as { message: string }).message)).toContain('Kill switch is engaged')
+    const tasks = (await raw(base, 'GET', '/tasks', auth)).json() as { tasks: unknown[] }
+    expect(tasks.tasks).toHaveLength(0)
+
     // Explicit resume.
 const resumed = (await raw(base, 'POST', '/kill-switch', auth, JSON.stringify({ engaged: false }))).json() as { engaged: boolean }
     expect(resumed.engaged).toBe(false)

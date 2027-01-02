@@ -29,7 +29,7 @@ export function ExtensionsPanel() {
   // inventory (search, toggles) opens on demand.
   const [expanded, setExpanded] = useState(false)
 
-  const load = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (fresh = false): Promise<void> => {
     if (!effectiveRoot) {
       setStatus(null)
       setError(null)
@@ -38,7 +38,7 @@ export function ExtensionsPanel() {
     setLoading(true)
     setError(null)
     try {
-      setStatus(await api.extensionsStatus(effectiveRoot))
+      setStatus(await api.extensionsStatus(effectiveRoot, fresh))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
@@ -85,7 +85,7 @@ export function ExtensionsPanel() {
       title="extensions"
       data-testid="extensions-panel"
       action={
-        <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading || !effectiveRoot} aria-label="refresh extensions">
+        <Button variant="ghost" size="sm" onClick={() => void load(true)} disabled={loading || !effectiveRoot} aria-label="refresh extensions">
           <RefreshCw /> refresh
         </Button>
       }

@@ -81,6 +81,16 @@ describe('per-workspace skill toggling', () => {
     await expect(loadSkillConfig(workspace!)).resolves.toEqual({ disabled: [] })
   })
 
+  test('extensions status ?fresh=1 re-probes instead of serving the 5s cache (UAT E20)', async () => {
+    const base = await listen()
+    await statusSkills(base) // prime the cache
+    writeSkill(workspace!, 'late-skill', 'Added after the cache was primed')
+    const res = await fetch(new URL(`/extensions/status?root=${encodeURIComponent(workspace!)}&fresh=1`, base))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { skills: SkillEntry[] }
+    expect(body.skills.find((skill) => skill.name === 'late-skill')).toBeTruthy()
+  })
+
   test('the toggle validates its body and confines root', async () => {
     const base = await listen()
     expect((await toggle(base, { root: workspace!, disabled: true })).status).toBe(400)
