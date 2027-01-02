@@ -36,7 +36,15 @@ export function DokumenReportPanel() {
     setNote(null)
     try {
       const { result } = await fn()
-      setNote(`${label}: ${result.recordCount} exported${result.heldBack > 0 ? `, ${result.heldBack} held back` : ''} → ${result.path.split('/').pop()}`)
+      setNote(`${label}: ${result.recordCount} exported${result.heldBack > 0 ? `, ${result.heldBack} held back` : ''} → ${result.path.split('/').pop()} (downloading)`)
+      // The export file also downloads to the browser, not only into
+      // the workspace (UAT A2). Anchor click on the attachment URL.
+      const a = globalThis.document.createElement('a')
+      a.href = api.dokumenExportDownloadUrl(root, result.path)
+      a.download = result.path.split('/').pop() ?? 'export'
+      globalThis.document.body.appendChild(a)
+      a.click()
+      a.remove()
       refresh()
     } catch (err) {
       setNote(err instanceof Error ? err.message : String(err))
@@ -128,7 +136,12 @@ export function DokumenReportPanel() {
               </Button>
             ))}
           </div>
-          <ExportHistory document={doc} />
+          {doc.schema?.approved && records.length === 0 && doc.sources.some((s) => s.status === 'parsed') ? (
+            <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs" data-testid="dokumen-extract-empty-warning" role="alert">
+              Warning: extraction finished with 0 records. Nothing was extracted — check the sources and schema, or switch to Compose if you meant to write a document.
+            </p>
+          ) : null}
+          <ExportHistory document={doc} root={root} />
           {note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       ) : (
@@ -146,7 +159,7 @@ export function DokumenReportPanel() {
               <FileDown className="size-3.5" aria-hidden /> PDF
             </Button>
           </div>
-          <ExportHistory document={doc} />
+          <ExportHistory document={doc} root={root} />
           {note ? <p className="text-xs text-muted">{note}</p> : null}
         </div>
       )}
@@ -154,7 +167,7 @@ export function DokumenReportPanel() {
   )
 }
 
-function ExportHistory({ document }: { document: NonNullable<ReturnType<typeof useDokumen>['document']> }) {
+function ExportHistory({ document, root }: { document: NonNullable<ReturnType<typeof useDokumen>['document']>; root: string }) {
   if (document.exports.length === 0) return null
   return (
     <div>
@@ -162,7 +175,10 @@ function ExportHistory({ document }: { document: NonNullable<ReturnType<typeof u
       <ul className="flex flex-col gap-0.5" data-testid="dokumen-export-history">
         {[...document.exports].reverse().slice(0, 6).map((exp, i) => (
           <li key={i} className="truncate text-xs text-muted">
-            <span className="font-mono uppercase">{exp.format}</span> — {exp.recordCount} records{exp.heldBack > 0 ? `, ${exp.heldBack} held back` : ''} · <span className="font-mono">{exp.path.split('/').pop()}</span>
+            <span className="font-mono uppercase">{exp.format}</span> — {exp.recordCount} records{exp.heldBack > 0 ? `, ${exp.heldBack} held back` : ''} ·{' '}
+            <a className="font-mono text-primary underline" href={api.dokumenExportDownloadUrl(root, exp.path)} download data-testid="dokumen-export-download-link">
+              {exp.path.split('/').pop()}
+            </a>
           </li>
         ))}
       </ul>

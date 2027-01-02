@@ -63,7 +63,7 @@ screenshots) lives in the UAT report package, not in this repo.
 | # | Scenario | Result (mock, VM) |
 |---|---|---|
 | 1 | Five engine tabs, honest empty states | PASS after fix (Slide raw ENOENT + absolute path → friendly message) |
-| 2 | One real task per engine (Coding/Slide/Document/Spreadsheet/Research) | PASS for Coding/Slide/Document/Spreadsheet; Research cited report BELUM DIUJI (VM DNS fake-IP rejected by SSRF guard — plan staged, run stopped honestly) |
+| 2 | One real task per engine (Coding/Slide/Document/Spreadsheet/Research) | PASS for Coding/Slide/Document/Spreadsheet; Research cited report BELUM DIUJI (VM DNS fake-IP rejected by SSRF guard — plan staged, run stopped honestly). Document follow-ups fixed after UAT: export downloads to the browser (Content-Disposition), Extract empty/no-source warns instead of empty success, Document sub-mode persists after reload, deck load errors are human language (browser-verified mock VM) |
 | 3 | Switch tab mid-task | PASS (pending approval survives) |
 | 4 | ASK is read-only | PASS |
 | 5 | MANUAL allow-once / remember / decline | PASS |

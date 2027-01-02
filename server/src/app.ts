@@ -6010,6 +6010,39 @@ export function createApp(ctx: AppContext) {
       return;
     }
 
+    // Document export download: only files the export endpoints wrote
+    // under .daedalus/documents/<id>/exports/ are downloadable, with a
+    // Content-Disposition so the browser saves the file (UAT A2: export
+    // previously only landed in the workspace, never downloaded).
+    if (method === "GET" && url.pathname === "/dokumen/export/download") {
+      try {
+        const root = resolveAllowedRoot(ctx, url.searchParams.get("root") || ctx.cwd);
+        const rel = url.searchParams.get("path") || "";
+        if (!/^\.daedalus\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*\/exports\/[^/]+\.(json|csv|xlsx|docx|pdf|md)$/i.test(rel) || rel.includes("..")) {
+          sendJson(res, 400, { error: "invalid_download_path", message: "Only document export files can be downloaded.", request_id: requestId });
+          return;
+        }
+        const data = readConfinedFileSync(root, rel);
+        const ext = rel.toLowerCase().split(".").pop();
+        const types: Record<string, string> = {
+          json: "application/json", csv: "text/csv", md: "text/markdown", pdf: "application/pdf",
+          xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        };
+        res.writeHead(200, {
+          "content-type": types[ext ?? ""] ?? "application/octet-stream",
+          "content-length": data.length,
+          "content-disposition": contentDisposition(basename(rel)),
+          "access-control-expose-headers": "content-disposition",
+          ...CORS_HEADERS,
+        });
+        res.end(data);
+      } catch (error) {
+        sendJson(res, errorStatus(error), { error: errorMessage(error), request_id: requestId });
+      }
+      return;
+    }
+
     // Deck asset download for the canvas: <root>/deck/assets/<name>,
     // the same directory the PPTX exporter embeds from. Deck-scoped on
     // purpose — the web renderer only ever asks for asset basenames.

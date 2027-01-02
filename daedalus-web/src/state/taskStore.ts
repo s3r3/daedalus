@@ -4,7 +4,7 @@ import type { StreamStatus, TerminalWireMessage } from '../api/eventStream'
 import type { Conversation, ProviderModel, ProviderPreset, ProviderPublic, SessionState, TaskSummary, TerminalSession } from '../api/types'
 import type { AnalysisDataset, AnalysisPlan, AnalysisRunResult } from '../api/client'
 import type { ResearchPlanSpec, ResearchProgressEvent, ResearchReportView } from '../api/client'
-import { composerPrefsOf, domainFromPathname, saveComposerPrefs, type WebDomain } from './prefs'
+import { composerPrefsOf, domainFromPathname, loadDokumenSubMode, saveComposerPrefs, saveDokumenSubMode, type WebDomain } from './prefs'
 
 export type { WebDomain }
 
@@ -374,7 +374,7 @@ export const useDaedalusStore = create<DaedalusState>((set) => ({
   domain: initialDomain(),
   slideIndex: 0,
   slideOptions: { generation: 'standard', slideCount: null, language: '', templateId: null, designId: 'standar', customTemplateId: null },
-  dokumenOptions: { subMode: 'ekstrak', sources: [], docxPath: null },
+  dokumenOptions: { subMode: loadDokumenSubMode(), sources: [], docxPath: null },
   dokumenFocus: null,
   sheetOptions: { mode: 'susun' },
   analysisDataset: null,
@@ -512,7 +512,10 @@ export const useDaedalusStore = create<DaedalusState>((set) => ({
   setDomain: (domain) => set({ domain }),
   setSlideIndex: (slideIndex) => set({ slideIndex: Number.isFinite(slideIndex) ? Math.max(0, Math.floor(slideIndex)) : 0 }),
   setSlideOptions: (patch) => set((state) => ({ slideOptions: { ...state.slideOptions, ...patch } })),
-  setDokumenOptions: (patch: Partial<DokumenOptions>) => set((state) => ({ dokumenOptions: { ...state.dokumenOptions, ...patch } })),
+  setDokumenOptions: (patch: Partial<DokumenOptions>) => {
+    if (patch.subMode) saveDokumenSubMode(patch.subMode)
+    set((state) => ({ dokumenOptions: { ...state.dokumenOptions, ...patch } }))
+  },
   setDokumenFocus: (focus: DokumenFocus) => set({ dokumenFocus: focus }),
   setSheetOptions: (patch) => set((state) => ({ sheetOptions: { ...state.sheetOptions, ...patch } })),
   setAnalysisDataset: (dataset) => set({ analysisDataset: dataset }),
@@ -572,7 +575,7 @@ export const useDaedalusStore = create<DaedalusState>((set) => ({
       domain: initialDomain(),
       slideIndex: 0,
       slideOptions: { generation: 'standard', slideCount: null, language: '', templateId: null, designId: 'standar', customTemplateId: null },
-  dokumenOptions: { subMode: 'ekstrak', sources: [], docxPath: null },
+  dokumenOptions: { subMode: loadDokumenSubMode(), sources: [], docxPath: null },
   dokumenFocus: null,
   sheetOptions: { mode: 'susun' },
   analysisDataset: null,

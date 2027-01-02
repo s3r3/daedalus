@@ -71,20 +71,20 @@ export function useDeck(): UseDeckResult {
         const raw = (file as { content?: unknown }).content
         if (typeof raw !== 'string' || raw.trim() === '') {
           setDeck(null)
-          setError('deck/deck.json does not contain JSON text.')
+          setError('The deck file is empty or damaged, so there is nothing to show yet. Ask the agent to generate the deck again.')
           return
         }
         let parsed: unknown
         try {
           parsed = JSON.parse(raw)
-        } catch (parseError) {
+        } catch {
           setDeck(null)
-          setError(`deck/deck.json could not be parsed: ${messageOf(parseError)}`)
+          setError('The deck file is damaged and could not be read. Ask the agent to generate the deck again — your outline is kept.')
           return
         }
         if (!isDeckSpec(parsed)) {
           setDeck(null)
-          setError('deck/deck.json is invalid: expected {version:1, title, slides[]}.')
+          setError('The deck file is not a valid deck. Ask the agent to generate the deck again — your outline is kept.')
           return
         }
         setDeck(parsed)
@@ -101,7 +101,7 @@ export function useDeck(): UseDeckResult {
         setError(
           /ENOENT|no such file|not[_ ]found/i.test(message)
             ? 'This workspace has no deck yet — ask the agent to create one via the chat.'
-            : `Could not read deck/deck.json yet: ${message}`,
+            : 'The deck could not be loaded yet. Try refreshing in a moment.',
         )
       })
       .finally(() => {

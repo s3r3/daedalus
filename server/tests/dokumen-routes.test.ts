@@ -276,6 +276,20 @@ describe('Dokumen task flow (staged schema gate over HTTP)', () => {
     expect(result.heldBack).toBe(0)
     const rows = JSON.parse(readFileSync(join(root, result.path), 'utf8')) as Array<Record<string, unknown>>
     expect(rows[0]!.vendor).toBe('PT Maju Bersama (revisi)')
+
+    // The export also downloads to the browser (Content-Disposition),
+    // and only export files are downloadable.
+    const dl = await fetch(new URL(`/dokumen/export/download?root=${encodeURIComponent(root)}&path=${encodeURIComponent(result.path)}`, base), {
+      headers: daemonToken ? { authorization: `Bearer ${daemonToken}` } : {},
+    })
+    expect(dl.status).toBe(200)
+    expect(dl.headers.get('content-disposition')).toContain('attachment')
+    expect(dl.headers.get('content-disposition')).toContain(result.path.split('/').pop())
+    const dlRows = JSON.parse(await dl.text()) as Array<Record<string, unknown>>
+    expect(dlRows[0]!.vendor).toBe('PT Maju Bersama (revisi)')
+    const refused = await req(base, 'GET', `/dokumen/export/download?root=${encodeURIComponent(root)}&path=${encodeURIComponent('invoice.txt')}`)
+    expect(refused.status).toBe(400)
+    expect(refused.body.error).toBe('invalid_download_path')
   })
 
   test('invalid dokumen parameters are named 400s', async () => {

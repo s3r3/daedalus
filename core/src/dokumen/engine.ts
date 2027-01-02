@@ -228,7 +228,7 @@ export class DokumenEngine {
 
     const parsedSources = doc.sources.filter((s) => s.status === 'parsed');
     if (parsedSources.length === 0) {
-      return this.#report(doc, 'No readable sources. Add PDF, DOCX, EML, TXT, or MD files and run again.');
+      return this.#report(doc, 'Warning: extraction produced nothing — no readable sources. Add PDF, DOCX, EML, TXT, or MD files and run again, or switch to Compose if you meant to write a document.');
     }
 
     // Classify the first source (cheap seat), then the schema gate.
@@ -301,7 +301,9 @@ export class DokumenEngine {
     return this.#report(
       doc,
       [
-        `Extraction finished over ${parsedSources.length} source(s): ${extracted} records.`,
+        extracted === 0
+          ? `Warning: extraction finished over ${parsedSources.length} source(s) with 0 records — nothing was extracted. Check that the sources contain the schema fields, or switch to Compose if you meant to write a document.`
+          : `Extraction finished over ${parsedSources.length} source(s): ${extracted} records.`,
         `Deterministic decisions: ${counts.autoClear} auto-cleared, ${counts.flag} flagged, ${counts.escalate} escalated.`,
         counts.heldBack > 0
           ? `${counts.heldBack} records are held back from export until reviewed/corrected on the canvas. See the notes in the Report panel.`

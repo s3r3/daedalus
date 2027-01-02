@@ -612,6 +612,9 @@ export const api = {
   dokumenExportData: (root: string, format: 'json' | 'csv' | 'xlsx') =>
     request<DokumenExportResult>('/dokumen/export-data', { method: 'POST', body: JSON.stringify({ root, format }) }),
 
+  /** Direct download URL for a document export file (Content-Disposition attachment). */
+  dokumenExportDownloadUrl: (root: string, path: string) => withToken(`/dokumen/export/download${query({ root, path })}`),
+
   /** Compose export (DOCX native render; PDF via LibreOffice when present). */
   dokumenExportDocument: (root: string, format: 'docx' | 'pdf') =>
     request<DokumenExportResult>('/dokumen/export-document', { method: 'POST', body: JSON.stringify({ root, format }) }),
