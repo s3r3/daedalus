@@ -684,6 +684,20 @@ describe('DeckOutlinePanel Buat (staged outline-first generate)', () => {
     expect(screen.getByTestId('deck-outline-item-1').textContent).toContain('Isi Kerangka')
   })
 
+  test('staged outline title edits in place and saves via deckUpdateSlide', async () => {
+    const user = userEvent.setup()
+    fileMock.mockResolvedValue(deckFile(stagedDeck))
+    deckUpdateSlideMock.mockResolvedValue({})
+    useDaedalusStore.getState().setWorkspace({ root: '/ws' })
+    render(<DeckOutlinePanel />)
+    await user.click(await screen.findByTestId('deck-outline-edit-button-1'))
+    const input = screen.getByTestId('deck-outline-edit-1')
+    await user.clear(input)
+    await user.type(input, 'Revised outline title')
+    await user.click(screen.getByTestId('deck-outline-save-1'))
+    expect(deckUpdateSlideMock).toHaveBeenCalledWith('/ws', 'k2', { content: { title: 'Revised outline title' } })
+  })
+
   test('clicking Buat sends the settled template, disables while generating, then reports the verdict', async () => {
     const user = userEvent.setup()
     fileMock.mockResolvedValue(deckFile(stagedDeck))

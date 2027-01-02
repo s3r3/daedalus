@@ -110,3 +110,32 @@ tests, XLSX export browser download verified (6,488 bytes); Research
 prose-conflict marking (warning banner + contested claim badge,
 two-conflicting-sources fixture test; real-network cited report still
 BELUM DIUJI, laptop).
+
+## Workflow audit (after UAT, mock VM / code inspection)
+
+| Question | Verdict |
+|---|---|
+| Staged intermediate edit | Slide outline titles now edit in place while staged (deckUpdateSlide); Spreadsheet blueprint, Document schema/draft, Research plan were already staged/editable surfaces. PASS (unit) |
+| Reject outline revises, not restart | Editing a staged title revises the same skeleton deck; Generate fills that deck. PASS (unit) |
+| Approval cards non-Coding | ask_user/approval cards render in the shared chat for every engine (schema approval, template choice). PASS (existing tests) |
+| Cancel single task from UI | Composer stop calls POST /tasks/:id/cancel for the active task only; kill switch stays separate. PASS (composer-stop tests) |
+| Refresh/close recovery | Coding reattach (PR #216); Slide/Document/Spreadsheet artifacts are workspace files re-read on load; Research report re-fetched by id. PASS for artifacts; live Research run reattach BELUM DIUJI |
+| Failed mid-stage resume | Slide skeleton slides persist (fill resumes skeletons); checkpoint restore file/task/workspace in Changes panel. Resume-from-stage for Document/Research BELUM DIUJI |
+| Cross-engine handoff | Research → Document/Slide and Spreadsheet → Document buttons carry summary/cited claims/workbook reference into the target composer. PASS (unit) |
+| Artifact provenance | Engine completion records artifact refs (engine, goal label, path) via core workflow artifacts translator. PASS (code) |
+| Validation gates | Slide deck validator + PPTX zip/XML verified; Document validate + Extract-empty warning; Spreadsheet verify gate; self-repair MAX_STAGE_ATTEMPTS=3 in slide/document/sheet pipelines. PASS |
+| Token budget/cap | Per-task token cap (composer budget) + Research query/source budget in plan. PASS (code/UAT 24) |
+| Concurrent engines | Two concurrent tasks no mixing PASS (UAT 27); Slide+Research concurrently BELUM DIUJI |
+| Labels/final report/changes | Final report + Changes panels shared across engines; report download added. PASS |
+| ASK/MANUAL/AUTO/PLAN non-Coding | Coding-only autonomy modes; composer states this in non-Coding domains; Slide stage approval = staged outline + Generate press. PASS (UI text) |
+
+Five use cases (mock VM): Coding bug-fix MANUAL + green test + diff —
+BELUM DIUJI end-to-end with a live model (mock only in UAT A1);
+Slide KP outline edit → PPTX download+validate PASS; Document draft →
+DOCX download PASS (Group 3); Spreadsheet CSV → summary/export
+download PASS (large/dirty CSV unit + XLSX download); Research cited
+report real network BELUM DIUJI (laptop), fixture citation/conflict
+flow PASS. Per-criterion: edit intermediate PASS (outline/schema/
+blueprint/plan), cancel mid-task PASS (unit), refresh recovery PASS
+for artifacts / BELUM for live Research, downloadable artifact PASS
+for Slide/Document/Spreadsheet/Coding report.

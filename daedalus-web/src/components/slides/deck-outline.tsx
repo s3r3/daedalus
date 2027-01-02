@@ -35,6 +35,22 @@ export function DeckOutlinePanel() {
   const pendingDesignId = useDaedalusStore((state) => state.slideOptions.designId)
   const bumpWorkspaceRevision = useDaedalusStore((state) => state.bumpWorkspaceRevision)
   const [generating, setGenerating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draftTitle, setDraftTitle] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+
+  const saveTitle = async (slide: Slide): Promise<void> => {
+    if (!root) return
+    setEditError(null)
+    try {
+      await api.deckUpdateSlide(root, slide.id, { content: { ...slide.content, title: draftTitle } })
+      setEditingId(null)
+      refresh()
+      bumpWorkspaceRevision()
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : String(err))
+    }
+  }
   const [generateError, setGenerateError] = useState<string | null>(null)
   const [generateNote, setGenerateNote] = useState<string | null>(null)
 
@@ -83,6 +99,21 @@ export function DeckOutlinePanel() {
             const active = index === safeIndex
             return (
               <li key={slide.id}>
+                {staged && editingId === slide.id ? (
+                  <span className="flex items-center gap-1 px-1 py-1">
+                    <input
+                      data-testid={`deck-outline-edit-${index}`}
+                      aria-label={`Edit outline title ${index + 1}`}
+                      value={draftTitle}
+                      onChange={(event) => setDraftTitle(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === 'Enter') void saveTitle(slide) }}
+                      className="min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 py-1 text-xs text-foreground"
+                    />
+                    <Button size="sm" onClick={() => void saveTitle(slide)} data-testid={`deck-outline-save-${index}`}>Save</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                  </span>
+                ) : (
+                <span className="flex items-center gap-1">
                 <button
                   type="button"
                   data-testid={`deck-outline-item-${index}`}
@@ -101,6 +132,19 @@ export function DeckOutlinePanel() {
                     </span>
                   </span>
                 </button>
+                {staged ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-testid={`deck-outline-edit-button-${index}`}
+                    aria-label={`Edit outline title ${index + 1}`}
+                    onClick={() => { setEditingId(slide.id); setDraftTitle(previewOf(slide)) }}
+                  >
+                    Edit
+                  </Button>
+                ) : null}
+                </span>
+                )}
               </li>
             )
           })}
@@ -112,8 +156,9 @@ export function DeckOutlinePanel() {
               {generating ? 'Generating…' : 'Generate'}
             </Button>
             <p className="text-xs text-muted">
-              The outline above is still a skeleton — review titles, layouts, and order, then press Generate to fill every slide and export .pptx.
+              The outline above is still a skeleton — edit any title in place (rejecting a title revises this outline, it does not restart from zero), then press Generate to fill every slide and export .pptx.
             </p>
+            {editError ? <p data-testid="deck-outline-edit-error" className="text-xs text-error">{editError}</p> : null}
             {generateNote ? <p data-testid="deck-generate-note" className="text-xs text-muted">{generateNote}</p> : null}
             {generateError ? <p data-testid="deck-generate-error" className="text-xs text-error">{generateError}</p> : null}
           </div>

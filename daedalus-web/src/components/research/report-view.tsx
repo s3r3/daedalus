@@ -103,6 +103,18 @@ function ClaimBlock({ claim, sources, contestedSourceIds }: { claim: ResearchCla
 export function ResearchReportView() {
   const report = useDaedalusStore((state) => state.researchReport)
   const running = useDaedalusStore((state) => state.researchRunning)
+  const setDomain = useDaedalusStore((state) => state.setDomain)
+  const setComposer = useDaedalusStore((state) => state.setComposer)
+
+  const handoff = (domain: 'dokumen' | 'slide'): void => {
+    if (!report) return
+    const claims = report.claims.map((claim) => `- ${claim.text} [${claim.sourceIds.join(', ')}]`).join('\n')
+    const goal = domain === 'dokumen'
+      ? `Write a document from this research report.\n\nQuestion: ${report.question}\nSummary: ${report.summary}\n\nVerified claims:\n${claims}`
+      : `Create a presentation from this research report.\n\nQuestion: ${report.question}\nSummary: ${report.summary}\n\nVerified claims:\n${claims}`
+    setComposer({ goal })
+    setDomain(domain)
+  }
 
   return (
     <section
@@ -166,6 +178,14 @@ export function ResearchReportView() {
               ))}
             </section>
           ) : null}
+          <div className="mb-3 flex flex-wrap gap-1.5" data-testid="research-handoff">
+            <button type="button" data-testid="research-handoff-document" onClick={() => handoff('dokumen')} className="rounded border border-line px-2 py-1 text-xs hover:bg-surface">
+              Send to Document
+            </button>
+            <button type="button" data-testid="research-handoff-slide" onClick={() => handoff('slide')} className="rounded border border-line px-2 py-1 text-xs hover:bg-surface">
+              Send to Slide
+            </button>
+          </div>
           <section className="mb-2" data-testid="research-report-limitations">
             <h3 className="mb-1 text-[13px] font-semibold">Limitations</h3>
             <ul className="list-disc pl-4 text-xs text-muted">
