@@ -48,14 +48,16 @@ export function deriveTaskStatusLabel(input: TaskStatusInput): TaskStatusLabel {
   const status = input.status ?? '';
   const outcome = input.outcome ?? '';
   // Terminal first: a finished task is never "waiting" or "running",
-  // whatever stale counters say.
-  if (outcome === 'success' || status === 'done' || status === 'success') return 'done';
+  // whatever stale counters say. The report outcome is more specific
+  // than the coarse state status: runners persist status 'done' even
+  // when the outcome is partial (found live on the laptop, Fase 4
+  // verification), so partial/interrupted/failed outcomes must win
+  // over a bare 'done' instead of being masked by it.
   if (outcome === 'partial' || status === 'partial') return 'partial';
   if (outcome === 'interrupted' || status === 'interrupted') return 'interrupted';
-  if (status === 'cancelled' || input.lastError === 'aborted') return 'stopped';
-  if (outcome === 'failed' || status === 'failed') {
-    return input.lastError === 'aborted' ? 'stopped' : 'failed';
-  }
+  if (status === 'cancelled' || outcome === 'cancelled' || outcome === 'stopped' || input.lastError === 'aborted') return 'stopped';
+  if (outcome === 'failed' || status === 'failed') return 'failed';
+  if (outcome === 'success' || status === 'done' || status === 'success') return 'done';
   if (ACTIVE.has(status) || input.running) {
     if (input.stalled) return 'stalled';
     if ((input.pendingApprovals ?? 0) > 0) return 'waiting-approval';

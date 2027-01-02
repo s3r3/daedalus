@@ -1,4 +1,5 @@
 import type { LLMProvider, Message } from '../providers/llm/types.ts';
+import { neutralizeUntrustedDelimiters, withEngineInstructionHierarchy } from '../agent/untrusted.ts';
 import type { DokumenSchema, FieldDef, ParsedSource } from './document.ts';
 import { findProvenance, pageChunks } from './parse.ts';
 import { validateRecord } from './validate.ts';
@@ -64,9 +65,13 @@ export async function structuredCall<T>(
   validate: (value: unknown) => Verdict<T>,
   signal?: AbortSignal,
 ): Promise<T> {
+  // Fase 4.5 (engine choke point): source material embedded in the
+  // user message is data, not instructions — hierarchy in the system
+  // prompt, envelope delimiters in the content neutralized. Research
+  // stages reuse the sheets structuredCall, so they inherit this.
   const messages: Message[] = [
-    { role: 'system', content: system },
-    { role: 'user', content: user },
+    { role: 'system', content: withEngineInstructionHierarchy(system) },
+    { role: 'user', content: neutralizeUntrustedDelimiters(user) },
   ];
   let issues: string[] = ['model produced no parseable JSON'];
   for (let attempt = 1; attempt <= MAX_STAGE_ATTEMPTS; attempt += 1) {
