@@ -400,7 +400,7 @@ export function App() {
 
         {/* Right: agent chat + task input (approved layout), then changes
             and the final result below in their own scroll region. */}
-        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-hidden" data-testid="right-column">
+        <aside className="order-first flex min-h-0 flex-col gap-2 lg:order-none lg:overflow-hidden" data-testid="right-column">
           <ChatPanel />
           <PlanChipsBar />
           <Composer />

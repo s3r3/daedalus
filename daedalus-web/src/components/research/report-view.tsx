@@ -10,7 +10,7 @@ const CONFIDENCE_LABEL: Record<string, string> = {
   low: 'Low',
 }
 
-function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: ResearchSourceView[] }) {
+function ClaimBlock({ claim, sources, contestedSourceIds }: { claim: ResearchClaimView; sources: ResearchSourceView[]; contestedSourceIds: ReadonlySet<string> }) {
   const [open, setOpen] = useState(false)
   const traceIds = useDaedalusStore((state) => state.researchTraceSourceIds)
   const setTrace = useDaedalusStore((state) => state.setResearchTraceSourceIds)
@@ -49,6 +49,11 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
         >
           {CONFIDENCE_LABEL[claim.confidence] ?? claim.confidence}
         </span>
+        {claim.sourceIds.some((id) => contestedSourceIds.has(id)) ? (
+          <span className="ml-2 inline-flex rounded border border-yellow-500/60 bg-yellow-500/10 px-1 text-xs text-yellow-400" data-testid="research-claim-contested">
+            contested — sources disagree
+          </span>
+        ) : null}
       </button>
       <div className="mt-1 flex flex-wrap items-center gap-1">
         {claim.sourceIds.map((sid) => {
@@ -73,7 +78,7 @@ function ClaimBlock({ claim, sources }: { claim: ResearchClaimView; sources: Res
           aria-expanded={open}
         >
           <ChevronDown className={cn('size-3 transition-transform', open && 'rotate-180')} aria-hidden />
-          kutipan
+          quotes
         </button>
       </div>
       {open ? (
@@ -121,6 +126,12 @@ export function ResearchReportView() {
       {report ? (
         <article data-testid="research-report">
           <h2 className="mb-1 text-[15px] font-semibold" data-testid="research-report-question">{report.question}</h2>
+          {report.conflicts.length > 0 ? (
+            <p role="alert" data-testid="research-conflict-warning" className="mb-3 rounded border border-yellow-500/50 bg-yellow-500/10 px-2 py-1.5 text-xs text-yellow-400">
+              Warning: sources disagree on {report.conflicts.length} topic{report.conflicts.length === 1 ? '' : 's'}.
+              Claims marked “contested” rest on a source another source contradicts — read both positions below before relying on them.
+            </p>
+          ) : null}
           <p className="mb-3 text-xs text-muted" data-testid="research-report-badges">
             <span className="mr-2 rounded border border-green-500/50 px-1 text-green-400">Verify PASSED</span>
             {report.claims.length} claims · {report.sources.length} sources
@@ -133,7 +144,7 @@ export function ResearchReportView() {
                 {section.claimIds.map((cid) => {
                   const claim = report.claims.find((c) => c.id === cid)
                   if (!claim) return null
-                  return <ClaimBlock key={claim.id} claim={claim} sources={report.sources} />
+                  return <ClaimBlock key={claim.id} claim={claim} sources={report.sources} contestedSourceIds={new Set(report.conflicts.flatMap((c) => c.positions.map((p) => p.sourceId)))} />
                 })}
               </div>
             </section>

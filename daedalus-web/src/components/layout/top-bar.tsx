@@ -193,7 +193,7 @@ export function TopBar() {
   // Header is nowrap + horizontal scroll: the history/refresh/settings
   // buttons used to wrap onto a second row (flex-wrap) on narrower screens.
   return (
-    <header className="flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-line bg-surface-base px-3 py-2" data-testid="top-bar">
+    <header className="flex flex-wrap items-center gap-2 border-b border-line bg-surface-base px-3 py-2 sm:flex-nowrap sm:overflow-x-auto" data-testid="top-bar">
       <div className="flex shrink-0 items-center gap-2">
         <strong className="text-sm tracking-[0.2em] text-primary">DAEDALUS</strong>
         <span className="hidden text-xs uppercase tracking-wider text-muted sm:inline">agentic coding framework</span>

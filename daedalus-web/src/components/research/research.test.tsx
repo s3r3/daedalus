@@ -182,7 +182,7 @@ describe('ResearchReportView (center)', () => {
     fireEvent.click(screen.getByTestId('research-claim-trace'))
     expect(useDaedalusStore.getState().researchTraceSourceIds).toEqual(['s1'])
     // Kutipan verbatim expandable.
-    fireEvent.click(screen.getByText('kutipan'))
+    fireEvent.click(screen.getByText('quotes'))
     await waitFor(() => expect(screen.getByTestId('research-claim-excerpts')).toBeTruthy())
   })
 })
@@ -209,6 +209,27 @@ describe('ResearchVerifyPanel + ResearchSummaryPanel (right)', () => {
     await waitFor(() => expect(screen.getByTestId('research-verify-panel')).toBeTruthy())
     expect(screen.getByTestId('research-verify-summary').textContent).toContain('PASSED')
     expect(screen.getByTestId('research-verify-conflicts')).toBeTruthy()
+  })
+
+  test('two conflicting sources: report warns and marks the claim contested', async () => {
+    const report = {
+      ...fixtureReport,
+      conflicts: [{
+        topic: 'Coverage',
+        positions: [
+          { sourceId: 's1', stance: 'National coverage' },
+          { sourceId: 's2', stance: 'Regional only' },
+        ],
+      }],
+    }
+    useDaedalusStore.getState().setResearchReport(report)
+    render(<ResearchReportView />)
+    await waitFor(() => expect(screen.getByTestId('research-conflict-warning')).toBeTruthy())
+    expect(screen.getByTestId('research-conflict-warning').textContent).toContain('sources disagree')
+    expect(screen.getByTestId('research-claim-contested')).toBeTruthy()
+    const conflicts = screen.getByTestId('research-report-conflicts')
+    expect(conflicts.textContent).toContain('National coverage')
+    expect(conflicts.textContent).toContain('Regional only')
   })
 
   test('summary panel shows the executive summary', async () => {
