@@ -928,7 +928,7 @@ export function Composer() {
                   data-testid={`mode-option-${mode}`}
                   onClick={() => onModeSelect(mode)}
                   className={`rounded px-2 py-0.5 text-xs font-semibold uppercase tracking-wide transition-colors ${
-                    composer.mode === mode ? 'text-on-primary' : 'text-muted hover:text-foreground'
+                    composer.mode === mode ? (mode === 'plan' ? 'text-on-primary' : 'text-surface-base') : 'text-foreground-subtle hover:text-foreground'
                   }`}
                   style={composer.mode === mode ? { backgroundColor: modeCssVar(mode) } : undefined}
                 >
@@ -940,8 +940,8 @@ export function Composer() {
           </>
         )}
         <span className="ml-auto text-xs text-muted" data-testid="composer-session-summary">
-          {providers.length ? `${providers.filter((provider) => provider.enabled).length} providers · ` : ''}
-          {models.length ? `${models.length} models` : 'models load from settings'}
+          {providers.length ? `${providers.filter((provider) => provider.enabled).length} provider${providers.filter((provider) => provider.enabled).length === 1 ? '' : 's'} · ` : ''}
+          {models.length ? `${models.length} model${models.length === 1 ? '' : 's'}` : 'models load from settings'}
         </span>
       </div>
 
@@ -1088,7 +1088,7 @@ export function Composer() {
             aria-label="token budget"
             data-testid="composer-token-budget"
             placeholder="empty = no cap"
-            className="h-6 w-28 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
+            className="h-6 w-36 rounded border border-line bg-surface px-1.5 text-xs text-foreground"
             value={composer.tokenBudget ?? ''}
             onChange={(event) => {
               const raw = event.target.value.trim()

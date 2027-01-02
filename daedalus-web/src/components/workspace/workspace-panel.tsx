@@ -333,7 +333,7 @@ export function WorkspacePanel({ className, style }: { className?: string; style
               title={copiedPath ? 'Copied!' : 'Copy workspace path'}
               data-testid="workspace-copy-path"
               onClick={() => void copyPath()}
-              className="shrink-0 rounded p-1 text-muted hover:bg-surface hover:text-foreground focus:outline-none"
+              className="shrink-0 rounded p-1 text-muted hover:bg-surface hover:text-foreground"
             >
               {copiedPath ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
             </button>

@@ -160,7 +160,7 @@ export function FinalReportView({ report }: { report: FinalReport | null }) {
         {derived.cost ? (
           <p className="text-xs text-muted" data-testid="report-cost">
             {derived.cost.status === 'estimated'
-              ? `cost ~${derived.cost.amount.toFixed(4)} ${derived.cost.currency} (estimasi dari harga konfigurasi pengguna)`
+              ? `cost ~${derived.cost.amount.toFixed(4)} ${derived.cost.currency} (estimated from your configured prices)`
               : `cost ${derived.cost.reason}`}
           </p>
         ) : null}

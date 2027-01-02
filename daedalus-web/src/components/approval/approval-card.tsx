@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import type { ApprovalPreview, PermissionKey } from '@daedalus/core'
 import { Badge } from '../ui/badge'
@@ -27,6 +27,14 @@ export function ApprovalCard() {
 
   const current = pending[0]
   const currentId = current ? (current.approval?.id ?? approvalId(current.key)) : null
+  const cardRef = useRef<HTMLElement | null>(null)
+
+  // The agent is blocked on this decision and the card advertises Enter/Esc;
+  // move focus into the alertdialog so those keys work immediately instead of
+  // after tabbing through the whole workbench.
+  useEffect(() => {
+    if (currentId) cardRef.current?.focus()
+  }, [currentId])
 
   // Each new request starts with clean card-local state.
   useEffect(() => {
@@ -89,6 +97,7 @@ export function ApprovalCard() {
 
   return (
     <section
+      ref={cardRef}
       role="alertdialog"
       aria-label="approval required"
       data-testid="approval-card"

@@ -203,7 +203,7 @@ function ImageSlot({ blockKey, image, alt, caption, ctx, style }: {
     <button
       type="button"
       data-testid={`slide-image-upload-${blockKey}`}
-      aria-label={`Upload gambar${image ? `: ${image}` : ''}`}
+      aria-label={`Upload image${image ? `: ${image}` : ''}`}
       className={`${boxClass} cursor-pointer`}
       style={boxStyle}
       onPointerDown={(event) => {

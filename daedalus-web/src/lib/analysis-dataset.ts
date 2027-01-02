@@ -11,7 +11,7 @@ export function isDatasetFileName(name: string): boolean {
 export function readDatasetFile(file: File): Promise<AnalysisDataset> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onerror = () => reject(new Error(`Gagal membaca ${file.name}`))
+    reader.onerror = () => reject(new Error(`Failed to read ${file.name}`))
     if (file.name.toLowerCase().endsWith('.csv')) {
       reader.onload = () => resolve({ kind: 'csv', text: typeof reader.result === 'string' ? reader.result : '', name: file.name })
       reader.readAsText(file)
