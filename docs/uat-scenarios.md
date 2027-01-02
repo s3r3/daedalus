@@ -91,11 +91,22 @@ screenshots) lives in the UAT report package, not in this repo.
 | 27 | Two concurrent tasks, no mixing | PASS |
 | 28 | One UI language everywhere | FAIL → fixed (English decided: web strings, Slide built-in template names/descriptions + layout sample defaults, and server/core user-facing error messages translated; regression `core/tests/language-english.test.ts`. Deferred: code comments, model prompts/persona, and Indonesian-locale generated content when the user asks in Indonesian) |
 | 29 | Keyboard navigation, focus visible, approval/settings focus | FAIL → PASS after fix (approval autofocus, settings focus trap) |
-| 30 | Contrast + no clipped text 1440/1280/390 | FAIL → PASS after fix for sampled elements; palette-level muted text fixed after UAT (dark fgMoreSubtle #a6a4b3: 6.68/5.63/4.65:1 on base/surface/raised; light #595863: 6.76/6.22/5.69/4.74:1 on base/surface/raised/overlay — WCAG 2.x relative-luminance formula, regression core/tests/palette-contrast.test.ts; dark overlay surface 3.45:1 remains below AA for muted text) |
-| 31 | Load + click response, repeated | PASS with method note (Vite dev server in VM, not production build). Production build heap fixed after UAT: default `npm run build` in daedalus-web now spawns tsc+vite with --max-old-space-size=4096 via scripts/build.mjs (cross-platform; user NODE_OPTIONS heap wins) |
+| 30 | Contrast + no clipped text 1440/1280/390 | FAIL → PASS after fix for sampled elements; palette-level muted text fixed after UAT (dark fgMoreSubtle #a6a4b3: 6.68/5.63/4.65:1 on base/surface/raised; light #595863: 6.76/6.22/5.69/4.74:1 on base/surface/raised/overlay — WCAG 2.x relative-luminance formula, regression core/tests/palette-contrast.test.ts; dark overlay surface 3.45:1 remains below AA for muted text). Mobile 390px fixed after UAT: topbar wraps (no horizontal scroll: scrollWidth=clientWidth=390), domain labels icon-only below 480px, chat/composer column first (composer top 280px) — mock VM |
+| 31 | Load + click response, repeated | PASS with method note (Vite dev server in VM, not production build). Production build heap fixed after UAT: default `npm run build` in daedalus-web now spawns tsc+vite with --max-old-space-size=4096 via scripts/build.mjs (cross-platform; user NODE_OPTIONS heap wins). Production build measured after UAT (mock VM, Chromium, built dist served by Daedalus server): page load to topbar 493–688 ms across 3 runs, Slide domain click to stage 289–472 ms — single-machine VM numbers, not laptop/live |
 | 32 | Nielsen heuristic findings ranked, fixed vs deferred | Done (11 small fixes in PR #214, rest deferred explicitly) |
 
 Still BELUM DIUJI overall: scenarios 10–18, Research cited report on a
 real public network, live-model quality, Farid's laptop live smoke
 (A1/B5/C11/E19 — laptop unreachable during this run), Windows/WSL2,
 Zed GUI, npm publish, branch protection.
+
+
+Extra scope after UAT (mock VM unless stated): Coding final-report
+download (.md blob, unit-tested click→blob); Slide export PPTX browser
+download verified (52,905 bytes, zip testzip clean, 43 entries, all
+XML parses, 2 slides); Spreadsheet CSV delimiter auto-detection
+(comma/semicolon/tab/pipe) with 12,000-row and dirty-CSV regression
+tests, XLSX export browser download verified (6,488 bytes); Research
+prose-conflict marking (warning banner + contested claim badge,
+two-conflicting-sources fixture test; real-network cited report still
+BELUM DIUJI, laptop).
