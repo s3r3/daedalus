@@ -962,9 +962,14 @@ export {
 export {
   consoleSpanExporter,
   fileSpanExporter,
+  flushTelemetry,
+  otlpSpanExporter,
+  otlpTracePayload,
+  otlpTracesUrl,
   telemetryExporterFromEnv,
   withGenAiTelemetry,
   type GenAiSpan,
+  type OtlpExporterOptions,
   type SpanExporter,
 } from "./telemetry.ts";
 

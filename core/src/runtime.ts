@@ -15,7 +15,7 @@ import { loadAgents, workspaceAgentsDir, type AgentDefinition } from './agents/i
 import { createTaskWorktree, worktreeChangedFiles } from './worktree.ts';
 import { AuditLog } from './audit-log.ts';
 import { KillSwitchEngagedError, readKillSwitch } from './kill-switch.ts';
-import { telemetryExporterFromEnv, withGenAiTelemetry } from './telemetry.ts';
+import { flushTelemetry, telemetryExporterFromEnv, withGenAiTelemetry } from './telemetry.ts';
 import { createDefaultRegistry, editSearchReplaceTool, MEMORY_TOOLS, SLIDE_TOOLS } from './tools/index.ts';
 import { confinedRelativePathSync, readConfinedFile, resolveConfinedPathSync } from './path-confinement.ts';
 import type { ToolDefinition } from './tools/registry.ts';
@@ -972,6 +972,9 @@ export class TaskRunner {
     } finally {
       if (effectiveOptions.taskId) this.#approvalHandlerByTask.delete(effectiveOptions.taskId);
       releaseSlot?.();
+      // Task end: deliver buffered telemetry (OTLP batch). No-op when
+      // telemetry is off (the default); bounded + never throws.
+      await flushTelemetry();
     }
   }
 
@@ -2647,8 +2650,9 @@ export class TaskRunner {
   #providerFor(options: RunOptions, taskId: string): LLMProvider {
     const primary = this.#primaryProviderFor(options, taskId);
     const provider = this.#withFallbackChain(primary, options, taskId);
-    // GenAI telemetry (Fase 4.4): opt-in via DAEDALUS_TELEMETRY, local
-    // exporter only. Unset = provider returned untouched.
+    // GenAI telemetry (Fase 4.4 + OTLP): opt-in via DAEDALUS_TELEMETRY
+    // (console | file:<path> | otlp:<endpoint>). Unset = provider
+    // returned untouched, nothing leaves the machine.
     return withGenAiTelemetry(provider, {
       exporter: telemetryExporterFromEnv(),
       model: options.model ?? this.#options.model ?? this.#settings.llm.model,
