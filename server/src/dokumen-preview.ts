@@ -204,7 +204,7 @@ async function runCommand(command: string, args: string[], timeoutMs: number, wo
   });
   if (result.code !== 0) {
     const detail = result.stderr.trim();
-    throw new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
+    throw new Error(`${command} failed${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
   }
 }
 
@@ -234,8 +234,8 @@ export const libreOfficeDocxConverter: DocPreviewConverter = async ({ docxPath, 
     SOFFICE_TIMEOUT_MS,
   dirname(workDir));
   const pdfPath = join(workDir, `${basename(docxPath).replace(/\.docx$/i, "")}.pdf`);
-  if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .docx ini.");
-  return pdfToPages(pdfPath, workDir, "pdftoppm tidak menghasilkan gambar halaman dari PDF ini.");
+  if (!existsSync(pdfPath)) throw new Error("LibreOffice did not produce a PDF from this .docx file.");
+  return pdfToPages(pdfPath, workDir, "pdftoppm did not produce page images from this PDF.");
 };
 
 /**
@@ -275,7 +275,7 @@ export function buildWordExportScript(input: { docxPath: string; pdfPath: string
     "  $document = $word.Documents.Open($docxPath, $false, $true, $false)",
     "  $document.ExportAsFixedFormat($pdfPath, 17)",
     "} catch {",
-    "  [Console]::Error.WriteLine('Render Word gagal: ' + $_.Exception.Message)",
+    "  [Console]::Error.WriteLine('Word render failed: ' + $_.Exception.Message)",
     "  exit 1",
     "} finally {",
     "  if ($null -ne $document) {",
@@ -324,17 +324,17 @@ export const defaultWordScriptRunner: WordScriptRunner = ({ shell, scriptPath, p
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(new Error(`PowerShell tidak bisa dijalankan: ${error.message}`));
+      reject(new Error(`PowerShell could not be run: ${error.message}`));
     });
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) {
-        reject(new Error(`Render Word melewati batas ${Math.round(timeoutMs / 1000)} detik; instance Word yang dimulai render ini sudah dihentikan.`));
+        reject(new Error(`Word render exceeded the ${Math.round(timeoutMs / 1000)} second limit; the Word instance started by this render was stopped.`));
         return;
       }
       if (code !== 0) {
         const detail = stderr.trim().split("\n").slice(-2).join(" ");
-        reject(new Error(detail || `Render Word gagal (kode keluar ${code ?? "?"}).`));
+        reject(new Error(detail || `Word render failed (exit code ${code ?? "?"}).`));
         return;
       }
       resolvePromise();
@@ -348,14 +348,14 @@ export function createWordConverter(
 ): DocPreviewConverter {
   return async ({ docxPath, workDir }) => {
     const shell = resolveShell();
-    if (!shell) throw new Error("PowerShell tidak ditemukan di mesin ini — engine Word tidak tersedia.");
+    if (!shell) throw new Error("PowerShell was not found on this machine — the Word engine is unavailable.");
     const scriptPath = join(workDir, "render-word.ps1");
     const pidFile = join(workDir, "word-pids.txt");
     const pdfPath = join(workDir, "preview.pdf");
     await writeFile(scriptPath, buildWordExportScript({ docxPath, pdfPath, pidFile }), "utf8");
     await runner({ shell, scriptPath, pidFile, timeoutMs: WORD_TIMEOUT_MS });
-    if (!existsSync(pdfPath)) throw new Error("Word tidak menghasilkan PDF dari berkas .docx ini.");
-    return pdfToPages(pdfPath, workDir, "pdftoppm tidak menghasilkan gambar halaman dari PDF Word ini.");
+    if (!existsSync(pdfPath)) throw new Error("Word did not produce a PDF from this .docx file.");
+    return pdfToPages(pdfPath, workDir, "pdftoppm did not produce page images from this Word PDF.");
   };
 }
 
@@ -470,7 +470,7 @@ export class DokumenPreviewService {
           kind,
           key: null,
           pages: 0,
-          error: "belum ada DOCX hasil tata ulang — tekan Terapkan dulu sebelum pratinjau.",
+          error: "no restyled DOCX yet — press Apply first before previewing.",
         };
       }
       return { available: true, status: "idle", engine, kind, key: null, pages: 0 };
@@ -526,7 +526,7 @@ export class DokumenPreviewService {
     // Refuse what Export would refuse, in the open: no sections with
     // prose yet (Susun), or no Terapkan result yet (Tata ulang).
     if (kind === "compose" && !doc.sections.some((s) => s.prose.trim().length > 0)) {
-      throw new Error("belum ada bab tertulis — tulis dulu (tombol Susun) sebelum pratinjau.");
+      throw new Error("no written sections yet — write first (Compose button) before previewing.");
     }
     const dir = cacheRoot(root);
     const workDir = join(dir, `.work-${key.slice(0, 12)}-${process.pid}`);
@@ -539,14 +539,14 @@ export class DokumenPreviewService {
       cleanup = composed.cleanup;
     } else {
       const resultPath = styleResultPath(root, doc);
-      if (!resultPath) throw new Error("belum ada DOCX hasil tata ulang — tekan Terapkan dulu sebelum pratinjau.");
+      if (!resultPath) throw new Error("no restyled DOCX yet — press Apply first before previewing.");
       docxPath = resultPath;
     }
     try {
       await rm(workDir, { recursive: true, force: true });
       await mkdir(workDir, { recursive: true });
       const pages = await converter({ docxPath, workDir, profileDir: join(dir, ".lo-profile") });
-      if (pages.length === 0) throw new Error("render tidak menghasilkan halaman apa pun.");
+      if (pages.length === 0) throw new Error("the render did not produce any pages.");
       await rm(finalDir, { recursive: true, force: true });
       await mkdir(finalDir, { recursive: true });
       for (let i = 0; i < pages.length; i += 1) {

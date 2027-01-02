@@ -245,7 +245,7 @@ async function runCommand(command: string, args: string[], timeoutMs: number, wo
   });
   if (result.code !== 0) {
     const detail = result.stderr.trim();
-    throw new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
+    throw new Error(`${command} failed${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
   }
 }
 
@@ -276,7 +276,7 @@ export async function convertPptxToPdf(pptxPath: string, outDir: string, seams: 
   const run = seams.runConversion ?? ((tool, input, dir) => runCommand(tool, ["--headless", "--norestore", "--convert-to", "pdf", "--outdir", dir, input], SOFFICE_TIMEOUT_MS, dir));
   await run(soffice, pptxPath, outDir);
   const pdfPath = join(outDir, `${basename(pptxPath).replace(/\.pptx$/i, "")}.pdf`);
-  if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .pptx ini.");
+  if (!existsSync(pdfPath)) throw new Error("LibreOffice did not produce a PDF from this .pptx file.");
   return pdfPath;
 }
 
@@ -300,9 +300,9 @@ export const libreOfficeConverter: PreviewConverter = async ({ pptxPath, workDir
     SOFFICE_TIMEOUT_MS,
   dirname(workDir));
   const pdfPath = join(workDir, `${basename(pptxPath).replace(/\.pptx$/i, "")}.pdf`);
-  if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .pptx ini.");
+  if (!existsSync(pdfPath)) throw new Error("LibreOffice did not produce a PDF from this .pptx file.");
   await runCommand("pdftoppm", ["-png", "-r", String(PAGE_DPI), pdfPath, join(workDir, "page")], PDFTOPPM_TIMEOUT_MS, dirname(workDir));
-  return collectPages(workDir, "pdftoppm tidak menghasilkan gambar halaman dari PDF ini.");
+  return collectPages(workDir, "pdftoppm did not produce page images from this PDF.");
 };
 
 /**
@@ -347,9 +347,9 @@ export function buildPowerPointExportScript(input: { pptxPath: string; outDir: s
     "    $index += 1",
     "    $slide.Export((Join-Path $outDir ('page-{0}.png' -f $index)), 'PNG', $widthPx, $heightPx)",
     "  }",
-    "  if ($index -eq 0) { throw 'PowerPoint membuka berkas .pptx ini tanpa slide.' }",
+    "  if ($index -eq 0) { throw 'PowerPoint opened this .pptx file with no slides.' }",
     "} catch {",
-    "  [Console]::Error.WriteLine('Render PowerPoint gagal: ' + $_.Exception.Message)",
+    "  [Console]::Error.WriteLine('PowerPoint render failed: ' + $_.Exception.Message)",
     "  exit 1",
     "} finally {",
     "  if ($null -ne $presentation) {",
@@ -398,17 +398,17 @@ export const defaultPowerPointScriptRunner: PowerPointScriptRunner = ({ shell, s
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(new Error(`PowerShell tidak bisa dijalankan: ${error.message}`));
+      reject(new Error(`PowerShell could not be run: ${error.message}`));
     });
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) {
-        reject(new Error(`Render PowerPoint melewati batas ${Math.round(timeoutMs / 1000)} detik; instance PowerPoint yang dimulai render ini sudah dihentikan.`));
+        reject(new Error(`PowerPoint render exceeded the ${Math.round(timeoutMs / 1000)} second limit; the PowerPoint instance started by this render was stopped.`));
         return;
       }
       if (code !== 0) {
         const detail = stderr.trim().split("\n").slice(-2).join(" ");
-        reject(new Error(detail || `Render PowerPoint gagal (kode keluar ${code ?? "?"}).`));
+        reject(new Error(detail || `PowerPoint render failed (exit code ${code ?? "?"}).`));
         return;
       }
       resolvePromise();
@@ -422,19 +422,19 @@ export function createPowerPointConverter(
 ): PreviewConverter {
   return async ({ pptxPath, workDir }) => {
     const shell = resolveShell();
-    if (!shell) throw new Error("PowerShell tidak ditemukan di mesin ini — engine PowerPoint tidak tersedia.");
+    if (!shell) throw new Error("PowerShell was not found on this machine — the PowerPoint engine is unavailable.");
     const scriptPath = join(workDir, "render-powerpoint.ps1");
     const pidFile = join(workDir, "powerpoint-pids.txt");
     await writeFile(scriptPath, buildPowerPointExportScript({ pptxPath, outDir: workDir, pidFile }), "utf8");
     await runner({ shell, scriptPath, pidFile, timeoutMs: POWERPOINT_TIMEOUT_MS });
-    return collectPages(workDir, "PowerPoint tidak menghasilkan gambar halaman dari berkas .pptx ini.");
+    return collectPages(workDir, "PowerPoint did not produce page images from this .pptx file.");
   };
 }
 
 export const powerPointConverter: PreviewConverter = createPowerPointConverter();
 
 async function defaultExportPptx(root: string, deck: DeckSpec): Promise<{ path: string; cleanup: () => Promise<void> }> {
-  const result = await exportDeckToPptx(deck, root, { fileSuffix: "pratinjau-asli" });
+  const result = await exportDeckToPptx(deck, root, { fileSuffix: "true-preview" });
   const absolute = join(root, result.relativePath);
   return { path: absolute, cleanup: async () => { await rm(absolute, { force: true }); } };
 }
@@ -582,7 +582,7 @@ export class SlidePreviewService {
     // refused here exactly as it is there, with the issue in the open.
     const issues = validateDeck(deck, { root }).filter((issue) => issue.severity === "error");
     if (deck.slides.length === 0 || issues.length > 0) {
-      throw new Error(issues[0]?.message ?? "deck belum punya slide — tambahkan slide sebelum pratinjau.");
+      throw new Error(issues[0]?.message ?? "the deck has no slides yet — add a slide before previewing.");
     }
     const dir = cacheRoot(root);
     const workDir = join(dir, `.work-${key.slice(0, 12)}-${process.pid}`);
@@ -592,7 +592,7 @@ export class SlidePreviewService {
       await rm(workDir, { recursive: true, force: true });
       await mkdir(workDir, { recursive: true });
       const pages = await converter({ pptxPath: exported.path, workDir, profileDir: join(dir, ".lo-profile") });
-      if (pages.length === 0) throw new Error("render tidak menghasilkan halaman apa pun.");
+      if (pages.length === 0) throw new Error("the render did not produce any pages.");
       await rm(finalDir, { recursive: true, force: true });
       await mkdir(finalDir, { recursive: true });
       for (let i = 0; i < pages.length; i += 1) {

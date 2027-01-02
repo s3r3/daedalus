@@ -8,7 +8,7 @@ const bullets = (title: string, points: string[] = ['a']) => ({
 });
 
 describe('recommendTemplate', () => {
-  test('formal keywords recommend Naskah Cendekia', () => {
+  test('formal keywords recommend Scholarly Manuscript', () => {
     const rec = recommendTemplate({
       title: 'Sidang Skripsi',
       slides: [bullets('Latar Belakang'), bullets('Metode Penelitian')],
@@ -17,7 +17,7 @@ describe('recommendTemplate', () => {
     expect(rec.reason).toContain('sidang');
   });
 
-  test('image-heavy outline recommends Galeri Mono', () => {
+  test('image-heavy outline recommends Mono Gallery', () => {
     const rec = recommendTemplate({
       title: 'Portofolio',
       slides: [
@@ -49,7 +49,7 @@ describe('recommendTemplate', () => {
     expect(rec.templateId).toBe('arena');
   });
 
-  test('data-heavy outline recommends Editorial Klasik', () => {
+  test('data-heavy outline recommends Classic Editorial', () => {
     const rec = recommendTemplate({
       title: 'Laporan',
       slides: [

@@ -319,7 +319,7 @@ describe('dokumen pratinjau (Tulis | Pratinjau)', () => {
       kind: 'style',
       key: null,
       pages: 0,
-      error: 'belum ada DOCX hasil tata ulang — tekan Terapkan dulu sebelum pratinjau.',
+      error: 'no restyled DOCX yet — press Apply first before previewing.',
     })
     render(<DokumenStage />)
     expect(await screen.findByTestId('dokumen-style-view')).toBeTruthy()

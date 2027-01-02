@@ -244,7 +244,7 @@ export async function evidenceStage(
           fetchFn,
         );
       } catch {
-        credibility = { tier: 'web' as const, verified: false, detail: 'penilaian kredibilitas gagal — diperlakukan sebagai web umum' };
+        credibility = { tier: 'web' as const, verified: false, detail: 'credibility assessment failed — treated as general web' };
       }
       const source: ResearchSource = {
         id: ex.id, url: ex.url, title: ex.title, fetchedAt: ex.fetchedAt, credibility,
@@ -305,7 +305,7 @@ function validateExtracted(value: unknown, knownIds: Set<string>): { ok: true; v
     }
     const ids = (raw.sourceIds as string[]).map((s) => s.trim());
     const unknown = ids.filter((id) => !knownIds.has(id.toLowerCase()));
-    if (unknown.length > 0) { issues.push(`${where}: sourceId tidak dikenal: ${unknown.join(', ')}`); continue; }
+    if (unknown.length > 0) { issues.push(`${where}: unknown sourceId: ${unknown.join(', ')}`); continue; }
     if (!Array.isArray(raw.excerpts) || raw.excerpts.length === 0 || !(raw.excerpts as unknown[]).every(isNonEmptyString)) {
       issues.push(`${where}: excerpts must be a non-empty array of verbatim quotes`); continue;
     }

@@ -509,7 +509,7 @@ describe('workbook checkpoints', () => {
   test('restore rejects traversal names and corrupt checkpoints', async () => {
     const root = tempWorkspace();
     await writeWorkbook(root, goldenWorkbook());
-    await expect(restoreWorkbookCheckpoint(root, '../evil.json')).rejects.toThrow('nama checkpoint tidak valid');
-    await expect(restoreWorkbookCheckpoint(root, 'nope.json')).rejects.toThrow('checkpoint tidak ditemukan');
+    await expect(restoreWorkbookCheckpoint(root, '../evil.json')).rejects.toThrow('invalid checkpoint name');
+    await expect(restoreWorkbookCheckpoint(root, 'nope.json')).rejects.toThrow('checkpoint not found');
   });
 });

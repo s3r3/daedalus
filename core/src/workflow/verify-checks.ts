@@ -104,7 +104,7 @@ export const codingChecks: VerifyCheck[] = [
       const files = data?.files ?? [];
       if (files.length === 0) {
         return fail(
-          "tidak ada file deliverable yang didaftarkan untuk dicek (coding.files kosong) — isi dulu daftar file yang harus dihasilkan",
+          "no deliverable files are registered to check (coding.files is empty) — fill in the list of files that must be produced first",
         );
       }
       const missing: string[] = [];
@@ -115,7 +115,7 @@ export const codingChecks: VerifyCheck[] = [
         else if (state === "empty") empty.push(rel);
       }
       if (missing.length > 0) {
-        return fail(`${missing.join(", ")} tidak ditemukan di workspace`, { missing });
+        return fail(`${missing.join(", ")} not found in the workspace`, { missing });
       }
       if (empty.length > 0) {
         return fail(`${empty.join(", ")} kosong (0 byte)`, { empty });
@@ -133,7 +133,7 @@ export const codingChecks: VerifyCheck[] = [
         return {
           ok: true,
           skipped: true,
-          reason: "tidak ada file .ts/.js/.json di deliverables — cek syntax dilewati",
+          reason: "no .ts/.js/.json files in the deliverables — syntax check skipped",
         };
       }
       const problems: string[] = [];
@@ -150,7 +150,7 @@ export const codingChecks: VerifyCheck[] = [
           return {
             ok: true,
             skipped: true,
-            reason: "paket typescript tidak tersedia — cek syntax dilewati",
+            reason: "the typescript package is unavailable — syntax check skipped",
           };
         }
         for (const e of errors) problems.push(`${rel}: ${e}`);
@@ -204,7 +204,7 @@ export const slideChecks: VerifyCheck[] = [
       const data: SlideVerifyData | undefined = ctx.slide;
       const rel = data?.pptxPath ?? DEFAULT_PPTX_PATH;
       const state = fileState(ctx.workspaceRoot, rel);
-      if (state === "missing") return fail(`${rel} tidak ditemukan di workspace`);
+      if (state === "missing") return fail(`${rel} not found in the workspace`);
       if (state === "empty") return fail(`${rel} kosong (0 byte) — export pptx gagal`);
       return ok;
     },
@@ -216,7 +216,7 @@ export const slideChecks: VerifyCheck[] = [
       const data: SlideVerifyData | undefined = ctx.slide;
       const deckRel = data?.deckPath ?? DEFAULT_DECK_PATH;
       if (fileState(ctx.workspaceRoot, deckRel) === "missing") {
-        return fail(`${deckRel} tidak ditemukan di workspace — tidak bisa cek jumlah slide`);
+        return fail(`${deckRel} not found in the workspace — tidak bisa cek jumlah slide`);
       }
       let deck: { slides?: unknown };
       try {
@@ -244,7 +244,7 @@ export const slideChecks: VerifyCheck[] = [
         return {
           ok: true,
           skipped: true,
-          reason: `${deckRel} tidak ada — cek overflow dilewati (slide-count-matches sudah gagal)`,
+          reason: `${deckRel} does not exist — overflow check skipped (slide-count-matches already failed)`,
         };
       }
       let deck: { slides?: DeckSlideLike[] };
@@ -290,7 +290,7 @@ export const dokumenChecks: VerifyCheck[] = [
       const data: DokumenVerifyData | undefined = ctx.dokumen;
       const fields = data?.fields ?? [];
       if (fields.length === 0) {
-        return fail("tidak ada field yang diekstrak untuk dicek (dokumen.fields kosong)");
+        return fail("no extracted fields to check (dokumen.fields is empty)");
       }
       const min = data?.minConfidence ?? MIN_CONFIDENCE_DEFAULT;
       const low = fields.filter(
@@ -312,10 +312,10 @@ export const dokumenChecks: VerifyCheck[] = [
     run: async (ctx: VerifyContext): Promise<VerifyCheckResult> => {
       const rel = ctx.dokumen?.outputPath;
       if (!rel) {
-        return fail("dokumen.outputPath tidak diisi — tidak tahu file output apa yang harus dicek");
+        return fail("dokumen.outputPath is not set — do not know which output file to check");
       }
       const state = fileState(ctx.workspaceRoot, rel);
-      if (state === "missing") return fail(`${rel} tidak ditemukan di workspace`);
+      if (state === "missing") return fail(`${rel} not found in the workspace`);
       if (state === "empty") return fail(`${rel} kosong (0 byte)`);
       return ok;
     },
@@ -333,10 +333,10 @@ export const spreadsheetChecks: VerifyCheck[] = [
     run: async (ctx: VerifyContext): Promise<VerifyCheckResult> => {
       const rel = ctx.spreadsheet?.xlsxPath;
       if (!rel) {
-        return fail("spreadsheet.xlsxPath tidak diisi — tidak tahu file .xlsx apa yang harus dicek");
+        return fail("spreadsheet.xlsxPath is not set — do not know which .xlsx file to check");
       }
       const state = fileState(ctx.workspaceRoot, rel);
-      if (state === "missing") return fail(`${rel} tidak ditemukan di workspace`);
+      if (state === "missing") return fail(`${rel} not found in the workspace`);
       if (state === "empty") return fail(`${rel} kosong (0 byte) — export xlsx gagal`);
       return ok;
     },
@@ -349,7 +349,7 @@ export const spreadsheetChecks: VerifyCheck[] = [
       // angka tidak dihitung ulang di sini, hanya flag-nya yang dicek.
       if (ctx.spreadsheet?.numbersVerified === true) return ok;
       return fail(
-        "angka belum terverifikasi (numbersVerified=false) — jalankan dulu verify gate deterministik engine analis spreadsheet",
+        "numbers are not verified yet (numbersVerified=false) — run the spreadsheet analyst engine deterministic verify gate first",
       );
     },
   },
@@ -367,7 +367,7 @@ export const researchChecks: VerifyCheck[] = [
       const data: ResearchVerifyData | undefined = ctx.research;
       const claims = data?.claims ?? [];
       if (claims.length === 0) {
-        return fail("laporan tidak punya klaim untuk dicek (research.claims kosong)");
+        return fail("the report has no claims to check (research.claims is empty)");
       }
       const unsourced = claims.filter(
         (c) => !Array.isArray(c.sourceIds) || c.sourceIds.length === 0,
@@ -386,7 +386,7 @@ export const researchChecks: VerifyCheck[] = [
       // hanya flag gatePassed-nya yang dicek.
       if (ctx.research?.sourcesVerified === true) return ok;
       return fail(
-        "sumber belum lolos verify gate 7 aturan engine riset (sourcesVerified=false)",
+        "sources have not passed the research engine 7-rule verify gate yet (sourcesVerified=false)",
       );
     },
   },

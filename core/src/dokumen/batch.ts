@@ -108,7 +108,7 @@ export function mergeBatchToCsv(inputs: BatchDocInput[]): BatchMergeResult {
           cells.push('');
           if (requiredByField.get(name)) {
             rowReview.push(name);
-            review.push({ file: doc.filename, recordId: record.id, field: name, confidence: 0, status: 'flagged', reason: 'field wajib tidak ada di record' });
+            review.push({ file: doc.filename, recordId: record.id, field: name, confidence: 0, status: 'flagged', reason: 'required field is missing from the record' });
           }
           continue;
         }

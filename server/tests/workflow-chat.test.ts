@@ -350,7 +350,7 @@ describe('session provider pick', () => {
     // unusable and the no-provider greeting applies.
     const res = await postChat(base, { message: 'Siapa nama kucing saya?' })
     expect(res.status).toBe(200)
-    expect(res.body.text).toBe('Halo! Ada yang bisa dibantu?')
+    expect(res.body.text).toBe('Hi! How can I help?')
   })
 
   test('an explicitly picked broken provider gets an honest actionable message', async () => {
@@ -364,7 +364,7 @@ describe('session provider pick', () => {
 
     await pickProvider(base, 'tidak-ada')
     const missing = await postChat(base, { message: 'Siapa nama kucing saya?' })
-    expect(missing.body.text).toMatch(/tidak ditemukan/i)
+    expect(missing.body.text).toMatch(/not found/i)
   })
 
   test('a picked working provider actually answers', async () => {
@@ -403,7 +403,7 @@ describe('chat attachments', () => {
     expect(res.status).toBe(200)
     expect(res.body.kind).toBe('chat')
     const run = await getRun(base, res.body.run_id as string)
-    expect(run.run.chat[0]!.text).toContain('[lampiran gambar: a.png')
+    expect(run.run.chat[0]!.text).toContain('[image attachment: a.png')
     const dir = join(workspace!, '.daedalus', 'attachments', 'chat')
     expect(existsSync(dir)).toBe(true)
     expect(readdirSync(dir).length).toBeGreaterThan(0)

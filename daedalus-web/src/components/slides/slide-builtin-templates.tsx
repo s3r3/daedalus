@@ -18,7 +18,7 @@ function MiniSlide({ template, kind, label }: { template: BuiltinTemplateInfo; k
   const layoutId = template.design[kind][0] ?? (kind === 'cover' ? 'title' : 'bullets')
   const layout = getLayout(layoutId)
   if (!layout) return null
-  const sample: Record<string, unknown> = { title: kind === 'cover' ? 'Judul Presentasi' : 'Judul Konten' }
+  const sample: Record<string, unknown> = { title: kind === 'cover' ? 'Presentation Title' : 'Content Title' }
   if ('subtitle' in layout.defaults) sample.subtitle = 'Sample subtitle'
   if ('points' in layout.defaults) sample.points = ['First sample point', 'Second sample point']
   if ('lead' in layout.defaults) sample.lead = 'A sample opening line for this slide.'

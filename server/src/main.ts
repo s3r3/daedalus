@@ -104,7 +104,7 @@ server = createApp(ctx);
 channel = attachWebSocket(ctx, server);
 
 server.on("error", (error: NodeJS.ErrnoException) => {
-  const hint = error.code === "EADDRINUSE" ? ` — port ${settings.server.port} sudah dipakai proses lain` : "";
+  const hint = error.code === "EADDRINUSE" ? ` — port ${settings.server.port} is already used by another process` : "";
   ctx.log.error(`server error${hint}`, { error: String(error) });
   void shutdown("server_error", 1);
 });

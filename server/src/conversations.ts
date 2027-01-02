@@ -167,7 +167,7 @@ export function taskSummaryText(input: { outcome: string; goal: string; evidence
       ? "Selesai."
       : input.outcome === "partial"
         ? "Selesai sebagian."
-        : "Berhenti sebelum selesai.";
+        : "Stopped before finishing.";
   const evidence = (input.evidence ?? []).map((line) => line.trim()).filter(Boolean).slice(0, 2);
   return clip([`${headline} (${input.goal})`, ...evidence].join("\n"));
 }

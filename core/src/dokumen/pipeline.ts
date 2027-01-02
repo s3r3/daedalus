@@ -224,7 +224,7 @@ export async function extractSourceStage(
         confidence: read.confidence,
         ...(provenance ? { provenance } : {}),
         status: read.value === null ? 'escalated' : 'auto',
-        ...(read.value === null ? { note: 'tidak ditemukan di dokumen' } : {}),
+        ...(read.value === null ? { note: 'not found in the document' } : {}),
       };
     }
     const record: ExtractRecord = { id: newRecordId(), sourceId, ...(page ? { page } : {}), fields, checks: [], decision: 'flag' };

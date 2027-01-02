@@ -341,7 +341,7 @@ export class SlideEngine {
       if (error instanceof EngineAborted || this.#abort.signal.aborted || this.#deps.store.isStopRequested(spec.id)) {
         save({ status: 'failed', last_error: 'aborted', last_observation: 'Berhenti sebelum selesai: tugas dihentikan.' });
         this.#emit('TASK_COMPLETED', { state, outcome: 'failed', reason: 'aborted' });
-        return { state, outcome: 'failed', summary: 'Berhenti sebelum selesai: tugas dihentikan.' };
+        return { state, outcome: 'failed', summary: 'Stopped before finishing: the task was stopped.' };
       }
       // Token budget exhausted: the normal partial-completion path —
       // deck.json already holds every finished unit of work, so the run
@@ -412,7 +412,7 @@ export class SlideEngine {
         // button releases it with the template settled in the panel.
         ctx.setStep('checkpoint', 'active');
         this.#emit('THOUGHT', {
-          text: `Outline selesai dan tersimpan sebagai kerangka deck (${outline.length} slide) — sudah tampil di panel Outline. Periksa judul, layout, dan urutannya, atur warna & font di panel Warna & Font bila perlu, lalu tekan tombol Buat di panel Outline untuk mulai mengisi slide dan export .pptx.`,
+          text: `The outline is done and saved as the deck skeleton (${outline.length} slides) — it is showing in the Outline panel. Check the titles, layouts, and order, adjust colors & fonts in the Colors & Fonts panel if needed, then press Generate in the Outline panel to fill the slides and export the .pptx.`,
         });
         const decision = await decisionPromise!;
         if (decision.kind === 'superseded') {
@@ -433,7 +433,7 @@ export class SlideEngine {
       ctx.setStep('checkpoint', 'done');
       const deck = await readDeck(root);
       this.#emit('THOUGHT', {
-        text: `Deck sebelumnya ditemukan (${deck?.slides.length ?? 0} slide, sebagian masih kerangka) — pengisian dilanjutkan dari slide yang belum terisi; slide yang sudah diedit tidak ditimpa.`,
+        text: `A previous deck was found (${deck?.slides.length ?? 0} slides, some still skeletons) — filling resumes from the unfilled slides; edited slides are not overwritten.`,
       });
     }
 
@@ -459,7 +459,7 @@ export class SlideEngine {
         } else if (event.type === 'slide-done') {
           this.#emit('THOUGHT', { text: `${where} selesai: "${event.title}".` });
         } else {
-          this.#emit('THOUGHT', { text: `${where} gagal setelah ${MAX_STAGE_ATTEMPTS} percobaan: ${event.issues.join('; ')}` });
+          this.#emit('THOUGHT', { text: `${where} failed after ${MAX_STAGE_ATTEMPTS} attempts: ${event.issues.join('; ')}` });
         }
       },
     });

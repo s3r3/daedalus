@@ -286,7 +286,7 @@ export class SpreadsheetEngine {
       if (error instanceof EngineAborted || this.#abort.signal.aborted || this.#deps.store.isStopRequested(spec.id)) {
         save({ status: 'failed', last_error: 'aborted', last_observation: 'Berhenti sebelum selesai: tugas dihentikan.' });
         this.#emit('TASK_COMPLETED', { state, outcome: 'failed', reason: 'aborted' });
-        return { state, outcome: 'failed', summary: 'Berhenti sebelum selesai: tugas dihentikan.' };
+        return { state, outcome: 'failed', summary: 'Stopped before finishing: the task was stopped.' };
       }
       // Token budget exhausted: the normal partial-completion path —
       // workbook.json already holds every finished unit of work, so the
@@ -355,7 +355,7 @@ export class SpreadsheetEngine {
     const decision = await this.#awaitBuildDecision();
     if (decision.kind === 'cancelled') throw new EngineAborted();
     if (decision.kind === 'superseded') {
-      return { state: { status: 'failed', last_error: 'staged_superseded' }, outcome: 'failed', reason: 'staged_superseded', summary: 'Blueprint digantikan prompt yang lebih baru sebelum dibangun.' };
+      return { state: { status: 'failed', last_error: 'staged_superseded' }, outcome: 'failed', reason: 'staged_superseded', summary: 'The blueprint was replaced by a newer prompt before being built.' };
     }
 
     const notes = await this.#build(wb);
@@ -589,7 +589,7 @@ export class SpreadsheetEngine {
     } catch (error) {
       if (error instanceof SheetPipelineError) {
         // Nothing was written: the edit seam only persists validated ops.
-        return { state: { status: 'failed', last_error: error.message }, outcome: 'failed', reason: 'sheet_engine_error', summary: `Edit ditolak — workbook tidak berubah: ${error.message}` };
+        return { state: { status: 'failed', last_error: error.message }, outcome: 'failed', reason: 'sheet_engine_error', summary: `Edit rejected — the workbook did not change: ${error.message}` };
       }
       throw error;
     }

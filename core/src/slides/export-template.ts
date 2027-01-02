@@ -256,19 +256,19 @@ function slideRelsPath(part: string): string {
 export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, template: PptxTemplate, options: { fileSuffix?: string } = {}): Promise<TemplateCloneExportResult> {
   const source = await readPptxTemplateSource(root, template.id);
   if (!source) {
-    throw new TemplateCloneError(`template "${template.id}" tidak menyimpan berkas sumber .pptx-nya (impor ulang dari panel "Template dari PPT" untuk ekspor fidelitas penuh)`);
+    throw new TemplateCloneError(`template "${template.id}" does not store its source .pptx file (re-import it from the "Imported templates" panel for full-fidelity export)`);
   }
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(source.bytes);
   } catch {
-    throw new TemplateCloneError(`berkas sumber template "${template.id}" rusak dan tidak bisa dibuka`);
+    throw new TemplateCloneError(`the source file of template "${template.id}" is corrupt and cannot be opened`);
   }
   const contentTypesFile = zip.file('[Content_Types].xml');
   const presFile = zip.file('ppt/presentation.xml');
   const presRelsFile = zip.file('ppt/_rels/presentation.xml.rels');
   if (!contentTypesFile || !presFile || !presRelsFile) {
-    throw new TemplateCloneError(`berkas sumber template "${template.id}" bukan PPTX yang utuh (bagian presentasi hilang)`);
+    throw new TemplateCloneError(`the source file of template "${template.id}" is not a complete PPTX (presentation part missing)`);
   }
   let contentTypes = await contentTypesFile.async('string');
   const presXml = await presFile.async('string');
@@ -283,7 +283,7 @@ export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, tem
     if (rel) sourceParts.push(resolveRelTarget('ppt/presentation.xml', rel.target));
   }
   if (sourceParts.length === 0) {
-    throw new TemplateCloneError(`berkas sumber template "${template.id}" tidak memuat daftar slide`);
+    throw new TemplateCloneError(`the source file of template "${template.id}" contains no slide list`);
   }
   // Page i of the parsed template is source slide i (same scrape order).
   const addresses: Array<PptxTemplatePageAddress | undefined> = [];
@@ -310,7 +310,7 @@ export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, tem
     if (cached) return cached;
     const part = sourceParts[index]!;
     const file = zip.file(part);
-    if (!file) throw new TemplateCloneError(`halaman template ${index + 1} tidak ditemukan di berkas sumber template "${template.id}"`);
+    if (!file) throw new TemplateCloneError(`template page ${index + 1} was not found in the source file of template "${template.id}"`);
     const slideXml = await file.async('string');
     const relsFile = zip.file(slideRelsPath(part));
     const slideRelsXml = relsFile ? await relsFile.async('string') : undefined;
@@ -335,7 +335,7 @@ export async function exportTemplateDeckToPptx(deck: DeckSpec, root: string, tem
   for (const slide of deck.slides) {
     const ref = slide.templateRef!;
     if (ref.page < 0 || ref.page >= sourceParts.length) {
-      throw new TemplateCloneError(`slide "${slide.id}" merujuk halaman template ${ref.page + 1} yang tidak ada di berkas sumber`);
+      throw new TemplateCloneError(`slide "${slide.id}" references template page ${ref.page + 1}, which is not in the source file`);
     }
     const entry = await ensureSourceSlide(ref.page);
     const sourcePart = sourceParts[ref.page]!;

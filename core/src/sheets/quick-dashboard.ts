@@ -57,7 +57,7 @@ function quoteSheetName(name: string): string {
 export function buildQuickDashboard(input: WorkbookSpec): QuickDashboardResult {
   const sheet = pickDatasetSheet(input);
   if (!sheet) {
-    return { ok: false, reason: 'Tidak ada sheet dataset di workbook ini — dashboard tidak bisa dibuat dari dataset ini.' };
+    return { ok: false, reason: 'There is no dataset sheet in this workbook — a dashboard cannot be built from this dataset.' };
   }
   const wb: WorkbookSpec = JSON.parse(JSON.stringify(input)) as WorkbookSpec;
   const data = wb.sheets.find((s) => s.name === sheet.name) as SheetSpec;
@@ -169,7 +169,7 @@ export function buildQuickDashboard(input: WorkbookSpec): QuickDashboardResult {
 
   const structural = validateWorkbook(wb).filter((i) => i.severity === 'error');
   if (structural.length > 0) {
-    return { ok: false, reason: `Dashboard gagal divalidasi: ${structural.map((i) => i.message).join('; ')}` };
+    return { ok: false, reason: `Dashboard failed validation: ${structural.map((i) => i.message).join('; ')}` };
   }
 
   const parts = [

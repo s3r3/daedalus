@@ -152,8 +152,8 @@ export function executeFastPath(run: FastPathRun): void {
       emitEvent(target, taskId, undefined, "MODEL_REQUEST_FAILED", { error: String(error), intent });
       reply =
         intent === "conversational"
-          ? "Maaf, saya lagi nggak bisa nyambung ke model barusan. Coba lagi sebentar, atau jelaskan tugas coding-nya langsung."
-          : "Maaf, pertanyaan itu belum bisa saya jawab — koneksi ke model barusan gagal. Coba lagi sebentar.";
+          ? "Sorry, I could not reach the model just now. Try again in a moment, or describe the coding task directly."
+          : "Sorry, I cannot answer that question yet — the model connection just failed. Try again in a moment.";
       ctx.log.error("fast path provider error", { task_id: taskId, intent, error: String(error) });
     }
     if (signal?.aborted || store.isStopRequested(taskId)) {

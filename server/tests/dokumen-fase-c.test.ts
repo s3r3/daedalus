@@ -190,7 +190,7 @@ describe('Fase C3 — POST /dokumen/batch-extract (desain 4.3)', () => {
     const result = events.find((e) => e.type === 'result') as unknown as { fileCount: number; failed: Array<{ file: string; error: string }> }
     expect(result.fileCount).toBe(1)
     expect(result.failed).toHaveLength(1)
-    expect(result.failed[0]!.error).toMatch(/tidak ditemukan/)
+    expect(result.failed[0]!.error).toMatch(/not found/)
   })
 
   test('empty docIds are rejected', async () => {

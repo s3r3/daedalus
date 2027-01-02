@@ -203,7 +203,7 @@ async function runCommand(command: string, args: string[], timeoutMs: number, wo
   });
   if (result.code !== 0) {
     const detail = result.stderr.trim();
-    throw new Error(`${command} gagal${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
+    throw new Error(`${command} failed${detail ? `: ${detail.split("\n").slice(-2).join(" ")}` : `: exit ${result.code ?? "unknown"}`}`);
   }
 }
 
@@ -221,7 +221,7 @@ async function collectPages(workDir: string, emptyMessage: string): Promise<stri
 
 async function pdfToPages(pdfPath: string, workDir: string): Promise<string[]> {
   await runCommand("pdftoppm", ["-png", "-r", String(PAGE_DPI), pdfPath, join(workDir, "page")], PDFTOPPM_TIMEOUT_MS, dirname(workDir));
-  return collectPages(workDir, "pdftoppm tidak menghasilkan gambar halaman dari PDF ini.");
+  return collectPages(workDir, "pdftoppm did not produce page images from this PDF.");
 }
 
 function pdfSibling(xlsxPath: string, workDir: string): string {
@@ -236,7 +236,7 @@ export const libreOfficeSheetConverter: SheetPreviewConverter = async ({ xlsxPat
     SOFFICE_TIMEOUT_MS,
   dirname(workDir));
   const pdfPath = pdfSibling(xlsxPath, workDir);
-  if (!existsSync(pdfPath)) throw new Error("LibreOffice tidak menghasilkan PDF dari berkas .xlsx ini.");
+  if (!existsSync(pdfPath)) throw new Error("LibreOffice did not produce a PDF from this .xlsx file.");
   return pdfToPages(pdfPath, workDir);
 };
 
@@ -276,7 +276,7 @@ export function buildExcelExportScript(input: { xlsxPath: string; pdfPath: strin
     "  $workbook = $excel.Workbooks.Open($xlsxPath, 0, $true)",
     "  $workbook.ExportAsFixedFormat(0, $pdfPath)",
     "} catch {",
-    "  [Console]::Error.WriteLine('Render Excel gagal: ' + $_.Exception.Message)",
+    "  [Console]::Error.WriteLine('Excel render failed: ' + $_.Exception.Message)",
     "  exit 1",
     "} finally {",
     "  if ($null -ne $workbook) {",
@@ -325,17 +325,17 @@ export const defaultExcelScriptRunner: ExcelScriptRunner = ({ shell, scriptPath,
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(new Error(`PowerShell tidak bisa dijalankan: ${error.message}`));
+      reject(new Error(`PowerShell could not be run: ${error.message}`));
     });
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) {
-        reject(new Error(`Render Excel melewati batas ${Math.round(timeoutMs / 1000)} detik; instance Excel yang dimulai render ini sudah dihentikan.`));
+        reject(new Error(`Excel render exceeded the ${Math.round(timeoutMs / 1000)} second limit; the Excel instance started by this render was stopped.`));
         return;
       }
       if (code !== 0) {
         const detail = stderr.trim().split("\n").slice(-2).join(" ");
-        reject(new Error(detail || `Render Excel gagal (kode keluar ${code ?? "?"}).`));
+        reject(new Error(detail || `Excel render failed (exit code ${code ?? "?"}).`));
         return;
       }
       resolvePromise();
@@ -349,13 +349,13 @@ export function createExcelConverter(
 ): SheetPreviewConverter {
   return async ({ xlsxPath, workDir }) => {
     const shell = resolveShell();
-    if (!shell) throw new Error("PowerShell tidak ditemukan di mesin ini — engine Excel tidak tersedia.");
+    if (!shell) throw new Error("PowerShell was not found on this machine — the Excel engine is unavailable.");
     const scriptPath = join(workDir, "render-excel.ps1");
     const pidFile = join(workDir, "excel-pids.txt");
     const pdfPath = pdfSibling(xlsxPath, workDir);
     await writeFile(scriptPath, buildExcelExportScript({ xlsxPath, pdfPath, pidFile }), "utf8");
     await runner({ shell, scriptPath, pidFile, timeoutMs: EXCEL_TIMEOUT_MS });
-    if (!existsSync(pdfPath)) throw new Error("Excel tidak menghasilkan PDF dari berkas .xlsx ini.");
+    if (!existsSync(pdfPath)) throw new Error("Excel did not produce a PDF from this .xlsx file.");
     return pdfToPages(pdfPath, workDir);
   };
 }
@@ -481,7 +481,7 @@ export class SheetPreviewService {
 
   async #renderNow(root: string, workbook: WorkbookSpec, key: string, converter: SheetPreviewConverter): Promise<void> {
     if (workbook.sheets.length === 0) {
-      throw new Error("workbook belum punya sheet — tambahkan data sebelum pratinjau.");
+      throw new Error("the workbook has no sheets yet — add data before previewing.");
     }
     const dir = cacheRoot(root);
     const workDir = join(dir, `.work-${key.slice(0, 12)}-${process.pid}`);
@@ -491,7 +491,7 @@ export class SheetPreviewService {
       await rm(workDir, { recursive: true, force: true });
       await mkdir(workDir, { recursive: true });
       const pages = await converter({ xlsxPath: exported.path, workDir, profileDir: join(dir, ".lo-profile") });
-      if (pages.length === 0) throw new Error("render tidak menghasilkan halaman apa pun.");
+      if (pages.length === 0) throw new Error("the render did not produce any pages.");
       await rm(finalDir, { recursive: true, force: true });
       await mkdir(finalDir, { recursive: true });
       for (let i = 0; i < pages.length; i += 1) {

@@ -457,8 +457,8 @@ describe('template-mode generation (pipeline)', () => {
   test('unknown or conflicting template selection fails honestly', async () => {
     const root = temp('daedalus-ppt-pages-missing-');
     const { provider } = templateProvider();
-    await expect(generateDeckOutlineStage(provider, root, { topic: 'virus', customTemplateId: 'tidak-ada' })).rejects.toThrow(/tidak ditemukan/);
-    await expect(generateDeckOutlineStage(provider, root, { topic: 'virus', templateId: 'ocean', customTemplateId: 'emeralddeck' })).rejects.toThrow(/pilih satu/);
+    await expect(generateDeckOutlineStage(provider, root, { topic: 'virus', customTemplateId: 'tidak-ada' })).rejects.toThrow(/not found/);
+    await expect(generateDeckOutlineStage(provider, root, { topic: 'virus', templateId: 'ocean', customTemplateId: 'emeralddeck' })).rejects.toThrow(/pick one/);
   });
 });
 

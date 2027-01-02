@@ -190,7 +190,7 @@ describe('PowerPoint COM script generation', () => {
 
   test('failures go to stderr with exit 1 under ErrorActionPreference Stop', () => {
     expect(script).toContain("$ErrorActionPreference = 'Stop'")
-    expect(script).toContain("[Console]::Error.WriteLine('Render PowerPoint gagal: ' + $_.Exception.Message)")
+    expect(script).toContain("[Console]::Error.WriteLine('PowerPoint render failed: ' + $_.Exception.Message)")
     expect(script).toContain('exit 1')
   })
 
@@ -199,7 +199,7 @@ describe('PowerPoint COM script generation', () => {
   })
 
   test('empty deck throws inside the script instead of exporting nothing', () => {
-    expect(script).toContain("throw 'PowerPoint membuka berkas .pptx ini tanpa slide.'")
+    expect(script).toContain("throw 'PowerPoint opened this .pptx file with no slides.'")
   })
 })
 
@@ -238,9 +238,9 @@ describe('PowerPoint converter (fake script runner)', () => {
   test('runner failure propagates to the service error state', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'daedalus-ppt-conv-'))
     try {
-      const fake = fakeRunner(0, new Error('Render PowerPoint gagal: lisensi habis'))
+      const fake = fakeRunner(0, new Error('PowerPoint render failed: license expired'))
       const converter = createPowerPointConverter(fake.runner, () => "pwsh")
-      await expect(converter({ pptxPath: join(tmp, 'deck.pptx'), workDir: tmp, profileDir: tmp })).rejects.toThrow('lisensi habis')
+      await expect(converter({ pptxPath: join(tmp, 'deck.pptx'), workDir: tmp, profileDir: tmp })).rejects.toThrow('license expired')
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }
@@ -251,7 +251,7 @@ describe('PowerPoint converter (fake script runner)', () => {
     try {
       const fake = fakeRunner(0)
       const converter = createPowerPointConverter(fake.runner, () => "pwsh")
-      await expect(converter({ pptxPath: join(tmp, 'deck.pptx'), workDir: tmp, profileDir: tmp })).rejects.toThrow('tidak menghasilkan gambar halaman')
+      await expect(converter({ pptxPath: join(tmp, 'deck.pptx'), workDir: tmp, profileDir: tmp })).rejects.toThrow('did not produce page images')
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }

@@ -153,7 +153,7 @@ describe('Standard staging is reachable from the Web panel (hang regression)', (
     let staged = false
     for (let attempt = 0; attempt < 150 && !staged; attempt++) {
       events = await taskEvents(base, id)
-      staged = events.some((e) => e.type === 'THOUGHT' && String(e.payload?.text ?? '').includes('sudah tampil di panel Outline'))
+      staged = events.some((e) => e.type === 'THOUGHT' && String(e.payload?.text ?? '').includes('showing in the Outline panel'))
       if (!staged) await new Promise((resolve) => setTimeout(resolve, 100))
     }
     expect(staged).toBe(true)

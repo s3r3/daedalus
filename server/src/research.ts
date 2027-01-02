@@ -241,7 +241,7 @@ async function defaultHtmlToPdf(url: string): Promise<Buffer | null> {
       const target = route.request().url();
       if (!/^https?:/i.test(target)) return route.continue();   // data:, blob:, about: aman
       if (!(await hostOk(target))) {
-        reportSsrfBlocked(target, new SsrfBlockedError("private_host", `Ditolak (guard SSRF) saat render halaman: ${target.slice(0, 120)}`));
+        reportSsrfBlocked(target, new SsrfBlockedError("private_host", `Refused (SSRF guard) while rendering page: ${target.slice(0, 120)}`));
         return route.abort("blockedbyclient");
       }
       // Playwright TIDAK memanggil handler ini lagi untuk hop redirect (terbukti: navigasi 302 ke 127.0.0.1 lolos bila
@@ -254,7 +254,7 @@ async function defaultHtmlToPdf(url: string): Promise<Buffer | null> {
           let next: string;
           try { next = new URL(location, target).href; } catch { return route.abort("blockedbyclient"); }
           if (!/^https?:/i.test(next) || !(await hostOk(next))) {
-            reportSsrfBlocked(next, new SsrfBlockedError("private_host", `Ditolak (guard SSRF): redirect ke ${next.slice(0, 120)}`));
+            reportSsrfBlocked(next, new SsrfBlockedError("private_host", `Refused (SSRF guard): redirect to ${next.slice(0, 120)}`));
             return route.abort("blockedbyclient");
           }
         }

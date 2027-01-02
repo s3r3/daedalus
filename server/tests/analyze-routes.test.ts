@@ -245,7 +245,7 @@ describe('POST /sheets/analyze/run', () => {
     const res = await req(base, 'POST', '/sheets/analyze/run', { planId: 'tidak-ada' })
     expect(res.status).toBe(410)
     expect(res.body.error).toBe('plan_expired')
-    expect(res.body.message).toBe('rencana kedaluwarsa, buat ulang')
+    expect(res.body.message).toBe('plan expired, create it again')
   })
 
   test('an expired staged plan answers 410', async () => {

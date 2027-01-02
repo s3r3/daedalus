@@ -361,7 +361,7 @@ export class DokumenEngine {
       const remaining = doc.sections.filter((s) => s.status === 'staged').length;
       await appendAudit(root, doc.id, {
         action: 'resume',
-        detail: `melanjutkan penulisan: ${remaining} bab tersisa dari ${doc.sections.length}; ${keptBefore} bab yang sudah tertulis dipertahankan tanpa ditulis ulang`,
+        detail: `resuming writing: ${remaining} of ${doc.sections.length} sections remain; ${keptBefore} already-written sections are kept without rewriting`,
       });
       this.#emitFileChanged(doc);
     }
@@ -520,7 +520,7 @@ export class DokumenEngine {
     }
     doc = (await readActiveDocument(root)) ?? doc;
     const result = await applyStyleOps(root, doc, abs, doc.styleOps);
-    await appendAudit(root, doc.id, { action: 'style-applied', detail: `${result.path} (${result.bytes} byte); asli tidak ditimpa` });
+    await appendAudit(root, doc.id, { action: 'style-applied', detail: `${result.path} (${result.bytes} bytes); the original was not overwritten` });
     await writeDocument(root, doc);
     this.#emitFileChanged(doc);
     return this.#report(doc, `Tata ulang diterapkan: ${result.path} dibuat dari ${docxPath} (${result.bytes} byte). Berkas asli tidak pernah ditimpa.`);
