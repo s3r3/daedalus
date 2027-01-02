@@ -121,6 +121,16 @@ export function acpUpdatesForEvent(event: Event, state: { streamedText: string; 
         ...(call.args !== undefined ? { rawInput: call.args } : {}),
       }];
     }
+    case "LOOP_WARNING": {
+      // Circuit-breaker warnings/stops (repetition, token cap) carry a
+      // human detail: surface it in the editor instead of letting the
+      // turn end silently — the Zed incident repeated the same answer
+      // dozens of times with nothing telling the user why it stopped.
+      const detail = typeof payload.detail === "string" ? payload.detail : "";
+      return detail
+        ? [{ sessionUpdate: "agent_message_chunk", messageId: `msg_${++state.messageSeq}`, content: { type: "text", text: `\n${detail}\n` } }]
+        : [];
+    }
     case "TOOL_CALL_FINISHED": {
       const call = asRecord(payload.call);
       const result = asRecord(payload.result);

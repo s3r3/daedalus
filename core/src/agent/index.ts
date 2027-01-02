@@ -148,6 +148,19 @@ export {
   resolveMentionSection,
 } from './mentions.ts';
 export {
+  DEFAULT_REPETITION_THRESHOLD,
+  DEFAULT_TASK_TOKEN_CAP,
+  RepetitionBreaker,
+  TOKEN_CAP_WARNING_FRACTION,
+  TaskTokenCap,
+  normalizeAssistantText,
+  normalizedToolCallSignature,
+  repetitionHash,
+  type RepetitionKind,
+  type RepetitionObservation,
+  type TokenCapObservation,
+} from './repetition-breaker.ts';
+export {
   LoopGuard,
   LOOP_WINDOW_SIZE,
   REPEAT_SUPPRESSED_OUTPUT,

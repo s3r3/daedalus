@@ -110,6 +110,9 @@ export function explainTermination(input: TerminationInput): string | undefined 
   if (code === 'budget_exhausted') {
     return `Berhenti karena anggaran token habis (${where}).`;
   }
+  if (code === 'repetition_stalled') {
+    return `Berhenti karena macet: model mengulang jawaban/panggilan yang sama berturut-turut tanpa kemajuan, jadi pemutus pengulangan menghentikan task sebelum membakar lebih banyak token (${where}). Coba lagi dengan tujuan yang lebih jelas atau model lain.`;
+  }
   if (code === 'loop_hard_pause') {
     return `Berhenti karena agen berputar: memanggil alat yang sama berulang kali tanpa kemajuan dan tidak dilanjutkan (${where}).`;
   }

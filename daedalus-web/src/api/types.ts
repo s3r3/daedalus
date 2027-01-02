@@ -361,7 +361,7 @@ export type EventPayloads = {
   TASK_STARTED: { spec: { id: string; goal: string; repo_path: string; constraints: string[]; done_criteria: string[] } }
   PLAN_CREATED: PlanCreated
   THOUGHT: { text: string; source?: string; truncated?: boolean; original_length?: number }
-  LOOP_WARNING: { tool: string; repeats: number; suppressed: boolean }
+  LOOP_WARNING: { tool: string; repeats: number; suppressed: boolean; kind?: string; detail?: string; tokens_used?: number; budget?: number }
   REPLAN_CREATED: { plan: Plan; previous_plan?: Plan; reason?: string }
   TOOL_CALL_STARTED: { call: ToolCall }
   TOOL_CALL_FINISHED: { call: ToolCall; result: ToolResult; output_truncated?: boolean; spill_path?: string }

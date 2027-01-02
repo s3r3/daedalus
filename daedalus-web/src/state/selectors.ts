@@ -431,8 +431,8 @@ export function activity(events: Event[], thinking = true): ActivityEntry[] {
         const warning = payloadOf(event, 'LOOP_WARNING')
         push({
           kind: 'recovery',
-          title: `loop warning${warning?.suppressed ? ' · repeat suppressed' : ''}`,
-          detail: `${warning?.tool ?? 'tool'} repeated ${warning?.repeats ?? 0}× with the same arguments`,
+          title: warning?.kind?.startsWith('token_cap') ? 'token cap' : warning?.kind?.startsWith('repetition') ? 'repetition breaker' : `loop warning${warning?.suppressed ? ' · repeat suppressed' : ''}`,
+          detail: warning?.detail ?? `${warning?.tool ?? 'tool'} repeated ${warning?.repeats ?? 0}× with the same arguments`,
           status: 'warning',
         })
         break
@@ -948,7 +948,7 @@ export function chatTranscript(events: Event[], thinking = true): ChatEntry[] {
         entries.push({
           ...base,
           role: 'status',
-          text: `loop warning — ${warning?.tool ?? 'tool'} repeated ${warning?.repeats ?? 0}×${warning?.suppressed ? ' · repeat suppressed' : ''}`,
+          text: warning?.detail ?? `loop warning — ${warning?.tool ?? 'tool'} repeated ${warning?.repeats ?? 0}×${warning?.suppressed ? ' · repeat suppressed' : ''}`,
           status: 'warning',
         })
         break
