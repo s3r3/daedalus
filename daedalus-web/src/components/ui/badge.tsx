@@ -8,7 +8,7 @@ const badgeVariants = cva(
     variants: {
       tone: {
         neutral: 'border-line text-muted',
-        success: 'border-success text-success',
+        success: 'border-success-muted text-success-muted',
         warning: 'border-warning text-warning',
         error: 'border-error text-error',
         info: 'border-info text-info',

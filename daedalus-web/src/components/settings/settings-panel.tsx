@@ -511,7 +511,7 @@ export function SettingsPanel({ onClose }: { onClose?: () => void } = {}) {
       }
       bodyClassName="flex flex-col gap-3"
     >
-      <div className="flex gap-1 border-b border-line pb-2" role="tablist" aria-label="settings layers" data-testid="settings-tabs">
+      <div className="flex flex-wrap gap-1 border-b border-line pb-2" role="tablist" aria-label="settings layers" data-testid="settings-tabs">
         {(['global', ...DOMAIN_TABS] as SettingsTab[]).map((entry) => (
           <button
             key={entry}

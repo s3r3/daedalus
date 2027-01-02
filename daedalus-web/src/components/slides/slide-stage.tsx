@@ -197,7 +197,7 @@ export function SlideStage() {
       } else if (slide.layout === 'mosaic') {
         const tileIndex = Number(/^tile-(\d+)$/.exec(blockKey)?.[1] ?? -1)
         const tiles = Array.isArray(slide.content.tiles) ? [...(slide.content.tiles as Array<Record<string, unknown>>)] : []
-        if (tileIndex < 0 || tileIndex >= tiles.length) throw new Error(`Blok gambar tidak dikenal: ${blockKey}`)
+        if (tileIndex < 0 || tileIndex >= tiles.length) throw new Error(`Unknown image block: ${blockKey}`)
         tiles[tileIndex] = { ...tiles[tileIndex], image: uploaded.name }
         content.tiles = tiles
       } else {
@@ -206,7 +206,7 @@ export function SlideStage() {
       await api.deckUpdateSlide(root, slide.id, { content })
       onDeckChanged()
     } catch (uploadErr: unknown) {
-      setUploadError(`Upload gambar gagal: ${uploadErr instanceof Error ? uploadErr.message : String(uploadErr)}`)
+      setUploadError(`Image upload failed: ${uploadErr instanceof Error ? uploadErr.message : String(uploadErr)}`)
     } finally {
       setUploadingImage(false)
     }
