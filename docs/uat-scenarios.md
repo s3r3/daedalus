@@ -83,7 +83,7 @@ screenshots) lives in the UAT report package, not in this repo.
 | 19 | Kill switch click/dialog/resume | FAIL → PASS after fix (refusal while engaged now names the kill switch, 409) |
 | 20 | MCP Extensions real state, pin ask approve/deny | FAIL → PASS after fix (explicit refresh bypasses extensions cache) |
 | 21 | Skills folded summary/detail, enable/disable effect | PASS |
-| 22 | Checkpoint UI surface | PASS for task checkpoints; git checkpoints CLI-only (BELUM ADA UI) |
+| 22 | Checkpoint UI surface | PASS for task checkpoints; git checkpoints were CLI-only (BELUM ADA UI) — Web UI added after UAT (create/list/restore file/task/workspace in Changes panel, confirm + kill-switch guard; browser-verified mock VM) |
 | 23 | Provider quota 429 / socket dies | PASS |
 | 24 | Looping breaker + token cap visible | PASS (cap lowered via env for test) |
 | 25 | Refresh mid-task honest recovery | FAIL → PASS after fix (reattach to running task) |

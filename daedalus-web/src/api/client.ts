@@ -258,6 +258,8 @@ export type BuiltinTemplateInfo = {
   typography: { titleScale: number; headingTransform?: 'none' | 'uppercase' }
 }
 
+export type GitCheckpointInfo = { id: string; taskId: string; ref: string; commit: string; created_at: string; label?: string }
+
 export type DeckExportResult = { root: string; path: string; bytes: number; slides: number; note?: string }
 
 /** One entry of the new-chat deck archive (<root>/.daedalus/deck-archive/<name>/). */
@@ -1041,6 +1043,23 @@ export const api = {
     request<{ restored: string[]; deleted: string[] }>(`/tasks/${encodeURIComponent(taskId)}/restore`, {
       method: 'POST',
       body: JSON.stringify({ ...(root ? { root } : {}) }),
+    }),
+
+  /** Git checkpoints under hidden refs (Fase 4.1), all tasks in the workspace. */
+  gitCheckpoints: (root: string) =>
+    request<{ checkpoints: GitCheckpointInfo[]; count: number }>(`/git-checkpoints${query({ root })}`),
+
+  createGitCheckpoint: (root: string, taskId: string, label?: string) =>
+    request<{ checkpoint: GitCheckpointInfo }>('/git-checkpoints', {
+      method: 'POST',
+      body: JSON.stringify({ root, task_id: taskId, ...(label ? { label } : {}) }),
+    }),
+
+  /** Destructive restore (file/task/workspace scope); server requires confirm + kill switch off. */
+  restoreGitCheckpoint: (root: string, body: { task_id: string; checkpoint_id: string; scope: 'file' | 'task' | 'workspace'; path?: string; confirm: true }) =>
+    request<{ restored: string[]; deleted: string[]; scope: string }>('/git-checkpoints/restore', {
+      method: 'POST',
+      body: JSON.stringify({ root, ...body }),
     }),
 
   taskAttachments: (taskId: string) => request<TaskAttachmentsResponse>(`/tasks/${encodeURIComponent(taskId)}/attachments`),

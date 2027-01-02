@@ -181,6 +181,10 @@ import {
   AuditLog,
   readKillSwitch,
   setKillSwitch,
+  createGitCheckpoint,
+  listGitCheckpoints,
+  restoreGitCheckpoint,
+  type RestoreScope,
   registerSecretsFromEnv,
   updateTurn,
 } from "@daedalus/core";
@@ -5529,6 +5533,95 @@ export function createApp(ctx: AppContext) {
     }
 
     const checkpointsMatch = /^\/tasks\/([^/]+)\/checkpoints$/.exec(url.pathname);
+    // Git checkpoints (hidden refs, Fase 4.1) for the Web UI — previously
+    // CLI-only (UAT E22). Auth is the global daemon-token middleware;
+    // roots are confined via resolveAllowedRoot. Restore is destructive:
+    // it requires confirm:true and refuses while the kill switch is
+    // engaged, mirroring the task-submission guard.
+    if (method === "GET" && url.pathname === "/git-checkpoints") {
+      void (async () => {
+        try {
+          const root = resolveAllowedRoot(ctx, url.searchParams.get("root") || ctx.session.workspaceRoot || ctx.cwd);
+          const taskId = url.searchParams.get("task_id") || undefined;
+          const checkpoints = await listGitCheckpoints(root, taskId);
+          sendJson(res, 200, { checkpoints, count: checkpoints.length, request_id: requestId });
+        } catch (error) {
+          sendJson(res, 400, { error: "git_checkpoints_failed", message: errorMessage(error), request_id: requestId });
+        }
+      })();
+      return;
+    }
+
+    if (method === "POST" && url.pathname === "/git-checkpoints") {
+      void (async () => {
+        const parsed = await readJson(req);
+        if (!parsed) {
+          sendJson(res, 400, { error: "invalid_json", request_id: requestId });
+          return;
+        }
+        try {
+          const root = resolveAllowedRoot(ctx, typeof parsed.root === "string" ? parsed.root : ctx.session.workspaceRoot || ctx.cwd);
+          const taskId = typeof parsed.task_id === "string" && parsed.task_id ? parsed.task_id : "manual";
+          const label = typeof parsed.label === "string" ? parsed.label.slice(0, 120) : undefined;
+          const checkpoint = await createGitCheckpoint({ workspaceRoot: root, taskId, label });
+          sendJson(res, 201, { checkpoint, request_id: requestId });
+        } catch (error) {
+          sendJson(res, 400, { error: "git_checkpoint_create_failed", message: errorMessage(error), request_id: requestId });
+        }
+      })();
+      return;
+    }
+
+    if (method === "POST" && url.pathname === "/git-checkpoints/restore") {
+      void (async () => {
+        const parsed = await readJson(req);
+        if (!parsed) {
+          sendJson(res, 400, { error: "invalid_json", request_id: requestId });
+          return;
+        }
+        if (parsed.confirm !== true) {
+          sendJson(res, 400, { error: "confirm_required", message: "Git checkpoint restore is destructive and requires confirm: true.", request_id: requestId });
+          return;
+        }
+        const killSwitch = readKillSwitch(ctx.store.root);
+        if (killSwitch.engaged) {
+          sendJson(res, 409, { error: "kill_switch_engaged", message: "Kill switch is engaged — checkpoint restore is refused until it is resumed.", request_id: requestId });
+          return;
+        }
+        try {
+          const root = resolveAllowedRoot(ctx, typeof parsed.root === "string" ? parsed.root : ctx.session.workspaceRoot || ctx.cwd);
+          const taskId = typeof parsed.task_id === "string" ? parsed.task_id : "";
+          const checkpointId = typeof parsed.checkpoint_id === "string" ? parsed.checkpoint_id : "";
+          const scope = parsed.scope === "file" || parsed.scope === "task" || parsed.scope === "workspace" ? (parsed.scope as RestoreScope) : undefined;
+          if (!taskId || !checkpointId || !scope) {
+            sendJson(res, 400, { error: "invalid_restore", message: "task_id, checkpoint_id, and scope (file|task|workspace) are required.", request_id: requestId });
+            return;
+          }
+          let taskPaths: string[] | undefined;
+          if (scope === "task") {
+            const lookup = findTask(ctx, taskId);
+            if (!lookup) {
+              sendJson(res, 404, { error: "not_found", message: "Task not found for task-scope restore.", request_id: requestId });
+              return;
+            }
+            taskPaths = lookup.store.listBackups(taskId).map((b) => b.path);
+          }
+          const outcome = await restoreGitCheckpoint({
+            workspaceRoot: root,
+            taskId,
+            checkpointId,
+            scope,
+            path: typeof parsed.path === "string" ? parsed.path : undefined,
+            taskPaths,
+          });
+          sendJson(res, 200, { ...outcome, scope, request_id: requestId });
+        } catch (error) {
+          sendJson(res, 400, { error: "git_checkpoint_restore_failed", message: errorMessage(error), request_id: requestId });
+        }
+      })();
+      return;
+    }
+
     const restoreMatch = /^\/tasks\/([^/]+)\/restore$/.exec(url.pathname);
     if (method === "GET" && checkpointsMatch?.[1] !== undefined) {
       const taskId = checkpointsMatch[1] as string;

@@ -7,6 +7,7 @@ import { EmptyState, Panel } from '../common/panel'
 import { useActiveTaskId, useTaskEvents } from '../../state/hooks'
 import { useDaedalusStore } from '../../state/taskStore'
 import { fileChanges } from '../../state/selectors'
+import { GitCheckpoints } from './git-checkpoints'
 import type { FileChange } from '../../api/types'
 
 type GitFileStatus = WorkspaceGitStatus['files'][number]['status']
@@ -157,8 +158,9 @@ export function DiffViewer() {
 
   if (changes.length === 0 && (isSlide || gitOnly.length === 0) && checkpoints.length === 0) {
     return (
-      <Panel title="changes" data-testid="changes-panel">
+      <Panel title="changes" data-testid="changes-panel" bodyClassName="flex min-h-0 flex-col gap-2">
         <EmptyState title="No file changes yet" hint="Every file the agent writes appears here as a live diff." />
+        {!isSlide && inRepo ? <GitCheckpoints taskId={taskId} /> : null}
       </Panel>
     )
   }
@@ -266,6 +268,8 @@ export function DiffViewer() {
           ) : null}
         </div>
       ) : null}
+
+      {!isSlide && inRepo ? <GitCheckpoints taskId={taskId} /> : null}
 
       {active ? (
         <FileDiff
