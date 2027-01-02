@@ -49,3 +49,53 @@ requests with real toolCallIds, and gets an honest stop reason.
 - Automated: `cli/tests/acp.test.ts` (real process handshake +
   permission round-trip).
 - Manual: Zed GUI session on the laptop (not yet done).
+
+## UI/UX UAT matrix 1–32 (2027-01-02, basis `fd330755`)
+
+Run in the Muse VM with Playwright/Chromium driving the real Web UI
+against a deterministic mock provider (not a live model, not Farid's
+laptop). Fixes landed via PR #214 (G), #215 (A–B), #216 (E–F).
+Scenarios 10–18 (C–D) were **not tested**: both attempts stopped on a
+system execution-risk check before any server/browser ran, so they are
+recorded BELUM DIUJI, not passed. Full evidence (per-scenario results +
+screenshots) lives in the UAT report package, not in this repo.
+
+| # | Scenario | Result (mock, VM) |
+|---|---|---|
+| 1 | Five engine tabs, honest empty states | PASS after fix (Slide raw ENOENT + absolute path → friendly message) |
+| 2 | One real task per engine (Coding/Slide/Document/Spreadsheet/Research) | PASS for Coding/Slide/Document/Spreadsheet; Research cited report BELUM DIUJI (VM DNS fake-IP rejected by SSRF guard — plan staged, run stopped honestly) |
+| 3 | Switch tab mid-task | PASS (pending approval survives) |
+| 4 | ASK is read-only | PASS |
+| 5 | MANUAL allow-once / remember / decline | PASS |
+| 6 | AUTO: run_command needs approval unless visible auto-approve | FAIL → PASS after fix (invisible all-auto defaults overrode the toggle) |
+| 7 | PLAN writes only the plan doc | PASS |
+| 8 | Mode switch mid-task applies next turn, labels honest | PASS |
+| 9 | Tool rules incl. delete_file denied | PASS |
+| 10 | Enter/Shift+Enter/Shift+Tab/@ref//help | BELUM DIUJI (execution-risk stop) |
+| 11 | 11 canonical status labels consistent header/chat/CLI, partial ≠ done | BELUM DIUJI (execution-risk stop) |
+| 12 | CHANGES diff live + FINAL REPORT | BELUM DIUJI (execution-risk stop) |
+| 13 | History opens old task | BELUM DIUJI (execution-risk stop) |
+| 14 | Token budget + cost display, dummy price labeled | BELUM DIUJI (execution-risk stop) |
+| 15 | Workspace/folder/file create, rename, upload file/ZIP/folder | BELUM DIUJI (execution-risk stop) |
+| 16 | Editor center: manual save, agent change refresh | BELUM DIUJI (execution-risk stop) |
+| 17 | No absolute paths anywhere incl. tooltip/error | BELUM DIUJI (execution-risk stop; note #1/#28 found and fixed two leaks) |
+| 18 | Terminal live output, tabs, IDLE/running | BELUM DIUJI (execution-risk stop) |
+| 19 | Kill switch click/dialog/resume | FAIL → PASS after fix (refusal while engaged now names the kill switch, 409) |
+| 20 | MCP Extensions real state, pin ask approve/deny | FAIL → PASS after fix (explicit refresh bypasses extensions cache) |
+| 21 | Skills folded summary/detail, enable/disable effect | PASS |
+| 22 | Checkpoint UI surface | PASS for task checkpoints; git checkpoints CLI-only (BELUM ADA UI) |
+| 23 | Provider quota 429 / socket dies | PASS |
+| 24 | Looping breaker + token cap visible | PASS (cap lowered via env for test) |
+| 25 | Refresh mid-task honest recovery | FAIL → PASS after fix (reattach to running task) |
+| 26 | Empty input / huge file / unicode / empty workspace | PASS |
+| 27 | Two concurrent tasks, no mixing | PASS |
+| 28 | One UI language everywhere | FAIL → partially fixed (web strings English; Slide template sample content + server error messages still Indonesian — deferred, product decision) |
+| 29 | Keyboard navigation, focus visible, approval/settings focus | FAIL → PASS after fix (approval autofocus, settings focus trap) |
+| 30 | Contrast + no clipped text 1440/1280/390 | FAIL → PASS after fix for sampled elements (palette-level muted text deferred) |
+| 31 | Load + click response, repeated | PASS with method note (Vite dev server in VM, not production build) |
+| 32 | Nielsen heuristic findings ranked, fixed vs deferred | Done (11 small fixes in PR #214, rest deferred explicitly) |
+
+Still BELUM DIUJI overall: scenarios 10–18, Research cited report on a
+real public network, live-model quality, Farid's laptop live smoke
+(A1/B5/C11/E19 — laptop unreachable during this run), Windows/WSL2,
+Zed GUI, npm publish, branch protection.
