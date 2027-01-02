@@ -515,7 +515,10 @@ function templateFillUser(deck: DeckSpec, slide: Slide, page: PptxTemplatePage, 
     `presentation topic: ${deck.title}`,
     `slide title: ${slideTitle(slide)}`,
   ];
-  if (slide.keyMessage) lines.push(`key message this slide must establish: ${slide.keyMessage}`);
+  // The key message can carry source material (outline derived from
+  // user files): envelope it like every other source channel, never
+  // as a bare instruction line (live closing verify 2027-01-02).
+  if (slide.keyMessage) lines.push('key message this slide must establish (source material):', wrapUntrustedSource(slide.keyMessage));
   if (language) lines.push(`language: write all slot text in ${language}`);
   lines.push('Text slots of this template page (key — capacity — the design\'s own sample wording to replace):');
   const slotLines: string[] = [];
@@ -696,15 +699,24 @@ function fillUser(deck: DeckSpec, slide: Slide, language?: string): string {
     `slide title: ${slideTitle(slide)}`,
     `layout: ${slide.layout}`,
   ];
-  if (slide.keyMessage) lines.push(`key message this slide must establish: ${slide.keyMessage}`);
+  if (slide.keyMessage) lines.push('key message this slide must establish (source material):', wrapUntrustedSource(slide.keyMessage));
   if (language) lines.push(`language: write all content in ${language}`);
   lines.push('Return the content JSON object for this one slide.');
   return lines.join('\n');
 }
 
 function validateFill(layout: LayoutDef): (value: unknown) => Verdict<Record<string, unknown>> {
-  return (value) => {
-    if (!isObj(value)) return { ok: false, issues: ['output must be a JSON object with the slide content fields'] };
+  return (rawValue) => {
+    if (!isObj(rawValue)) return { ok: false, issues: ['output must be a JSON object with the slide content fields'] };
+    // Live closing verify 2027-01-02: a real model wrapped the content
+    // in its layout id — {"bullets": {"title": ..., "points": [...]}} —
+    // and every retry repeated the wrapper, so a clean fill failed
+    // validation. Unwrap a single-key layout/content/slide wrapper.
+    let value = rawValue;
+    const keys = Object.keys(value);
+    if (keys.length === 1 && [layout.id, 'content', 'slide'].includes(keys[0]!) && isObj(value[keys[0]!])) {
+      value = value[keys[0]!] as Record<string, unknown>;
+    }
     const errors = validateSlideContent(layout, value).filter((i) => i.severity === 'error');
     if (errors.length > 0) return { ok: false, issues: errors.map((i) => `${i.field ? `${i.field}: ` : ''}${i.message}`) };
     const echoIssues = injectionEchoIssuesInValue(value);

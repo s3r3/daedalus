@@ -1295,6 +1295,17 @@ export class AgentLoop {
       if (mutatingMode && (this.#done(state) || this.#taskMutated.has(state.id))) {
         return { ...successfulState, turns: (state.turns ?? 0) + 1, status: 'done', last_observation: action.summary };
       }
+      // Ask mode: the `done:` answer IS the deliverable. Returning it as
+      // a bare observation left the generic plan steps open forever, so
+      // the loop re-asked and the model repeated its answer until
+      // max_iterations (live closing verify 2027-01-02: 25 turns,
+      // 227k billed tokens, on "reply with the magic word"). Creation /
+      // slide gates above already judged the claim; validation at the
+      // completion point still runs. Plan mode keeps its semantics:
+      // its deliverable is the plan document, not the claim.
+      if (turnMode === 'ask') {
+        return { ...successfulState, turns: (state.turns ?? 0) + 1, status: 'done', last_observation: action.summary };
+      }
       return { ...successfulState, turns: (state.turns ?? 0) + 1, last_observation: action.summary };
     }
     if (action.kind === 'stop') {
